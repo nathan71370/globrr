@@ -2,7 +2,8 @@ import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { FeatureCollection } from 'geojson';
-import { api, type StepFields, type TripFields } from './api.ts';
+import { api, type AlbumKind, type StepFields, type TripFields } from './api.ts';
+import { appendPage, hasMore, refreshPage, type Album } from './photos.ts';
 import type { AppConfig, Me, MemberEntry, Step, Trip } from './types.ts';
 
 /** Whose trips: `null` for the viewer's own, else a member's id. */
@@ -41,6 +42,13 @@ export type AppState = {
   countries: FeatureCollection | null;
   loadCountries(): Promise<void>;
 
+  /** album photos by album (see `selectAlbum`): kept for the session like the trips */
+  albums: Record<string, AlbumSlot>;
+  /** Reads the first page of an album (again: what is kept stays shown meanwhile). */
+  loadAlbum(source: AlbumSource): Promise<void>;
+  /** Reads the next page, if there is one. */
+  loadMorePhotos(source: AlbumSource): Promise<void>;
+
   /** Forgets everything loaded (signing out). */
   clear(): void;
 
@@ -61,7 +69,21 @@ export type AppState = {
   reorderSteps(tripId: number, ids: number[]): Promise<boolean>;
 };
 
-type Deps = Pick<typeof api, 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps'>;
+type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps'>;
+
+/** An album as the photo routes reach it: whose link (a trip's or a step's), and the link itself. */
+export type AlbumSource = { kind: AlbumKind; id: number; url: string };
+/**
+ * `album`: what is shown (`null` until the first answer); `loading`: a first page is being read (a first
+ * read, or a fresh copy behind the one shown); `failed`: Globrr itself could not be reached and nothing is kept;
+ * `more`: the next page is being read.
+ */
+export type AlbumSlot = { album: Album | null; loading: boolean; failed: boolean; more: boolean };
+/** Per link and per trip or step: a changed link is another album; the images are asked for under the same trip or step. */
+const EMPTY_SLOT: AlbumSlot = { album: null, loading: false, failed: false, more: false };
+const albumKey = (s: AlbumSource) => `${s.kind}/${s.id} ${s.url}`;
+/** An album's slot, `null` before it is first asked for. */
+export const selectAlbum = (source: AlbumSource) => (s: AppState): AlbumSlot | null => s.albums[albumKey(source)] ?? null;
 
 const ownerKey = (owner: Owner): string => (owner === null ? 'me' : `u${owner}`);
 const MINE = ownerKey(null);
@@ -166,6 +188,10 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
     }
     const mapSteps = (fn: (steps: Step[]) => Step[]) => (t: Trip): Trip => ({ ...t, steps: fn(t.steps) });
 
+    const patchAlbum = (key: string, patch: Partial<AlbumSlot>) => set((s) => ({
+      albums: { ...s.albums, [key]: { ...(s.albums[key] ?? EMPTY_SLOT), ...patch } },
+    }));
+
     async function fetchTrips(owner: Owner): Promise<void> {
       const key = ownerKey(owner);
       const own = owner === null;
@@ -245,11 +271,45 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
         });
       },
 
+      albums: {},
+      loadAlbum: (source) => once(`album:${albumKey(source)}`, async () => {
+        const at = session;
+        const key = albumKey(source);
+        patchAlbum(key, { loading: true, failed: false });
+        try {
+          const r = await d.photos(source.kind, source.id, 1);
+          if (at !== session) return;
+          patchAlbum(key, { album: refreshPage(get().albums[key]?.album ?? null, r), failed: false });
+        } catch {
+          // Said in the photos section itself (the trip around it is fine): no toast.
+          if (at === session) patchAlbum(key, { failed: !get().albums[key]?.album });
+        } finally {
+          if (at === session) patchAlbum(key, { loading: false });
+        }
+      }),
+      loadMorePhotos: (source) => once(`albumMore:${albumKey(source)}`, async () => {
+        const at = session;
+        const key = albumKey(source);
+        const kept = get().albums[key]?.album;
+        if (!kept || !hasMore(kept)) return;
+        patchAlbum(key, { more: true });
+        try {
+          const r = await d.photos(source.kind, source.id, kept.loaded + 1);
+          if (at !== session) return;
+          const now = get().albums[key]?.album;
+          if (now) patchAlbum(key, { album: appendPage(now, r) });
+        } catch (err) {
+          if (at === session) get().notify(messageOf(err));
+        } finally {
+          if (at === session) patchAlbum(key, { more: false });
+        }
+      }),
+
       clear() {
         session++;
         changes++;
         inFlight.clear();
-        set({ tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, membersRefreshing: false, config: undefined, error: null });
+        set({ albums: {}, tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, membersRefreshing: false, config: undefined, error: null });
       },
 
       saving: 0,

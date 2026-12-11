@@ -1,9 +1,9 @@
-// The client bundles two pure server files (stats and distances). This guard fails if they, or anything they
+// The client bundles a few pure server files (stats, distances, album link rules). This guard fails if they, or anything they
 // import at runtime, start pulling in Node-only modules or packages, which would break or bloat the client build.
 import { expect, test } from 'vitest';
 
-const sources = import.meta.glob('../../server/src/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const SHARED = ['../../server/src/stats.ts', '../../server/src/geo.ts'];
+const sources = import.meta.glob(['../../server/src/*.ts', '../../server/src/albums/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const SHARED = ['../../server/src/stats.ts', '../../server/src/geo.ts', '../../server/src/albums/detect.ts'];
 
 /** Runtime import specifiers (`import type` / `export type` are erased and do not count). */
 export function runtimeImports(code: string): string[] {
@@ -30,5 +30,5 @@ test('server files bundled into the client import nothing Node-only', () => {
       queue.push(new URL(spec, `file:///x/${file.replace('../../', '')}`).pathname.replace('/x/', '../../'));
     }
   }
-  expect(seen.size).toBeGreaterThanOrEqual(2);
+  expect(seen.size).toBeGreaterThanOrEqual(3);
 });

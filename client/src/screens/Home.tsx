@@ -117,6 +117,8 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [renameId, setRenameId] = useState<number | null>(null);
+  // bumped when a trip's photos are opened: on a phone the sheet rises for them
+  const [raisePhotos, setRaisePhotos] = useState(0);
 
   const selectedId = route.name === 'trip' || route.name === 'edit' || route.name === 'memberTrip' ? route.id : null;
   // The route says which trip is open; the globe flies to it on arrival and whenever it changes.
@@ -132,6 +134,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     shownId.current = selectedId;
     setHovered(null);
     setOpenId(null);
+    setRaisePhotos(0);
     if (selectedId !== null) setFocus({ tripId: selectedId });
   }, [selectedId]);
   // Leaving the editor (or switching trips) ends placing.
@@ -161,7 +164,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     body = editing
       ? <TripEditor trip={editing} placing={placing} onPlacing={setPlacing} onShowTrip={() => setFocus({ tripId: editing.id })} openId={openId} onOpen={openStep} renameId={renameId} onRenamed={() => setRenameId(null)} />
       : selected
-        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} backHref={owner ? base : '#/'} onEdit={!owner && selected.userId === me.userId ? () => go(`#/trip/${selected.id}/edit`) : undefined} />
+        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onRaise={() => setRaisePhotos((n) => n + 1)} backHref={owner ? base : '#/'} onEdit={!owner && selected.userId === me.userId ? () => go(`#/trip/${selected.id}/edit`) : undefined} />
         : <div className="panel-empty"><p>{t.notFound}</p><a className="link" href={owner ? base : '#/'}>{owner ? t.globeOf(owner.pseudo) : t.title}</a></div>;
   } else {
     body = (
@@ -195,7 +198,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
 
   // On a phone the editor needs room: the sheet rises for it, and lowers while a step is being placed on the globe.
   const lowerKey = `${selectedId}:${placing ? 'placing' : ''}`;
-  const raiseKey = (editing || creating) && !placing ? `${route.name}:${selectedId}` : null;
+  const raiseKey = (editing || creating) && !placing ? `${route.name}:${selectedId}` : raisePhotos ? `photos:${raisePhotos}` : null;
 
   return (
     <div className="home" data-placing={placing ? 'true' : undefined}>

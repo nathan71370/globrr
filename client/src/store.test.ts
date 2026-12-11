@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createAppStore, selectTrips, selectTripsFailed } from './store.ts';
+import { createAppStore, selectAlbum, selectTrips, selectTripsFailed } from './store.ts';
+import type { PhotosResponse } from './types.ts';
 
 const mine = (s: ReturnType<typeof createAppStore>) => selectTrips(null)(s.getState());
 
@@ -444,5 +445,69 @@ describe('editing trips', () => {
     a.resolve(trip(1, { steps: [step(1)] }));
     await second;
     expect(s.getState().pendingSteps(1)).toBe(0);
+  });
+});
+
+describe('album photos', () => {
+  const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((a) => { resolve = a; }); return { promise, resolve }; };
+  const src = { kind: 'trips' as const, id: 1, url: 'https://p.example/share/abcdefghijklmnopqrstuvwxyz' };
+  const page = (n: number, ids: string[], extra: Partial<PhotosResponse> = {}): PhotosResponse => ({
+    provider: 'immich', openUrl: src.url, title: 'Lisbon', total: 3, page: n, pages: 2,
+    photos: ids.map((id) => ({ id, width: 4, height: 3, takenAt: null, video: false })), error: null, ...extra,
+  });
+  const slot = (s: ReturnType<typeof createAppStore>, source = src) => selectAlbum(source)(s.getState());
+
+  test('the first page is kept under the album, then the next one is added', async () => {
+    const asked: string[] = [];
+    const s = createAppStore({ photos: async (kind, id, n) => { asked.push(`${kind}/${id}?${n}`); return n === 1 ? page(1, ['a', 'b']) : page(2, ['c']); } });
+    expect(slot(s)).toBeNull();
+    await s.getState().loadAlbum(src);
+    expect(slot(s)?.album?.photos?.map((p) => p.id)).toEqual(['a', 'b']);
+    await s.getState().loadMorePhotos(src);
+    expect(slot(s)?.album?.photos?.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    await s.getState().loadMorePhotos(src); // nothing more
+    expect(asked).toEqual(['trips/1?1', 'trips/1?2']);
+  });
+  test('shown again, the kept photos stay while a fresh copy is read (no refetch of the same request twice)', async () => {
+    let calls = 0;
+    const next = deferred<PhotosResponse>();
+    const s = createAppStore({ photos: (_k, _i, n) => (++calls === 1 ? Promise.resolve(page(n, ['a', 'b'])) : next.promise) });
+    await s.getState().loadAlbum(src);
+    const again = s.getState().loadAlbum(src);
+    void s.getState().loadAlbum(src);
+    expect(slot(s)?.album?.photos?.map((p) => p.id)).toEqual(['a', 'b']);
+    expect(slot(s)?.loading).toBe(true);
+    next.resolve(page(1, ['a', 'b']));
+    await again;
+    expect(calls).toBe(2);
+    expect(slot(s)?.loading).toBe(false);
+  });
+  test('a changed link is another album', async () => {
+    const s = createAppStore({ photos: async () => page(1, ['a']) });
+    await s.getState().loadAlbum(src);
+    expect(slot(s, { ...src, url: 'https://p.example/s/other' })).toBeNull();
+  });
+  test('a failure to reach Globrr is flagged without a toast; one while loading more is said', async () => {
+    let fail = false;
+    const s = createAppStore({ photos: async (_k, _i, n) => { if (fail || n === 2) throw new Error('Could not connect.'); return page(1, ['a']); } });
+    fail = true;
+    await s.getState().loadAlbum(src);
+    expect(slot(s)?.failed).toBe(true);
+    expect(s.getState().error).toBeNull();
+    fail = false;
+    await s.getState().loadAlbum(src);
+    expect(slot(s)?.failed).toBe(false);
+    await s.getState().loadMorePhotos(src);
+    expect(s.getState().error).toBe('Could not connect.');
+    expect(slot(s)?.more).toBe(false);
+  });
+  test('signing out forgets the photos, and a late answer is dropped', async () => {
+    const late = deferred<PhotosResponse>();
+    const s = createAppStore({ photos: () => late.promise });
+    const p = s.getState().loadAlbum(src);
+    s.getState().clear();
+    late.resolve(page(1, ['a']));
+    await p;
+    expect(slot(s)).toBeNull();
   });
 });

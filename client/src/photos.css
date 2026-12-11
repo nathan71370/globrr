@@ -1,0 +1,146 @@
+/* Photos: the album field of the editor, the Photos tab and step strips of the trip panel, the viewer.
+   The photos bring the colour; everything around them stays neutral and quiet. */
+
+/* ---- album link field (editor) ---- */
+.album-field { display: grid; gap: 6px; margin-top: 16px; }
+.edit-step-body .album-field { margin-top: 0; }
+.album-label { display: grid; gap: 4px; }
+.album-input { position: relative; display: block; }
+.album-input svg { position: absolute; top: 50%; left: 12px; translate: 0 -50%; color: var(--muted); pointer-events: none; }
+.album-input .field { padding-left: 36px; font-size: 14px; text-overflow: ellipsis; }
+.album-badge { min-height: 24px; font-size: 13px; }
+.album-badge:empty { display: none; }
+.album-badge-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px 3px 8px; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--muted); animation: badge-in 0.24s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+.album-badge-chip b { color: var(--ink); font-weight: 600; }
+.album-badge-chip[data-shown='true'] svg { color: var(--ink); }
+.album-badge-invalid { color: var(--danger); }
+@keyframes badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.96); } }
+
+/* ---- steps / photos tabs ---- */
+.trip-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-top: 22px; padding: 3px; border-radius: 12px; background: var(--surface); }
+.trip-tabs::before {
+  content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 9px; background: var(--paper);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--line); transition: transform 0.26s cubic-bezier(0.34, 1.25, 0.64, 1);
+}
+.trip-tabs[data-view='photos']::before { transform: translateX(100%); }
+.trip-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-weight: 600; font-size: 14px; transition: color 0.15s; }
+.trip-tabs button[aria-selected='true'] { color: var(--ink); }
+.trip-tabs button:hover { color: var(--ink); }
+.trip-tabs .count { background: var(--sunk); }
+.trip-tabs + .trip-route, .trip-view { margin-top: 18px; animation: view-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---- the Photos tab ---- */
+.photos-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.photos-title { display: flex; align-items: center; gap: 8px; min-width: 0; font: 700 17px/1.2 var(--display); letter-spacing: -0.01em; }
+.photos-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photos-head .btn, .album-link .btn, .photos-trouble .btn { flex: none; gap: 6px; }
+
+/* Justified rows (sizes computed in Photos.tsx: `justify`); the waiting tiles use the shape alone. */
+.photo-grid { display: flex; flex-wrap: wrap; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.photo-grid > li { flex: none; min-width: 0; }
+.photo-grid > li.skeleton { flex: var(--r) 1 calc(var(--r) * 92px); height: 92px; }
+.tile { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: none; }
+.photo-grid > li:first-child .tile { border-top-left-radius: 10px; }
+.tile:focus-visible { outline-offset: 1px; }
+.thumb { position: absolute; inset: 0; display: grid; place-items: center; background: var(--sunk); color: var(--muted); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.thumb[data-state='ok'] img { opacity: 1; }
+.tile:hover .thumb img { transform: scale(1.04); }
+.play {
+  position: absolute; left: 6px; bottom: 6px; display: grid; place-items: center; width: 22px; height: 22px; padding-left: 1px; border-radius: 50%;
+  background: rgb(0 0 0 / 0.55); color: #fff; backdrop-filter: blur(4px);
+}
+.photos-more { width: 100%; margin-top: 12px; }
+
+/* waiting: tiles in place, shimmering */
+.skeleton { position: relative; overflow: hidden; border-radius: 4px; background: var(--surface); }
+.skeleton::after {
+  content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--sunk) 90%, transparent) 50%, transparent 70%);
+  animation: shimmer 1.4s ease-in-out infinite; animation-delay: calc(var(--k, 0) * 70ms);
+}
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.photos-wait-text { margin-top: 12px; font-size: 13.5px; }
+
+/* nothing to show: one sentence, and the album still opens */
+.photos-trouble { display: grid; justify-items: start; gap: 10px; padding: 18px; border: 1px dashed var(--line); border-radius: 14px; }
+.photos-trouble > svg { width: 22px; height: 22px; color: var(--muted); }
+.photos-trouble p { max-width: 36ch; }
+
+/* a link that only opens (Google Photos, any page) */
+.album-link { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-top: 18px; padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--surface); }
+.album-link > svg { color: var(--muted); }
+.album-link p { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.album-link .btn-quiet { background: var(--paper); }
+
+/* ---- a step's own album, under the step ---- */
+.step-photos { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 2px 0 10px 40px; }
+.strip { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.strip > li { width: 52px; height: 52px; flex: none; }
+.strip > li:first-child, .strip > li:first-child .tile { border-top-left-radius: 10px; }
+.strip-rest { display: grid; place-items: center; background: var(--surface); color: var(--ink); font: 700 14px/1 var(--display); font-variant-numeric: tabular-nums; }
+.strip-rest:hover { background: var(--sunk); }
+.step-album { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.step-album:hover { color: var(--ink); }
+.step-photos-trouble { display: grid; justify-items: start; gap: 2px; }
+.step-photos-trouble p { font-size: 13px; }
+
+/* ---- the viewer: full screen, always dark, over everything ---- */
+.viewer {
+  position: fixed; z-index: 100; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #0a0a0a; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none;
+  animation: viewer-in 0.18s ease-out;
+}
+@keyframes viewer-in { from { opacity: 0; } }
+.viewer :focus-visible { outline-color: #fff; }
+.viewer-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 12px 14px 8px 20px; padding-top: max(12px, env(safe-area-inset-top)); }
+.viewer-count { color: #a3a3a3; font-size: 14px; font-variant-numeric: tabular-nums; }
+.viewer-count b { color: #fff; font: 700 15px var(--display); }
+.viewer-title { overflow: hidden; max-width: 40vw; color: #a3a3a3; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-tools { justify-self: end; display: flex; align-items: center; gap: 8px; }
+.viewer-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; background: rgb(255 255 255 / 0.1); color: #fff; transition: background-color 0.15s, opacity 0.15s, transform 0.15s; }
+.viewer-btn:hover { background: rgb(255 255 255 / 0.2); }
+.viewer-btn:active { transform: scale(0.94); }
+.viewer-open { height: 38px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+.viewer-round { width: 40px; height: 40px; padding: 0; border-radius: 50%; }
+.viewer-nav { position: absolute; top: 50%; width: 48px; height: 48px; margin-top: -24px; }
+.viewer-prev { left: 16px; }
+.viewer-next { right: 16px; }
+.viewer-nav:disabled { opacity: 0; pointer-events: none; }
+.viewer-stage { position: relative; min-height: 0; padding: 4px 80px; overflow: hidden; }
+.viewer-frame { position: relative; width: 100%; height: 100%; }
+.viewer-photo { position: absolute; inset: 0; margin: 0; animation: photo-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.viewer-photo[data-dir='next'] { animation-name: photo-next; }
+.viewer-photo[data-dir='prev'] { animation-name: photo-prev; }
+@keyframes photo-in { from { opacity: 0; transform: scale(0.97); } }
+@keyframes photo-next { from { opacity: 0; transform: translateX(48px); } }
+@keyframes photo-prev { from { opacity: 0; transform: translateX(-48px); } }
+.viewer-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }
+.viewer-thumb { filter: blur(3px); transition: opacity 0.25s 0.2s; }
+.viewer-photo:has(.viewer-full[data-shown]) .viewer-thumb { opacity: 0; }
+.viewer-full { opacity: 0; transition: opacity 0.25s; }
+.viewer-full[data-shown] { opacity: 1; }
+.viewer-lost { position: absolute; inset: 0; display: grid; place-items: center; color: #666; }
+.viewer-lost svg { width: 48px; height: 48px; }
+.viewer-when { min-height: 48px; padding: 12px 20px; padding-bottom: max(14px, env(safe-area-inset-bottom)); color: #d4d4d4; font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
+.viewer-when::first-letter { text-transform: uppercase; }
+
+@media (max-width: 760px) {
+  .viewer-top { grid-template-columns: auto 1fr; padding-left: 16px; }
+  .viewer-title { display: none; }
+  .viewer-open { width: 40px; padding: 0; }
+  .viewer-open span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .viewer-stage { padding: 0; }
+  .viewer-nav { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); margin: 0; width: 40px; height: 40px; }
+  .viewer-prev { left: 12px; }
+  .viewer-next { right: 12px; }
+  .viewer-when { padding-inline: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .album-badge-chip, .trip-tabs + .trip-route, .trip-view, .viewer, .viewer-photo, .skeleton::after { animation: none; }
+  .trip-tabs::before, .thumb img, .viewer-full, .viewer-btn { transition: none; }
+  .tile:hover .thumb img { transform: none; }
+}

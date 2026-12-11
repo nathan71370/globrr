@@ -6,11 +6,13 @@ const M = msgs(
   { network: 'Could not connect. Check your network.', error: (status) => `Error ${status}` },
 );
 import type { FeatureCollection } from 'geojson';
-import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary, Place, Step, Trip } from './types.ts';
+import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary, PhotosResponse, Place, Step, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
-export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic'>;
-export type StepFields = Pick<Step, 'name' | 'lat' | 'lng' | 'arriveDate' | 'leaveDate' | 'note'>;
+export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl'>;
+export type StepFields = Pick<Step, 'name' | 'lat' | 'lng' | 'arriveDate' | 'leaveDate' | 'note' | 'albumUrl'>;
+/** Whose album: a trip's or a step's (the photo routes live under each). */
+export type AlbumKind = 'trips' | 'steps';
 
 export class ApiError extends Error {
   status: number;
@@ -68,8 +70,13 @@ export const api = {
     if (!r.ok) throw new Error(`countries ${r.status}`);
     return r.json();
   },
+  /** One page (120) of the photo listing of a trip's or a step's album. */
+  photos: (kind: AlbumKind, id: number, page: number) => call<PhotosResponse>('GET', `/api/${kind}/${id}/photos?page=${page}`),
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
+/** One photo's image, through Globrr (same origin: the session cookie goes with it; the browser caches it). */
+export const photoUrl = (kind: AlbumKind, id: number, photoId: string, size: 'thumb' | 'full'): string =>
+  `/api/${kind}/${id}/photos/${encodeURIComponent(photoId)}?size=${size}`;
 /** The bundled country outlines (GeoJSON). */
 export const COUNTRIES_URL = '/api/countries.geojson';
 export type Api = typeof api;

@@ -5,6 +5,7 @@ import { msgs, useT } from '../i18n.ts';
 import { dropIndex, move } from '../reorder.ts';
 import { appStore } from '../store.ts';
 import type { Step, Trip } from '../types.ts';
+import { AlbumField } from './AlbumField.tsx';
 import { DateField, NoteField, TextField } from './Fields.tsx';
 
 const M = msgs(
@@ -178,6 +179,7 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
                     <DateField label={t.leave} value={s.leaveDate} min={b.leave.min} max={b.leave.max} onSave={(leaveDate) => updateStep(trip.id, s.id, { leaveDate })} />
                   </div>
                   <NoteField label={t.note} hint={t.pub} value={s.note} placeholder={t.notePh} onSave={(note) => updateStep(trip.id, s.id, { note })} />
+                  <AlbumField value={s.albumUrl} onSave={(albumUrl) => updateStep(trip.id, s.id, { albumUrl })} />
                   <div className="edit-step-actions">
                     <button type="button" className="btn btn-quiet btn-small" aria-pressed={movingId === s.id} onClick={() => onMoveOnMap(s)}>
                       <Pin />{movingId === s.id ? t.movingOnMap : t.moveOnMap}

@@ -12,14 +12,14 @@ const M = msgs(
   { outside: (range) => `Pick a day between ${range}.`, after: (day) => `Pick a day from ${day} on.`, before: (day) => `Pick a day up to ${day}.` },
 );
 
-function useDraft<T>(value: T): [T, (v: T) => void] {
+export function useDraft<T>(value: T): [T, (v: T) => void] {
   const [draft, setDraft] = useState(value);
   useEffect(() => { setDraft(value); }, [value]);
   return [draft, setDraft];
 }
 
 /** Runs `save` with the latest state when the field goes away (not on every render). */
-function useFlushOnLeave(save: () => void) {
+export function useFlushOnLeave(save: () => void) {
   const latest = useRef(save);
   latest.current = save;
   useEffect(() => () => latest.current(), []);

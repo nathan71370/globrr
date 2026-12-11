@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AlbumField } from '../components/AlbumField.tsx';
 import { DateField, NoteField, TextField } from '../components/Fields.tsx';
 import { PlaceSearch } from '../components/PlaceSearch.tsx';
 import { Pin, StepList } from '../components/StepList.tsx';
@@ -103,6 +104,7 @@ export function TripEditor({ trip, placing, onPlacing, onShowTrip, openId, onOpe
       </header>
 
       <NoteField label={t.note} hint={t.pub} placeholder={t.notePh} value={trip.notePublic} onSave={(notePublic) => updateTrip(trip.id, { notePublic })} />
+      <AlbumField value={trip.albumUrl} onSave={(albumUrl) => updateTrip(trip.id, { albumUrl })} />
 
       <section className="editor-steps" aria-labelledby="editor-steps">
         <h3 id="editor-steps">{t.steps}{trip.steps.length > 0 && <span className="count">{trip.steps.length}</span>}</h3>
