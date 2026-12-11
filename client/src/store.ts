@@ -30,6 +30,8 @@ export type AppState = {
   members: MemberEntry[] | null;
   /** the list could not be loaded and is not here */
   membersFailed: boolean;
+  /** a fresh copy of the list is on its way (a member missing from the old list may be in it) */
+  membersRefreshing: boolean;
   loadMembers(): Promise<void>;
 
   /** the tile server (`/api/config`): `undefined` until answered, `null` when it could not be read (asked again next time) */
@@ -90,8 +92,13 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
   const deleting = new Set<number>();
   /** requests on their way, so the same list is never asked twice at once */
   const inFlight = new Map<string, Promise<void>>();
-  /** bumped by each change to the viewer's trips (and by `clear`): an answer read before it is stale */
+  /**
+   * Bumped when a change to the viewer's trips is sent and again when it is answered (and by `clear`): a list
+   * read across either moment may predate the change, so it is read again.
+   */
   let changes = 0;
+  /** the same for the members list (their stats follow my trips) */
+  let memberChanges = 0;
   /** bumped by `clear`: answers to requests sent before are dropped */
   let session = 0;
 
@@ -118,6 +125,16 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       return p;
     };
 
+    /**
+     * A change to my trips was answered: lists read meanwhile are stale, and so are the members' stats. A members
+     * request on its way reads again; otherwise the next visit to a members screen refreshes them anyway
+     * (not one request per saved field).
+     */
+    const settled = (ok: boolean) => {
+      changes++;
+      if (ok) memberChanges++;
+    };
+
     /** Sends `request` after the trip's earlier edits; `apply` (if any) shows the edit before the answer. */
     async function edit(tripId: number, apply: ((t: Trip) => Trip) | null, request: () => Promise<Trip>): Promise<Trip | null> {
       const current = mine()?.find((t) => t.id === tripId);
@@ -140,6 +157,7 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
         get().notify(messageOf(err));
         set({ lastSave: 'failed' });
       }
+      settled(answer !== null);
       if (entry) q.pending.splice(q.pending.indexOf(entry), 1);
       put(q.pending.reduce((t, p) => p.apply(t), q.base));
       if (--q.inFlight === 0) queues.delete(tripId);
@@ -186,14 +204,24 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
 
       members: null,
       membersFailed: false,
+      membersRefreshing: false,
       loadMembers: () => once('members', async () => {
         const at = session;
-        if (get().membersFailed) set({ membersFailed: false }); // asked again: loading, not failed
+        // asked again: loading, not failed
+        set({ membersRefreshing: true, ...(get().membersFailed ? { membersFailed: false } : {}) });
         try {
-          const members = await d.members();
-          if (at === session) set({ members, membersFailed: false });
+          for (;;) {
+            const before = memberChanges;
+            const members = await d.members();
+            if (at !== session) return;
+            if (before !== memberChanges) continue; // my trips changed meanwhile: these stats are old
+            set({ members, membersFailed: false });
+            return;
+          }
         } catch {
           if (at === session && !get().members) set({ membersFailed: true });
+        } finally {
+          if (at === session) set({ membersRefreshing: false });
         }
       }),
 
@@ -221,7 +249,7 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
         session++;
         changes++;
         inFlight.clear();
-        set({ tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, config: undefined, error: null });
+        set({ tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, membersRefreshing: false, config: undefined, error: null });
       },
 
       saving: 0,
@@ -230,7 +258,7 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       async createTrip(b) {
         try {
           const trip = await d.createTrip(b);
-          changes++;
+          settled(true);
           const trips = mine();
           if (trips) setMine(sortTrips([...trips, trip]));
           else {
@@ -255,9 +283,11 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
         changes++;
         deleting.add(id);
         setMine(mine()!.filter((t) => t.id !== id));
+        let ok = false;
         try {
           await queues.get(id)?.tail;
           await d.deleteTrip(id);
+          ok = true;
           return true;
         } catch (err) {
           const back = queues.get(id)?.base ?? trip;
@@ -267,6 +297,7 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
           return false;
         } finally {
           deleting.delete(id);
+          settled(ok);
         }
       },
       async addStep(tripId, b) {

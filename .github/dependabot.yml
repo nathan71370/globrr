@@ -11,6 +11,10 @@ updates:
     cooldown:
       default-days: 5
     open-pull-requests-limit: 5
+    # @types/node follows the Node major in use, bumped by hand with it at each LTS (see the docker entry).
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
@@ -22,10 +26,13 @@ updates:
     cooldown:
       default-days: 5
     # Only even Node majors become LTS (26 "Lithium" is the current one); odd ones live six months
-    # and never get long-term support, so the image does not move to them.
+    # and never get long-term support, so the image does not move to them. The major itself is
+    # bumped by hand at each new LTS (image, CI, engines, @types/node together): no PR for it.
     ignore:
       - dependency-name: node
         versions: ["25.x", "27.x", "29.x"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

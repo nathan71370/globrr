@@ -155,6 +155,55 @@ describe('cache (stale while revalidate)', () => {
     await vi.waitFor(() => expect(mine(s)?.map((t) => t.id)).toEqual([3, 1]));
   });
 
+  test('a write answered before an overlapping refresh is not undone by the refresh’s older answer', async () => {
+    const edit = deferred<Tr>();
+    const del = deferred<void>();
+    const stale = deferred<Tr[]>();
+    let n = 0;
+    const s = createAppStore({
+      trips: () => (++n === 1 ? Promise.resolve([trip(1), trip(2)]) : n === 2 ? stale.promise : Promise.resolve([trip(1, { title: 'Lisbon' })])),
+      updateTrip: () => edit.promise,
+      deleteTrip: () => del.promise,
+    });
+    await s.getState().loadTrips();
+    const saving = s.getState().updateTrip(1, { title: 'Lisbon' });
+    const deleting = s.getState().deleteTrip(2);
+    const loading = s.getState().loadTrips(); // served by the server before the writes
+    edit.resolve(trip(1, { title: 'Lisbon' }));
+    del.resolve();
+    await saving;
+    await deleting;
+    stale.resolve([trip(1), trip(2)]);
+    await loading;
+    expect(mine(s)?.map((t) => [t.id, t.title])).toEqual([[1, 'Lisbon']]);
+  });
+  test('members: the stats are read again once a change to my trips is answered', async () => {
+    const first = deferred<ReturnType<typeof member>[]>();
+    let calls = 0;
+    const s = createAppStore({
+      trips: async () => [trip(1)],
+      members: () => (++calls === 1 ? first.promise : Promise.resolve([{ ...member(1), stats: { trips: 2, countries: [], km: 0 } }])),
+      createTrip: async (b) => trip(3, { title: b.title }),
+    });
+    await s.getState().loadTrips();
+    const loading = s.getState().loadMembers(); // sent before the trip exists
+    await s.getState().createTrip({ title: 'Lisbon' });
+    first.resolve([member(1)]);
+    await loading;
+    await vi.waitFor(() => expect(s.getState().members?.[0].stats.trips).toBe(2));
+  });
+  test('members: a refresh in flight is visible, so a member missing from the old list can wait for it', async () => {
+    const answer = deferred<ReturnType<typeof member>[]>();
+    let n = 0;
+    const s = createAppStore({ members: () => (++n === 1 ? Promise.resolve([member(1)]) : answer.promise) });
+    await s.getState().loadMembers();
+    expect(s.getState().membersRefreshing).toBe(false);
+    const again = s.getState().loadMembers();
+    expect(s.getState().membersRefreshing).toBe(true);
+    answer.resolve([member(1), member(4)]);
+    await again;
+    expect(s.getState().membersRefreshing).toBe(false);
+  });
   test('members: kept, shown at once on the next visit, refreshed behind', async () => {
     let answer = deferred<ReturnType<typeof member>[]>();
     const s = createAppStore({ members: () => answer.promise });

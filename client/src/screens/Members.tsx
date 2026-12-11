@@ -23,12 +23,13 @@ const M = msgs(
  * The members who have at least one trip, plus the viewer: `null` while loading, `'error'` when the list is unavailable.
  * Kept in the store: a second visit shows the list at once and refreshes it behind.
  */
-export function useMembers(): { members: MemberEntry[] | null | 'error'; reload(): void } {
+export function useMembers(): { members: MemberEntry[] | null | 'error'; refreshing: boolean; reload(): void } {
   const members = useApp((s) => s.members);
   const failed = useApp((s) => s.membersFailed);
+  const refreshing = useApp((s) => s.membersRefreshing);
   const reload = () => { void appStore.getState().loadMembers(); };
   useEffect(reload, []);
-  return { members: members ?? (failed ? 'error' : null), reload };
+  return { members: members ?? (failed ? 'error' : null), refreshing, reload };
 }
 
 export function Members() {

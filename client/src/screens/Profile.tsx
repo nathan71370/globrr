@@ -20,7 +20,7 @@ const M = msgs(
 export function Profile({ userId }: { userId: number }) {
   const t = useT(M);
   const me = useMe();
-  const { members, reload } = useMembers();
+  const { members, refreshing, reload } = useMembers();
   const route = useRoute();
   const own = userId === me.userId;
   // One's own profile is the home globe; a trip opened under it keeps its id.
@@ -31,6 +31,8 @@ export function Profile({ userId }: { userId: number }) {
   if (members === 'error') return <div className="empty full"><p>{t.down}</p><button type="button" className="btn" onClick={reload}>{t.retry}</button></div>;
   if (!members) return <div className="empty full" aria-busy="true"><p className="muted">{t.loading}</p></div>;
   const member = members.find((m) => m.userId === userId);
+  // Not in the list kept from before: a member who joined since may be in the fresh copy on its way.
+  if (!member && refreshing) return <div className="empty full" aria-busy="true"><p className="muted">{t.loading}</p></div>;
   if (!member) return <div className="empty full"><p>{t.notFound}</p><a className="btn" href="#/members">{t.toMembers}</a></div>;
   // Keyed: switching members starts from a fresh screen and a fresh camera.
   return <Home key={userId} owner={member} />;

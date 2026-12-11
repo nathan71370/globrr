@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Map as MapLibre } from 'maplibre-gl';
 import { msgs, useT } from '../i18n.ts';
 import { appStore, useApp, type Owner } from '../store.ts';
@@ -34,6 +34,7 @@ type Props = {
 };
 
 const TILE_RETRY_MS = 20_000;
+const TILE_RETRY_MAX_MS = 5 * 60_000;
 const STEP_ZOOM = 6;
 const FIT_MARGIN = 56;
 const FIT_MAX_ZOOM = 7;
@@ -61,6 +62,11 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   const [ready, setReady] = useState(false);
   const [tilesDown, setTilesDown] = useState(tilesUrl === null);
   const [noticeClosed, setNoticeClosed] = useState(false);
+  /** the canvas still shows someone else's trips (or the old theme): kept transparent until redrawn */
+  const [stale, setStale] = useState(false);
+  /** whose trips the map holds */
+  const drawnOwner = useRef<Owner | undefined>(undefined);
+  const wasActive = useRef(active);
   const countries = useApp((s) => s.countries);
   const shown = trips ?? NO_TRIPS;
   // Latest props, read by the map's own listeners.
@@ -110,7 +116,26 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
     }
   }, [ready, active, theme, tilesUrl, glyphsUrl]);
 
-  useEffect(() => { if (ready && active && globe.current) showTrips(globe.current.map, shown, selectedId); }, [ready, active, shown, selectedId]);
+  // Before the first paint of a globe shown again: if the canvas holds another owner's trips (or the theme
+  // changed meanwhile), hide it until the new ones are drawn, rather than flash the old frame.
+  useLayoutEffect(() => {
+    const shownAgain = active && !wasActive.current;
+    wasActive.current = active;
+    if (!ready || !active || drawnOwner.current === undefined) return;
+    if (drawnOwner.current !== owner || (shownAgain && drawn.current.theme !== theme)) setStale(true);
+  }, [ready, active, owner, theme]);
+
+  useEffect(() => {
+    const g = globe.current;
+    if (!ready || !active || !g) return;
+    showTrips(g.map, shown, selectedId);
+    drawnOwner.current = owner;
+  }, [ready, active, owner, shown, selectedId]);
+  useEffect(() => {
+    const g = globe.current;
+    if (!stale || !g) return;
+    return g.whenDrawn(() => setStale(false));
+  }, [stale, owner, shown]);
   useEffect(() => { if (ready && active && globe.current) showTilesDown(globe.current.map, drawn.current.theme, tilesDown); }, [ready, active, theme, tilesDown]);
   useEffect(() => {
     const g = globe.current;
@@ -124,11 +149,21 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   useEffect(() => { if (!tilesDown) setNoticeClosed(false); }, [tilesDown]);
   // While the detailed map is down (and on screen), ask for it again now and then: a tile that loads clears the
   // flag (MapLibre does not retry by itself; the map is never rebuilt, so this is the only way back).
+  // Waits double after each try (20 s, 40 s… up to 5 min).
   useEffect(() => {
     const g = globe.current;
     if (!tilesDown || !active || !g || tilesUrl === null) return;
-    const id = setInterval(() => g.retryTiles(mapStyle(drawn.current.theme, tilesUrl, glyphsUrl)), TILE_RETRY_MS);
-    return () => clearInterval(id);
+    let delay = TILE_RETRY_MS;
+    let on = true;
+    let timer = 0;
+    const tick = async () => {
+      await g.retryTiles(tilesUrl, () => mapStyle(drawn.current.theme, tilesUrl, glyphsUrl));
+      if (!on) return;
+      delay = Math.min(delay * 2, TILE_RETRY_MAX_MS);
+      timer = window.setTimeout(tick, delay);
+    };
+    timer = window.setTimeout(tick, delay);
+    return () => { on = false; clearTimeout(timer); };
   }, [tilesDown, active, tilesUrl, glyphsUrl]);
 
   // Another owner's globe: remember the camera of the one left, then go where it makes sense (cameraMemory.ts).
@@ -179,7 +214,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
 
   return (
     <div className="globe">
-      <div ref={box} className="globe-map" role="region" aria-label={t.map} />
+      <div ref={box} className="globe-map" role="region" aria-label={t.map} data-stale={stale || undefined} />
       {tilesDown && !noticeClosed && (
         <p className="globe-notice" role="status">
           {t.tilesDown}

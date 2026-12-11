@@ -14,6 +14,8 @@ const SPIN_BELOW_ZOOM = 3;
 const HIT_PX = 6;
 /** Tile failures in a row (with no tile loading in between) before the detailed map is declared down. */
 const TILE_FAILURES = 3;
+/** Longest wait for the trips to be drawn before the globe is shown anyway. */
+const DRAWN_MAX_MS = 800;
 export const WORLD_CENTER: [number, number] = [10, 28];
 
 /** The zoom at which the whole globe fits in a box of this size (its diameter about 86 % of the short side). */
@@ -45,10 +47,13 @@ export type GlobeMap = {
   /** Stops the idle turn for good (the member took the globe in hand, or the camera flew somewhere). */
   stopSpin(): void;
   /**
-   * Asks the detailed map again. Failed tiles are asked again; a TileJSON that failed needs the style loaded
-   * anew (`style`), which brings the source back (MapLibre never asks for it twice).
+   * Asks the detailed map again. Failed tiles are asked again. A TileJSON that failed is probed first
+   * (`tilesUrl`); only once it answers is the style loaded anew (`style()`), which brings the source back
+   * (MapLibre never asks for it twice) at the cost of redrawing every layer once.
    */
-  retryTiles(style: StyleSpecification): void;
+  retryTiles(tilesUrl: string, style: () => StyleSpecification): Promise<void>;
+  /** Calls `done` once a frame has been drawn with Globrr's trip sources up to date (or after a delay). */
+  whenDrawn(done: () => void): () => void;
   destroy(): void;
 };
 
@@ -141,11 +146,29 @@ export function createGlobe(el: HTMLElement, o: Options): GlobeMap {
       else { pause(); map.stop(); }
     },
     stopSpin,
-    retryTiles(style) {
-      try {
-        if (tileJsonFailed) { tileJsonFailed = false; map.setStyle(style, { diff: false }); }
-        else if (map.getSource('openmaptiles')) map.refreshTiles('openmaptiles');
-      } catch { /* not loaded yet: next time */ }
+    async retryTiles(tilesUrl, style) {
+      if (tileJsonFailed) {
+        const ok = await fetch(tilesUrl).then((r) => r.ok, () => false);
+        if (!ok || !tileJsonFailed) return;
+        tileJsonFailed = false;
+        failures = 0;
+        map.setStyle(style(), { diff: false });
+        return;
+      }
+      try { if (map.getSource('openmaptiles')) map.refreshTiles('openmaptiles'); } catch { /* not loaded yet: next time */ }
+    },
+    whenDrawn(done) {
+      let over = false;
+      const loaded = () => {
+        try { return map.isSourceLoaded('trip-lines') && map.isSourceLoaded('trip-points'); } catch { return true; }
+      };
+      const finish = () => { if (over) return; over = true; map.off('render', check); clearTimeout(timer); done(); };
+      // GeoJSON data goes through a worker: the first frames after `setData` may still draw the old data.
+      const check = () => { if (loaded()) finish(); };
+      const timer = setTimeout(finish, DRAWN_MAX_MS);
+      map.on('render', check);
+      map.triggerRepaint();
+      return () => { over = true; map.off('render', check); clearTimeout(timer); };
     },
     destroy() { stopSpin(); motion.removeEventListener('change', stopSpin); map.remove(); },
   };

@@ -88,7 +88,6 @@ export function App() {
         </nav>
         {/* The globe lives here, behind the screens, for the whole session (map/Stage.tsx). */}
         <div className="stage-host">
-          <Stage />
           <main className={onGlobe(route) ? 'main main-globe' : 'main'}>
             {onGlobe(route) ? <div className="top-tools map-tools"><LangSwitch /><ThemeToggle /></div> : (
               <header className="top">
@@ -98,6 +97,8 @@ export function App() {
             )}
             <Screen route={route} />
           </main>
+          {/* after the screen in the reading and Tab order (the panel first); drawn behind it by z-index */}
+          <Stage />
         </div>
         <Notices />
       </div>
