@@ -43,8 +43,10 @@ export function registerWishlist(app: Hono, ctx: Ctx): void {
     const b = await body(c);
     let note: string | null = null;
     if (has(b, 'note')) {
-      if (typeof b.note !== 'string' || b.note.trim().length > MAX_WISH_NOTE) bad(m(`La note est trop longue (${MAX_WISH_NOTE} caractères au plus).`, `The note is too long (${MAX_WISH_NOTE} characters at most).`));
-      note = (b.note as string).trim();
+      const raw = b.note;
+      if (typeof raw !== 'string') return bad(m('La note doit être un texte.', 'The note must be text.'));
+      if (raw.trim().length > MAX_WISH_NOTE) bad(m(`La note est trop longue (${MAX_WISH_NOTE} caractères au plus).`, `The note is too long (${MAX_WISH_NOTE} characters at most).`));
+      note = raw.trim();
     }
     const me = viewerOf(c).userId;
     db.prepare(`INSERT INTO wishlist (user_id, country_code, note, created_at) VALUES (?, ?, ?, ?)

@@ -7,13 +7,22 @@ export type Box = [[number, number], [number, number]];
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
-/** Area of a ring on a local equal-area projection (degrees², longitude scaled by cos(lat)); winding ignored. */
+/**
+ * Area of a ring on a local equal-area projection, in degrees² (winding ignored): each vertex is projected first
+ * (x = longitude offset from the ring's first vertex, taken the short way round, times cos(its latitude); y =
+ * latitude), then the plain shoelace. Recentring keeps it exact wherever the ring sits, across ±180 too.
+ */
 export function ringArea(ring: Ring): number {
+  if (ring.length < 3) return 0;
+  const lng0 = ring[0][0];
+  const xy = ring.map(([lng, lat]) => {
+    let d = lng - lng0;
+    if (d > 180) d -= 360;
+    else if (d < -180) d += 360;
+    return [d * Math.cos(rad(lat)), lat] as const;
+  });
   let sum = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const k = Math.cos(rad((ring[i][1] + ring[j][1]) / 2));
-    sum += ring[j][0] * k * ring[i][1] - ring[i][0] * k * ring[j][1];
-  }
+  for (let i = 0, j = xy.length - 1; i < xy.length; j = i++) sum += xy[j][0] * xy[i][1] - xy[i][0] * xy[j][1];
   return Math.abs(sum) / 2;
 }
 

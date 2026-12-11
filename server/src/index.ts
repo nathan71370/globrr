@@ -11,6 +11,7 @@ import { openDb } from './db.ts';
 import { photonGeocoder } from './geocode.ts';
 import { createLocalAuth, soloAuth } from './local.ts';
 import { authModeFrom } from './mode.ts';
+import { countryInfos } from './countries.ts';
 import { createOidcIdentities, oidcMembers, oidcResolver } from './oidc.ts';
 
 const env = (k: string) => process.env[k]?.trim() || undefined;
@@ -65,6 +66,10 @@ const app = createApp({
   // Import from Immich: same network rules as album links.
   importer: { fetch: photoFetch },
 });
+
+// Each country's point and box (about half a second of work) are worked out now, at boot, so the first
+// `GET /api/countries` does not wait for them.
+countryInfos();
 
 serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
   console.log(`Globrr listening on http://0.0.0.0:${info.port} (static: ${staticDir}, data: ${dataDir}, sign-in: ${authMode}${devUser ? `, DEV_USER=${devUser}` : ''})`);

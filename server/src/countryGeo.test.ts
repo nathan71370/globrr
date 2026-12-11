@@ -51,6 +51,29 @@ test('countryInfos: every country gets a point that lies in that country, and a 
   }
 });
 
+test('ringArea: an area, not a sum shifted by where the ring sits (high latitudes, the antimeridian)', () => {
+  // the same 10°×2° box: its area depends on its latitude, never on its longitude
+  assert.ok(Math.abs(ringArea(square(0, 60, 10, 62)) - ringArea(square(100, 60, 110, 62))) < 1e-9);
+  assert.ok(Math.abs(ringArea(square(0, 60, 10, 62)) - 20 * Math.cos((61 * Math.PI) / 180)) < 0.05);
+  // a ring across ±180 (longitudes written past 180) has the area of the same ring elsewhere
+  assert.ok(Math.abs(ringArea(square(175, -20, 185, -10)) - ringArea(square(5, -20, 15, -10))) < 1e-9);
+});
+
+test('countryInfos: the point sits on the main landmass', () => {
+  const by = new Map(countryInfos().map((c) => [c.code, c]));
+  const at = (code: string) => by.get(code)!.point;
+  const [noLng, noLat] = at('NO');
+  assert.ok(noLat < 72 && noLng < 32, `Norway on the mainland, not Svalbard: ${noLng},${noLat}`);
+  const [jpLng, jpLat] = at('JP');
+  assert.ok(jpLat > 33 && jpLat < 41.5 && jpLng > 130 && jpLng < 142.5, `Japan on Honshu: ${jpLng},${jpLat}`);
+  const [usLng, usLat] = at('US');
+  assert.ok(usLat > 25 && usLat < 49.5 && usLng > -125 && usLng < -66, `USA in the lower 48: ${usLng},${usLat}`);
+  const [frLng, frLat] = at('FR');
+  assert.ok(frLat > 42 && frLat < 51.5 && frLng > -5 && frLng < 8.5, `France in metropolitan France: ${frLng},${frLat}`);
+  const no = by.get('NO')!.box;
+  assert.ok(no[0][1] < 60 && no[1][1] < 72, `Norway box ${JSON.stringify(no)}`);
+});
+
 test('countryInfos: awkward shapes land on their main landmass', () => {
   const by = new Map(countryInfos().map((c) => [c.code, c]));
   const fr = by.get('FR')!.box;

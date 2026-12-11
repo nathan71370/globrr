@@ -7,9 +7,13 @@ import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { Owner } from '../store.ts';
 import type { Trip } from '../types.ts';
+import type { Box } from './camera.ts';
 
 /** Where to fly. A new object flies again, even to the same place. */
 export type Focus = { tripId: number } | { lat: number; lng: number; zoom: number } | null;
+
+/** The drawn country: which, whether lit, and where (its point and box, for the marker of a tiny one). */
+export type DrawHighlight = { code: string; lit: boolean; point: [number, number]; box: Box };
 
 export type GlobeViewState = {
   /** a screen is showing the globe */
@@ -31,14 +35,14 @@ export type GlobeViewState = {
   /** the trips step aside, countries stay (the draw) */
   quiet: boolean;
   /** the drawn country and whether its outline is lit */
-  highlight: { code: string; lit: boolean } | null;
+  highlight: DrawHighlight | null;
   /** a screen drives the camera (see `globeCamera`): the globe's own flights and padding changes wait */
   directed: boolean;
 };
 
 /**
- * A screen's hold on the camera, for an animation of its own (the draw). While held, the member's input on the map
- * is ignored and the idle turn is stopped; `release` gives everything back.
+ * A screen's hold on the camera, for an animation of its own (the draw). Taking it stops the idle turn and turns the
+ * member's input off; `input` turns it back on (or off) while still holding the camera, `release` gives everything back.
  */
 export type CameraLease = {
   map: MapLibre;
@@ -51,6 +55,8 @@ export type CameraLease = {
    * leaving the screen); otherwise it stays where the screen left it, with the globe's own padding back.
    */
   release(o?: { restore?: 'jump' }): void;
+  /** the member's dragging, zooming and rotating: on between runs (the result, the options), off while one plays */
+  input(on: boolean): void;
 };
 
 /** Set by the globe once its map is ready; `take` answers null before (or while another screen holds it). */

@@ -10,13 +10,22 @@ export const ZOOM_OUT_END = 1300;
 /** The descent onto the country, in ms. */
 export const DESCENT_START = 3600;
 export const DESCENT_END = 6600;
-/** Closest the camera comes: city scale. The bundled outlines are generalised (a few hundred metres off), so a
- *  street-level view would show the Vatican's outline beside the real one; at this scale a tiny country is a lit
- *  dot over its city, with the base map's own labels around it. */
+/** Closest the camera comes, for a micro-state: city scale. The bundled outlines are generalised (a few hundred
+ *  metres off), so a street-level view would show the Vatican's outline beside the real one; at this scale a tiny
+ *  country is a lit marker over its city, with the base map's own labels around it. */
 export const DRAW_MAX_ZOOM = 9.5;
+/** Closest the camera comes for anything bigger (an island like Viti Levu, Luxembourg): past this the simplified
+ *  outline visibly cuts corners off the coast. */
+export const REGION_MAX_ZOOM = 6.5;
+/** A box under this many degrees each way is a micro-state (Vatican, Monaco, Tuvalu, Nauru, San Marino…). */
+const MICRO_SPAN = 0.4;
 
 export type Cam = { lng: number; lat: number; zoom: number };
-export type SpinPlan = { from: Cam; to: Cam; spinZoom: number; turn: number };
+export type SpinPlan = {
+  from: Cam; to: Cam; spinZoom: number; turn: number;
+  /** share of the turn done, every PROGRESS_STEP ms; null when the run starts at or above the spin zoom (spinEase alone) */
+  progress: number[] | null;
+};
 
 // The spin's speed: a quick rise (smoothstep over the first RAMP of the run), then a long fall towards zero,
 // ∝ (1 − u)^TAIL. Its integral, normalised, is the share of the turn done by u ∈ [0, 1].
@@ -59,6 +68,34 @@ const descent = cubicBezier(0.45, 0, 0.2, 1);
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const wrap = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
 
+const PROGRESS_STEP = 10;
+const zoomOutAt = (from: number, spinZoom: number, t: number) => from + (spinZoom - from) * easeInOut(t / ZOOM_OUT_END);
+
+/**
+ * Share of the turn done over time when the run starts zoomed in (a draw again from a city-scale result): while the
+ * camera pulls out, the turn is slowed by the zoom still to lose, 2^-(zoom − spinZoom), so the ground never races
+ * across the screen at street level and no city tiles are asked for; the rest of the run makes up for it.
+ */
+function zoomedProgress(fromZoom: number, spinZoom: number): number[] {
+  const n = Math.round(DRAW_MS / PROGRESS_STEP);
+  const done = [0];
+  for (let i = 1; i <= n; i++) {
+    const t0 = (i - 1) * PROGRESS_STEP;
+    const t1 = i * PROGRESS_STEP;
+    const z = t1 < ZOOM_OUT_END ? zoomOutAt(fromZoom, spinZoom, (t0 + t1) / 2) : spinZoom;
+    done.push(done[i - 1] + (spinEase(t1 / DRAW_MS) - spinEase(t0 / DRAW_MS)) * Math.min(1, 2 ** -(z - spinZoom)));
+  }
+  const total = done[n];
+  return done.map((d) => d / total);
+}
+
+function progressAt(p: SpinPlan, t: number): number {
+  if (!p.progress) return spinEase(t / DRAW_MS);
+  const x = t / PROGRESS_STEP;
+  const i = Math.min(p.progress.length - 2, Math.floor(x));
+  return p.progress[i] + (p.progress[i + 1] - p.progress[i]) * (x - i);
+}
+
 /**
  * The path from the camera now (`from`) to the country (`to`). The globe turns eastwards (as the idle turn does) by
  * at least one full turn plus the way to the country, under two turns. `spinZoom` is the whole-globe zoom, lowered
@@ -67,7 +104,8 @@ const wrap = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
 export function planSpin(from: Cam, to: Cam, spinZoom: number): SpinPlan {
   const d = ((((to.lng - from.lng) % 360) + 360) % 360);
   const turn = (d < 40 ? 720 : 360) + d;
-  return { from, to, spinZoom: Math.min(spinZoom, to.zoom), turn };
+  const sz = Math.min(spinZoom, to.zoom);
+  return { from, to, spinZoom: sz, turn, progress: from.zoom > sz + 0.5 ? zoomedProgress(from.zoom, sz) : null };
 }
 
 /**
@@ -81,14 +119,14 @@ export function spinAt(p: SpinPlan, tMs: number): Cam & { landing: number } {
   const { from, to, spinZoom, turn } = p;
   let zoom: number;
   let landing = 0;
-  if (t < DESCENT_START) zoom = from.zoom + (spinZoom - from.zoom) * easeInOut(t / ZOOM_OUT_END);
+  if (t < DESCENT_START) zoom = zoomOutAt(from.zoom, spinZoom, t);
   else {
     landing = descent(clamp01((t - DESCENT_START) / (DESCENT_END - DESCENT_START)));
     zoom = spinZoom + (to.zoom - spinZoom) * landing;
   }
   // 1 until the descent, then smaller as the camera dives
   const scale = t < DESCENT_START ? 1 : 2 ** -(zoom - spinZoom);
-  const left = turn * (1 - spinEase(t / DRAW_MS));
+  const left = turn * (1 - progressAt(p, t));
   const latLeft = (to.lat - from.lat) * (1 - easeInOut(t / DRAW_MS));
   if (t >= DRAW_MS) return { lng: wrap(to.lng), lat: to.lat, zoom: to.zoom, landing: 1 };
   return { lng: wrap(from.lng + turn - left * scale), lat: to.lat - latLeft * scale, zoom, landing };
@@ -96,5 +134,18 @@ export function spinAt(p: SpinPlan, tMs: number): Cam & { landing: number } {
 
 /** Centre and zoom showing a country's box in a view of `w`×`h` px (padding already taken off). */
 export function drawView(box: Box, w: number, h: number): { center: [number, number]; zoom: number } {
-  return fitBox(box, w, h, DRAW_MAX_ZOOM);
+  const [[west, south], [east, north]] = box;
+  const micro = east - west < MICRO_SPAN && north - south < MICRO_SPAN;
+  return fitBox(box, w, h, micro ? DRAW_MAX_ZOOM : REGION_MAX_ZOOM);
+}
+
+/**
+ * Below this zoom a country's box spans under 8 px on screen: its outline cannot be seen lighting up, so a lit
+ * marker on its point stands in for it (globeLayers.ts), fading out over the next zoom level.
+ */
+export function markerUntilZoom(box: Box): number {
+  const [[w, s], [e, n]] = box;
+  const lat = (((s + n) / 2) * Math.PI) / 180;
+  const span = Math.max((e - w) * Math.cos(lat), n - s, 1e-9);
+  return Math.log2((8 * 360) / (512 * span));
 }

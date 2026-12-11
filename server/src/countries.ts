@@ -66,7 +66,7 @@ export function countryCodeOfName(name: unknown): string | null {
   return byName.get(key) ?? null;
 }
 let infos: CountryInfo[] | null = null;
-/** Every country with its point and box, worked out on first use. */
+/** Every country with its point and box, worked out once (index.ts asks for them at boot). */
 export function countryInfos(): CountryInfo[] {
   if (infos) return infos;
   const { list, shapes } = load();

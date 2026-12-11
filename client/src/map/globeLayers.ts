@@ -5,6 +5,8 @@ import type { ExpressionSpecification, GeoJSONSource, LayerSpecification, Map as
 import type { FeatureCollection } from 'geojson';
 import type { Trip } from '../types.ts';
 import { countryTints, stepZones, tripsToGeoJSON } from './layers.ts';
+import { markerUntilZoom } from './spin.ts';
+import type { DrawHighlight } from './globeView.ts';
 import { PALETTE, PLACE_FILTER, PLACE_LABELS } from './style.ts';
 
 export type Theme = 'light' | 'dark';
@@ -125,6 +127,11 @@ function drawLayers(theme: Theme): LayerSpecification[] {
     { id: 'draw-glow', type: 'line', source: 'countries', filter: none, layout: { 'line-join': 'round' }, paint: { 'line-color': ACCENT, 'line-width': 14, 'line-blur': 10, 'line-opacity': 0, 'line-opacity-transition': fade } },
     { id: 'draw-casing', type: 'line', source: 'countries', filter: none, layout: { 'line-join': 'round' }, paint: { 'line-color': c.drawCasing, 'line-width': 4.5, 'line-opacity': 0, 'line-opacity-transition': fade } },
     { id: 'draw-line', type: 'line', source: 'countries', filter: none, layout: { 'line-join': 'round' }, paint: { 'line-color': ACCENT, 'line-width': 2.4, 'line-opacity': 0, 'line-opacity-transition': fade } },
+    // A country too small to see from afar (the Vatican, Tuvalu): a lit marker on its point stands in for it.
+    {
+      id: 'draw-marker', type: 'circle', source: 'draw-point',
+      paint: { 'circle-color': ACCENT, 'circle-radius': 6.5, 'circle-stroke-color': c.drawCasing, 'circle-stroke-width': 2, 'circle-opacity': 0, 'circle-stroke-opacity': 0 },
+    },
   ];
 }
 
@@ -132,10 +139,22 @@ function drawLayers(theme: Theme): LayerSpecification[] {
 const LIT: Record<string, (t: Theme) => number> = { 'draw-fill': (t) => INK[t].drawFill, 'draw-glow': () => 0.55, 'draw-casing': () => 0.8, 'draw-line': () => 1 };
 
 /**
- * The drawn country: `code` picks it (null: none), `lit` fades its outline in (or out). Called again after a theme
+ * The drawn country: `h.code` picks it (null: none), `h.lit` fades its outline in (or out). A country under 8 px on
+ * screen also gets a lit marker on its point, gone once its outline is big enough. Called again after a theme
  * switch, which puts the layers' opacities back to their spec values.
  */
-export function showHighlight(map: MapLibre, theme: Theme, code: string | null, lit: boolean): void {
+export function showHighlight(map: MapLibre, theme: Theme, h: DrawHighlight | null): void {
+  const code = h?.code ?? null;
+  const lit = !!h?.lit;
+  const point = map.getSource('draw-point') as GeoJSONSource | undefined;
+  point?.setData(h ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: h.point } }] } : EMPTY);
+  if (map.getLayer('draw-marker')) {
+    const until = h ? markerUntilZoom(h.box) : -Infinity;
+    // fully lit below `until`, fading out over the next zoom level; never for a country big enough at any zoom
+    const opacity: number | ExpressionSpecification = lit && until > 0 ? ['interpolate', ['linear'], ['zoom'], until, 1, until + 1, 0] : 0;
+    map.setPaintProperty('draw-marker', 'circle-opacity', opacity);
+    map.setPaintProperty('draw-marker', 'circle-stroke-opacity', opacity);
+  }
   for (const id of DRAW_LAYERS) {
     if (!map.getLayer(id)) continue;
     if (code !== null) map.setFilter(id, ['==', ['get', 'code'], code]);
@@ -162,6 +181,7 @@ export function installLayers(map: MapLibre, theme: Theme): void {
   map.addSource('countries', { type: 'geojson', data: EMPTY });
   map.addSource('trip-lines', { type: 'geojson', data: EMPTY });
   map.addSource('trip-points', { type: 'geojson', data: EMPTY });
+  map.addSource('draw-point', { type: 'geojson', data: EMPTY });
   // Countries: above the water, under the borders, roads and labels of the tiles.
   const under = map.getLayer('boundary-country') ? 'boundary-country' : undefined;
   for (const layer of globrrLayers(theme)) map.addLayer(layer, layer.id.startsWith('countries-') ? under : undefined);

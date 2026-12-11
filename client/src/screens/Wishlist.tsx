@@ -137,7 +137,8 @@ export function Wishlist() {
 
   return (
     <div className="home wishlist">
-      <Sheet phone={phone} lowerKey={focus} label={t.panel} keepScroll>
+      {/* ticking never lowers the sheet on a phone: the list stays under the thumb while the globe turns behind */}
+      <Sheet phone={phone} lowerKey={null} label={t.panel} keepScroll>
         <header className="panel-head">
           <h1>{t.title}</h1>
           <a className="btn btn-small draw-entry" href="#/draw"><DieIcon />{t.draw}</a>

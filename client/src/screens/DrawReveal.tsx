@@ -47,7 +47,6 @@ export function DrawReveal({ country, wished, final, busy, canAgain, onPlan, onA
   const long = name.length > 16 ? 'long' : name.length > 11 ? 'mid' : undefined;
   return (
     <section className="reveal" data-final={final || undefined} aria-label={t.announce(name)}>
-      <p className="sr" role="status">{t.announce(name)}</p>
       <p className="reveal-kicker" aria-hidden="true">{t.picked}</p>
       <h1 className="reveal-name" data-long={long} aria-hidden="true"><Letters text={name} /></h1>
       <p className="reveal-where" aria-hidden="true">{CONTINENTS[country.continent]?.[lang] ?? country.continent}</p>

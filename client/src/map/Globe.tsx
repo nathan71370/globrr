@@ -88,7 +88,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
         if (l.countries) showCountries(g.map, l.countries);
         showWished(g.map, l.wished, countryTints(l.shown).visited);
         showQuiet(g.map, l.quiet);
-        showHighlight(g.map, l.theme, l.highlight?.code ?? null, !!l.highlight?.lit);
+        showHighlight(g.map, l.theme, l.highlight);
         setReady(true);
       },
       onTilesDown: setTilesDown,
@@ -120,8 +120,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
       applyTheme(map, theme, mapStyle(theme, tilesUrl, glyphsUrl));
       showTilesDown(map, theme, live.current.tilesDown);
       // the drawn country's opacities went back to their spec values
-      const h = live.current.highlight;
-      showHighlight(map, theme, h?.code ?? null, !!h?.lit);
+      showHighlight(map, theme, live.current.highlight);
     }
   }, [ready, active, theme, tilesUrl, glyphsUrl]);
 
@@ -147,7 +146,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   }, [stale, owner, shown]);
   useEffect(() => { if (ready && active && globe.current) showWished(globe.current.map, wished, countryTints(shown).visited); }, [ready, active, wished, shown]);
   useEffect(() => { if (ready && globe.current) showQuiet(globe.current.map, quiet); }, [ready, quiet]);
-  useEffect(() => { if (ready && globe.current) showHighlight(globe.current.map, drawn.current.theme, highlight?.code ?? null, !!highlight?.lit); }, [ready, highlight]);
+  useEffect(() => { if (ready && globe.current) showHighlight(globe.current.map, drawn.current.theme, highlight); }, [ready, highlight]);
 
   // A screen may take the camera for an animation of its own (the draw): input off, idle turn stopped, the globe's
   // own flights paused (`directed`) until it gives it back.
@@ -162,7 +161,8 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
       map.stop();
       const handlers = [map.scrollZoom, map.boxZoom, map.dragPan, map.dragRotate, map.keyboard, map.doubleClickZoom, map.touchZoomRotate];
       const were = handlers.map((h) => h.isEnabled());
-      for (const h of handlers) h.disable();
+      const input = (on: boolean) => handlers.forEach((h, i) => { if (on && were[i]) h.enable(); else h.disable(); });
+      input(false);
       globeView.setState({ directed: true });
       const inset = pad(live.current.inset, 0);
       const lease: CameraLease = {
@@ -172,11 +172,16 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
           if (held !== lease) return;
           held = null;
           map.stop();
-          handlers.forEach((h, i) => { if (were[i]) h.enable(); });
+          input(true);
           const back = pad(live.current.inset, 0);
           if (o?.restore === 'jump') map.jumpTo({ ...lease.start, padding: back });
           else map.setPadding(back);
           globeView.setState({ directed: false });
+        },
+        input(on) {
+          if (held !== lease) return;
+          if (!on) map.stop(); // a drag's inertia would fight the run
+          input(on);
         },
       };
       held = lease;

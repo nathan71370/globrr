@@ -37,6 +37,12 @@ test('PUT refuses an unknown code and a note over 200 characters', async () => {
   r.as(1);
   const en = await r.app.request('/api/wishlist/ZZ', { method: 'PUT', headers: { 'content-type': 'application/json', 'accept-language': 'en' }, body: '{}' });
   assert.match((await en.json()).message, /country/i);
+  // a note that is not text says so, not that it is too long
+  const odd = await r.app.request('/api/wishlist/JP', { method: 'PUT', headers: { 'content-type': 'application/json', 'accept-language': 'en' }, body: '{"note":42}' });
+  assert.equal(odd.status, 400);
+  const msg = (await odd.json()).message;
+  assert.match(msg, /note/i);
+  assert.doesNotMatch(msg, /too long/i);
 });
 
 test('any listed entity can be wished, not only sovereign states', async () => {

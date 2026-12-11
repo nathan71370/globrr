@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { cubicBezier, DESCENT_START, drawView, DRAW_MS, planSpin, spinAt, spinEase, type Cam } from './spin.ts';
+import { cubicBezier, DESCENT_START, drawView, DRAW_MS, markerUntilZoom, planSpin, spinAt, spinEase, type Cam } from './spin.ts';
 
 /** Signed shortest difference b − a in degrees of longitude, in (−180, 180]. */
 const dLng = (a: number, b: number) => { const d = (((b - a) % 360) + 540) % 360 - 180; return d === -180 ? 180 : d; };
@@ -82,8 +82,9 @@ describe.each(CASES)('spinAt — %s', (_name, from, to) => {
     expect(peak.t).toBeLessThan(1400);
     const falling = speed.filter((s) => s.t > peak.t && s.t <= DESCENT_START);
     for (let i = 1; i < falling.length; i++) expect(falling[i].v).toBeLessThanOrEqual(falling[i - 1].v + 1e-6);
-    // no plateau: the speed keeps changing (a linear spin would hold it)
-    expect(falling.at(-1)!.v).toBeLessThan(peak.v / 4);
+    // no plateau: the speed keeps changing (a linear spin would hold it). From a zoomed-in camera the turn waits
+    // for the pull-out, so its peak is lower and later: a looser bound there.
+    expect(falling.at(-1)!.v).toBeLessThan(peak.v / (from.zoom > 3 ? 3.5 : 4));
   });
 
   test('the landing: the country slides to the centre on screen without ever drifting back out', () => {
@@ -113,6 +114,37 @@ describe.each(CASES)('spinAt — %s', (_name, from, to) => {
   });
 });
 
+describe('a draw again from a zoomed-in result (the Vatican at city scale)', () => {
+  const from: Cam = { lng: 12.45, lat: 41.9, zoom: 9.5 };
+  // on-screen speed of the ground under the camera: px per 16 ms frame
+  const pxPerFrame = (to: Cam) => {
+    const plan = planSpin(from, to, 1.9);
+    let worst = 0;
+    for (let t = 0; t + 16 <= DRAW_MS; t += 4) {
+      const a = spinAt(plan, t);
+      const b = spinAt(plan, t + 16);
+      const z = Math.max(a.zoom, b.zoom);
+      const pxPerDeg = (512 * 2 ** z) / 360;
+      const dx = Math.abs(dLng(a.lng, b.lng)) * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180);
+      worst = Math.max(worst, Math.hypot(dx, b.lat - a.lat) * pxPerDeg);
+    }
+    return worst;
+  };
+  test.each([
+    ['Peru', { lng: -75, lat: -9.5, zoom: 5 }],
+    ['Monaco, as close as it gets', { lng: 7.42, lat: 43.74, zoom: 9.5 }],
+    ['Japan, just east', { lng: 138, lat: 37, zoom: 5.4 }],
+  ] as [string, Cam][])('%s: the planet only turns once the camera is out (under 60 px a frame), and it still takes 7 s', (_n, to) => {
+    expect(pxPerFrame(to)).toBeLessThan(60);
+    const plan = planSpin(from, to, 1.9);
+    const end = spinAt(plan, DRAW_MS);
+    expect(dLng(end.lng, to.lng)).toBeCloseTo(0, 6);
+    expect(end.zoom).toBeCloseTo(to.zoom, 6);
+    // still on its way a moment before the end
+    expect(Math.abs(dLng(spinAt(plan, DRAW_MS - 600).lng, to.lng)) + Math.abs(spinAt(plan, DRAW_MS - 600).zoom - to.zoom)).toBeGreaterThan(1e-3);
+  });
+});
+
 test('times outside the run are clamped', () => {
   const plan = planSpin({ lng: 0, lat: 0, zoom: 2 }, { lng: 50, lat: 10, zoom: 5 }, 1.2);
   expect(spinAt(plan, -100)).toEqual(spinAt(plan, 0));
@@ -128,6 +160,14 @@ describe('drawView: where the camera lands for a country box', () => {
     expect(tv.zoom).toBeGreaterThanOrEqual(8.5);
     expect(tv.zoom).toBeLessThanOrEqual(10);
   });
+  test('islands and small countries stop at a regional scale, where their simplified outline still looks right', () => {
+    // Viti Levu (Fiji), Mauritius, Luxembourg: a close fit would go past zoom 7
+    for (const box of [[[177.2, -18.3], [178.7, -17.3]], [[57.3, -20.5], [57.8, -20.0]], [[5.7, 49.4], [6.5, 50.2]]] as [[number, number], [number, number]][]) {
+      const v = drawView(box, 900, 600);
+      expect(v.zoom).toBeGreaterThanOrEqual(6.5);
+      expect(v.zoom).toBeLessThanOrEqual(7);
+    }
+  });
   test('large countries fit; a box past 180 is centred back in range', () => {
     const ru = drawView([[19.6, 41.2], [190.6, 81.9]], 900, 600);
     expect(ru.zoom).toBeLessThan(3);
@@ -141,5 +181,22 @@ describe('drawView: where the camera lands for a country box', () => {
   });
   test('a smaller view zooms out more', () => {
     expect(drawView([[-4.8, 42.3], [8.2, 51.1]], 390, 400).zoom).toBeLessThan(drawView([[-4.8, 42.3], [8.2, 51.1]], 900, 600).zoom);
+  });
+});
+
+describe('markerUntilZoom: a lit marker stands in for a country too small to see', () => {
+  const px = (box: [[number, number], [number, number]], z: number) => {
+    const [[w, s], [e, n]] = box;
+    const lat = (((s + n) / 2) * Math.PI) / 180;
+    return (Math.max((e - w) * Math.cos(lat), n - s) * 512 * 2 ** z) / 360;
+  };
+  test('the zoom at which the country spans 8 px', () => {
+    for (const box of [[[12.445, 41.9], [12.458, 41.908]], [[179.19, -8.56], [179.23, -8.51]], [[177.2, -18.3], [178.7, -17.3]]] as [[number, number], [number, number]][]) {
+      expect(px(box, markerUntilZoom(box))).toBeCloseTo(8, 6);
+    }
+  });
+  test('micro-states keep it during the descent, a large country never shows it at the spin zoom', () => {
+    expect(markerUntilZoom([[12.445, 41.9], [12.458, 41.908]])).toBeGreaterThan(8);
+    expect(markerUntilZoom([[-4.8, 42.3], [8.2, 51.1]])).toBeLessThan(0);
   });
 });

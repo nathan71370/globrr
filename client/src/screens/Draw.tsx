@@ -17,11 +17,12 @@ import { DrawReveal } from './DrawReveal.tsx';
 const M = msgs(
   {
     back: 'Globe', kicker: 'Tirage au sort', title: 'Où partir ?', from: 'Piocher dans', mine: 'Mes envies', all: 'Tous les pays',
-    withoutVisited: 'Sans les pays déjà visités', inPlay: (n: number) => (n > 1 ? 'pays en lice' : 'pays en lice'), spin: 'Faire tourner le globe',
+    withoutVisited: 'Sans les pays déjà visités', inPlay: (_n: number) => 'pays en lice', spin: 'Faire tourner le globe',
     emptyWishes: 'Ta liste d’envies est vide.', addWishes: 'Ajouter des pays', useAll: 'Piocher dans tous les pays',
     allVisited: 'Tu as déjà visité tous ces pays. Bravo !', includeVisited: 'Inclure les pays visités', loading: 'Chargement',
     skip: 'Passer l’animation', skipHint: (touch: boolean) => (touch ? 'Touche pour passer' : 'Clic ou Échap pour passer'),
     failed: 'La liste des pays n’a pas pu être chargée.', retry: 'Réessayer',
+    announce: (name: string) => `Le hasard a choisi : ${name}`, noStep: (name: string) => `Le voyage « ${name} » est créé, mais sans sa première étape : ajoute-la dans l’éditeur.`,
   },
   {
     back: 'Globe', kicker: 'Random draw', title: 'Where to next?', from: 'Pick from', mine: 'My wishlist', all: 'All countries',
@@ -30,6 +31,7 @@ const M = msgs(
     allVisited: 'You have been to every one of them. Well done!', includeVisited: 'Include visited countries', loading: 'Loading',
     skip: 'Skip the animation', skipHint: (touch) => (touch ? 'Tap to skip' : 'Click or Esc to skip'),
     failed: 'The country list could not be loaded.', retry: 'Try again',
+    announce: (name) => `Chance picked: ${name}`, noStep: (name) => `The trip “${name}” is created, without its first step: add it in the editor.`,
   },
 );
 type T = typeof M.fr;
@@ -128,6 +130,10 @@ export function Draw() {
   const lease = useRef<CameraLease | null>(null);
   /** leaving for the trip just planned: the camera stays (the editor flies to it) */
   const keepCamera = useRef(false);
+  const alive = useRef(true);
+  const skipBtn = useRef<HTMLButtonElement>(null);
+  /** said by the screen reader once the name is in (the live region is always there, so it is heard) */
+  const [said, setSaid] = useState('');
 
   useEffect(() => { void wishStore.getState().loadMine(); void appStore.getState().loadTrips(); }, []);
   const codes = useMemo(() => wishedCodes(mine), [mine]);
@@ -148,6 +154,7 @@ export function Draw() {
 
   // Leaving the screen, mid-spin or not: the run stops, the camera and the input come back.
   useEffect(() => () => {
+    alive.current = false;
     run.current?.cancel();
     run.current = null;
     lease.current?.release(keepCamera.current ? undefined : { restore: 'jump' });
@@ -164,26 +171,38 @@ export function Draw() {
     run.current?.cancel();
     lease.current ??= globeCamera.take?.() ?? null;
     const l = lease.current;
+    l?.input(false);
     setDrawn(country);
     setRevealed(false);
+    setSaid('');
     setPhase('spinning');
     // the previous country fades out while the globe turns away from it
-    globeView.setState({ quiet: true, highlight: previous ? { code: previous, lit: false } : null });
+    const old = previous ? byCode.get(previous) : undefined;
+    globeView.setState({ quiet: true, highlight: old ? { code: old.code, lit: false, point: old.point, box: old.box } : null });
     const reduced = reducedMotion();
     const steps = {
-      onLight: () => globeView.setState({ highlight: { code: country.code, lit: true } }),
-      onReveal: () => setRevealed(true),
-      onDone: () => { run.current = null; setPhase('result'); setVeil(false); },
+      onLight: () => globeView.setState({ highlight: { code: country.code, lit: true, point: country.point, box: country.box } }),
+      onReveal: () => { setRevealed(true); setSaid(t.announce(nameOf(country, lang))); },
+      // landed: the result can be turned and zoomed around (the outline stays lit)
+      onDone: () => { run.current = null; setPhase('result'); setVeil(false); lease.current?.input(true); },
     };
     if (!l) { steps.onLight(); steps.onReveal(); steps.onDone(); return; } // no map yet: the result alone
     if (reduced) setVeil(true);
     const box = l.map.getContainer();
     const view = { width: box.clientWidth, height: box.clientHeight };
     run.current = runDraw(l, view, country.box, landPad(phone, l.inset), reduced, steps, dev.hold);
-  }, [list, byCode, pool, drawn, phone]);
+  }, [list, byCode, pool, drawn, phone, t, lang]);
 
   const skip = useCallback(() => run.current?.skip(), []);
+  // the keyboard follows the story: on the skip button while it spins (the reveal moves it to the main action)
+  useEffect(() => { if (phase === 'spinning') skipBtn.current?.focus({ preventScroll: true }); }, [phase]);
   useEffect(() => {
+    if (phase === 'result') {
+      // Escape on the result goes back to the options
+      const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); backToSetup(); } };
+      window.addEventListener('keydown', esc);
+      return () => window.removeEventListener('keydown', esc);
+    }
     if (phase !== 'spinning') return;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); skip(); } };
     // a hidden tab gets no frames: it comes back to the result rather than a frozen globe
@@ -191,15 +210,15 @@ export function Draw() {
     window.addEventListener('keydown', esc);
     document.addEventListener('visibilitychange', hidden);
     return () => { window.removeEventListener('keydown', esc); document.removeEventListener('visibilitychange', hidden); };
-  }, [phase, skip]);
+  }, [phase, skip, drawn]);
 
-  const backToSetup = () => {
-    globeView.setState({ highlight: drawn ? { code: drawn.code, lit: false } : null, quiet: false });
+  function backToSetup() {
+    globeView.setState({ highlight: drawn ? { code: drawn.code, lit: false, point: drawn.point, box: drawn.box } : null, quiet: false });
     // the globe makes room for the card again
     const l = lease.current;
     if (l) l.map.easeTo({ padding: l.inset, duration: 700 });
     setPhase('setup');
-  };
+  }
 
   const plan = async () => {
     if (!drawn || busy) return;
@@ -207,9 +226,12 @@ export function Draw() {
     const name = nameOf(drawn, lang);
     const store = appStore.getState();
     const trip = await store.createTrip({ title: name });
-    if (trip) await store.addStep(trip.id, { name, lat: drawn.point[1], lng: drawn.point[0] });
+    const step = trip ? await store.addStep(trip.id, { name, lat: drawn.point[1], lng: drawn.point[0] }) : null;
+    if (!alive.current) return; // left meanwhile: the trip is in the list, nothing to open
     setBusy(false);
-    if (!trip) return;
+    if (!trip) return; // said in a toast by the store
+    // the trip exists: open it even without its step (never an orphan), and say what is missing
+    if (!step) store.notify(t.noStep(name));
     keepCamera.current = true;
     replace(`#/trip/${trip.id}/edit`);
   };
@@ -223,8 +245,9 @@ export function Draw() {
           wishCount={wishCount} allCount={allCount} inPlay={pool.length} ready={ready} failed={countriesFailed && !list} onSpin={spin} /></div>
       )}
       <div className="draw-scrim" aria-hidden="true" />
+      <p className="sr" role="status" aria-live="polite">{said}</p>
       {phase === 'spinning' && (
-        <button type="button" className="draw-skip" onClick={skip} aria-label={t.skip}>
+        <button ref={skipBtn} type="button" className="draw-skip" onClick={skip} aria-label={t.skip}>
           <span className="draw-skip-hint" aria-hidden="true">{t.skipHint(phone)}</span>
         </button>
       )}

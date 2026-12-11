@@ -97,6 +97,7 @@ The *Wishlist* tab lists every country and territory by continent, with a search
 
 The globe then spins for seven seconds, slows down and dives onto the country, whose outline lights up before its name appears. Click, tap or press Escape to skip to the result. With *reduce motion* turned on in your system, the result simply fades in. From the result, *Plan this trip* creates a planned trip named after the country, with a first step there, and opens it; *Draw again* spins once more; *Add to wishlist* keeps the country for later.
 
+## Organizer
 
 Each of your trips has an *Organizer* tab for preparing it: a planned budget against what the trip costs, the bookings (lodging, transport, activities…) with their dates, price and link, the expenses line by line, paid or still to pay, the things to do before leaving, and a private note.
 
