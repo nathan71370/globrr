@@ -87,6 +87,28 @@ export function reconcile(entries: Entry[], proposals: ImportProposal[]): Entry[
   return kept.sort((a, b) => rank(a) - rank(b));
 }
 
+const DAY_MS = 86_400_000;
+const calendarDays = (start: string, end: string): number => Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / DAY_MS) + 1;
+
+/**
+ * Ticks (or unticks) every row, or only the rows in `keys` (a year). Ticking leaves out the rows overlapping a
+ * trip already on the globe: those are ticked one by one, knowingly.
+ */
+export function tickAll(entries: Entry[], byId: Map<string, ImportProposal>, checked: boolean, keys?: string[]): Entry[] {
+  const only = keys ? new Set(keys) : null;
+  return entries.map((e) => {
+    if (only && !only.has(e.key)) return e;
+    if (checked && e.ids.some((id) => byId.get(id)?.overlaps)) return e;
+    return e.checked === checked ? e : { ...e, checked };
+  });
+}
+
+/** The row the globe opens on: the newest ticked one, else the newest. */
+export const firstToShow = (entries: Entry[]): string | null => (entries.find((e) => e.checked) ?? entries[0])?.key ?? null;
+
+/** Wait before reading the scan's state again: 1.5 s while the server answers, then 3 s, 6 s after failures. */
+export const pollDelay = (failures: number): number => Math.min(1500 * 2 ** failures, 6000);
+
 const regionNames = new Map<Lang, Intl.DisplayNames>();
 const countryName = (code: string, lang: Lang): string | null => {
   let names = regionNames.get(lang);
@@ -112,12 +134,13 @@ export function viewOf(entry: Entry, byId: Map<string, ImportProposal>, lang: La
   const steps = ps.flatMap((p) => p.steps);
   const start = ps[0]?.start ?? '';
   const photos = ps.reduce((n, p) => n + p.photos, 0);
-  const days = ps.reduce((n, p) => n + p.days, 0);
+  const end = ps.reduce((e, p) => (p.end > e ? p.end : e), start);
+  // a merge counts the calendar days from the first to the last, as the server does
+  const days = ps.length === 1 ? ps[0].days : calendarDays(start, end);
   const built = ps.length === 1 ? ps[0].title : mergedTitle(steps, start, lang);
   return {
     title: entry.title?.trim() || built,
-    start, end: ps.reduce((e, p) => (p.end > e ? p.end : e), start),
-    photos, days,
+    start, end, photos, days,
     // as the server works it out for a merge
     minor: ps.length === 1 ? ps[0].minor : days < 2 && photos < 10,
     overlaps: ps.some((p) => p.overlaps),
@@ -147,13 +170,14 @@ const stepOf = (id: number, s: { name: string; lat: number; lng: number; country
 
 /**
  * The rows as trips for the globe, numbered 1… in list order (`id - 1` is the row). Kept ones are drawn
- * as trips made; unchecked ones dashed, like a trip not made yet.
+ * as trips made; unchecked ones dashed, like a trip not made yet (except the one looked at).
  */
-export function globeTrips(entries: Entry[], byId: Map<string, ImportProposal>, lang: Lang, userId: number): Trip[] {
+export function globeTrips(entries: Entry[], byId: Map<string, ImportProposal>, lang: Lang, userId: number, lookedAt: string | null = null): Trip[] {
   return entries.map((e, i) => {
     const v = viewOf(e, byId, lang);
     return {
-      id: i + 1, userId, title: v.title, startDate: v.start, endDate: v.end, state: e.checked ? 'done' : 'planned', notePublic: '', albumUrl: null,
+      // the row looked at is drawn solid in the accent colour, ticked or not
+      id: i + 1, userId, title: v.title, startDate: v.start, endDate: v.end, state: e.checked || e.key === lookedAt ? 'done' : 'planned', notePublic: '', albumUrl: null,
       steps: v.steps.map((s, j) => stepOf((i + 1) * 10_000 + j, s)),
     };
   });

@@ -4,20 +4,20 @@
 //
 // The API key lives in this screen's state only, from typing to sending: it is cleared as soon as the scan
 // request is sent, and never goes to the store, the address, the device's storage or a message.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api.ts';
 import { PlaceSearch } from '../components/PlaceSearch.tsx';
 import { Sheet, usePhone } from '../components/Sheet.tsx';
 import { count, dateRange } from '../format.ts';
 import {
-  acceptPayload, globeTrips, homeTrips, immichOrigin, mergeWithNext, reconcile, rename, routeLine, scanShare, split, toggle,
-  viewOf, type Entry,
+  acceptPayload, firstToShow, globeTrips, homeTrips, immichOrigin, mergeWithNext, pollDelay, reconcile, rename, routeLine, scanShare, split,
+  tickAll, toggle, viewOf, type Entry,
 } from '../import.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
 import { GlobeView, type Focus } from '../map/globeView.ts';
 import { go } from '../nav.ts';
 import { appStore, useMe } from '../store.ts';
-import type { ImportState, Place } from '../types.ts';
+import type { ImportProposal, ImportState, Place } from '../types.ts';
 
 const M = msgs(
   {
@@ -51,6 +51,10 @@ const M = msgs(
     added: (n: number) => (n > 1 ? `${n} voyages ajoutés à ton globe.` : '1 voyage ajouté à ton globe.'),
     loading: 'Chargement', down: 'Globrr ne répond pas pour le moment.', retry: 'Réessayer',
     previewing: (title: string) => `Sur le globe : ${title}`,
+    lost: 'Connexion perdue, nouvelle tentative…', expired: 'Ces propositions ont expiré : relance une recherche.',
+    backToList: 'Revenir aux voyages trouvés',
+    skipped: (n: number) => (n > 1 ? `${n} mois étaient trop volumineux pour être lus : leurs photos ne sont pas dans ces voyages.` : '1 mois était trop volumineux pour être lu : ses photos ne sont pas dans ces voyages.'),
+    tickYear: (y: string) => `Tout cocher en ${y}`, untickYear: (y: string) => `Tout décocher en ${y}`, tick: 'Cocher', untick: 'Décocher',
   },
   {
     back: 'Settings', kicker: 'Import from Immich', panel: 'Import from Immich',
@@ -83,13 +87,23 @@ const M = msgs(
     added: (n) => (n === 1 ? '1 trip added to your globe.' : `${n} trips added to your globe.`),
     loading: 'Loading', down: 'Globrr is not responding right now.', retry: 'Try again',
     previewing: (title) => `On the globe: ${title}`,
+    lost: 'Connection lost, trying again…', expired: 'These proposals have expired: search again.',
+    backToList: 'Back to the trips found',
+    skipped: (n) => (n === 1 ? '1 month was too large to read: its photos are not in these trips.' : `${n} months were too large to read: their photos are not in these trips.`),
+    tickYear: (y) => `Tick all of ${y}`, untickYear: (y) => `Untick all of ${y}`, tick: 'Tick', untick: 'Untick',
   },
 );
 type T = typeof M.fr;
 
 /** The globe's slot for this screen: not a member's id, so the camera of one's own globe is kept for the way back. */
 const IMPORT_OWNER = -1;
-const POLL_MS = 1500;
+/** Keyboard focus moving through the rows: the globe follows once it settles. */
+const FOCUS_LOOK_MS = 200;
+/**
+ * Chromium and Safari mask a text field with `-webkit-text-security`: the key is then not a password field, which
+ * keeps password managers from offering to save it. Elsewhere, a password field (masked, `autocomplete=off`).
+ */
+const MASK_TEXT = typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc');
 const MAX_HOMES = 5;
 const AWAY_CHOICES = [50, 100, 200, 500];
 const DEFAULT_AWAY = 100;
@@ -113,6 +127,7 @@ const Icon = {
   check: <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m3.5 8.4 2.9 2.8 6.1-6.4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>,
   merge: <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v3.2c0 1.6 4 2.4 4 4.3v3.5M12 2.5v3.2c0 1.6-4 2.4-4 4.3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><path d="m5.6 11.6 2.4 2.4 2.4-2.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>,
   alert: <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M8 4.6v4.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /><circle cx="8" cy="11.2" r="1" fill="currentColor" /></svg>,
+  back: <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>,
   chevron: <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>,
 };
 const Back = ({ t }: { t: T }) => (
@@ -136,38 +151,68 @@ export function Import() {
   const me = useMe();
   const phone = usePhone();
   const [state, setState] = useState<ImportState | null>(kept.state);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [down, setDown] = useState(false);
+  /** reads are failing while a state is shown: it stays, and reading goes on */
+  const [lost, setLost] = useState(false);
+  /** the proposals seen here are gone from the server (an hour passed, or another device imported them) */
+  const [expired, setExpired] = useState(false);
+  /** a scan sent from this screen failed (not one found failed on arrival): the form may move the focus */
+  const [freshFailure, setFreshFailure] = useState(false);
+  /** "New search": the form over proposals that are still kept on the server (a new scan replaces them) */
+  const [newSearch, setNewSearch] = useState(false);
   /** bumped to read the state again (a scan just started, a retry) */
   const [reads, setReads] = useState(0);
   const [entries, setEntries] = useState<Entry[]>(() => (kept.state ? reconcile(kept.entries, kept.state.proposals) : []));
   const [focus, setFocus] = useState<Focus>(null);
   const [lowered, setLowered] = useState(0);
 
-  // Read the state, then again every 1.5 s while the scan runs: one request at a time, stopped when leaving.
+  // Read the state, then again every 1.5 s while the scan runs: one request at a time, stopped when leaving,
+  // paused while the page is hidden. A failed read with a state on screen keeps it and tries again (3 s, then 6 s).
   // Read again when the language changes, so the titles and messages written by the server follow it.
   useEffect(() => {
     let alive = true;
     let timer = 0;
-    const read = async () => {
+    let failures = 0;
+    let busy = false;
+    /** a read is due but waits for the page to be shown again */
+    let due = false;
+    const later = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(read, ms); };
+    async function read() {
+      if (!alive || busy) return;
+      if (document.hidden) { due = true; return; }
+      due = false;
+      busy = true;
       try {
         const s = await api.importState();
         if (!alive) return;
+        failures = 0;
+        const before = stateRef.current;
+        if (before?.status === 'done' && s.status === 'none') setExpired(true);
+        if (before?.status === 'running' && s.status === 'failed') setFreshFailure(true);
         kept.state = s;
         setState(s);
         setDown(false);
+        setLost(false);
         setEntries((e) => (kept.entries = reconcile(e, s.proposals)));
-        if (s.status === 'running') timer = window.setTimeout(read, POLL_MS);
+        if (s.status === 'running') later(pollDelay(0));
       } catch {
         if (!alive) return;
-        setDown(true);
+        failures++;
+        if (stateRef.current) { setLost(true); later(pollDelay(failures)); } else setDown(true);
+      } finally {
+        busy = false;
       }
-    };
+    }
+    const onShown = () => { if (!document.hidden && due) void read(); };
+    document.addEventListener('visibilitychange', onShown);
     void read();
-    return () => { alive = false; clearTimeout(timer); };
+    return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onShown); };
   }, [reads, lang]);
 
   const update = useCallback((fn: (e: Entry[]) => Entry[]) => setEntries((e) => (kept.entries = fn(e))), []);
-  const phase = !state ? (down ? 'down' : 'loading') : state.status === 'running' ? 'running' : state.status === 'done' ? 'done' : 'form';
+  const phase = !state ? (down ? 'down' : 'loading') : state.status === 'running' ? 'running' : state.status === 'done' && !newSearch ? 'done' : 'form';
 
   // the homes as typed on the form (kept for a new search)
   const [homes, setHomesState] = useState<Home[]>(kept.homes);
@@ -175,11 +220,10 @@ export function Import() {
 
   const byId = useMemo(() => new Map((state?.proposals ?? []).map((p) => [p.id, p])), [state]);
   const [preview, setPreview] = useState<string | null>(null);
-  const [hover, setHover] = useState<string | null>(null);
   const index = (key: string | null) => (key === null ? -1 : entries.findIndex((e) => e.key === key));
   const trips = useMemo(
-    () => (phase === 'done' ? globeTrips(entries, byId, lang, me.userId) : homeTrips(homes, me.userId)),
-    [phase, entries, byId, lang, me.userId, homes],
+    () => (phase === 'done' ? globeTrips(entries, byId, lang, me.userId, preview) : homeTrips(homes, me.userId)),
+    [phase, entries, byId, lang, me.userId, homes, preview],
   );
 
   const look = (key: string, fly = true) => {
@@ -187,20 +231,34 @@ export function Import() {
     const i = index(key);
     if (fly && i >= 0) setFocus({ tripId: i + 1 });
   };
-  // Results arrived (or found again): the newest trip is shown first.
+  // Keyboard focus walking down the list: fly once it rests on a row.
+  const focusTimer = useRef(0);
+  useEffect(() => () => clearTimeout(focusTimer.current), []);
+  const lookSoon = (key: string) => { clearTimeout(focusTimer.current); focusTimer.current = window.setTimeout(() => look(key), FOCUS_LOOK_MS); };
+  const lookNow = (key: string) => { clearTimeout(focusTimer.current); look(key); };
+  // Results arrived (or found again): the newest trip kept is shown first.
+  // Back on the list from a new search: the globe goes back to the trip looked at. Leaving the list for the form:
+  // to the home, which is all the globe then shows.
   const shownFirst = useRef(false);
   useEffect(() => {
-    if (phase !== 'done') { shownFirst.current = false; return; }
+    if (phase !== 'done') {
+      const home = homes.at(-1);
+      if (shownFirst.current && phase === 'form' && home) setFocus({ lat: home.lat, lng: home.lng, zoom: HOME_ZOOM });
+      shownFirst.current = false;
+      return;
+    }
     if (shownFirst.current || !entries.length) return;
     shownFirst.current = true;
-    if (preview === null || index(preview) < 0) look(entries[0].key);
+    const first = firstToShow(entries);
+    if (preview !== null && index(preview) >= 0) look(preview);
+    else if (first) look(first);
   }, [phase, entries]);
   // A previewed row merged or split away: keep looking at what replaced it.
   useEffect(() => {
     if (preview !== null && index(preview) < 0) setPreview(entries.find((e) => e.ids.some((id) => preview.split('+').includes(id)))?.key ?? null);
   }, [entries]);
 
-  const selectedIndex = index(hover ?? preview);
+  const selectedIndex = index(preview);
   const fromGlobe = (tripId: number) => {
     const e = entries[tripId - 1];
     if (phase !== 'done' || !e) return;
@@ -218,27 +276,25 @@ export function Import() {
       </div>
     );
   } else if (phase === 'running') {
-    body = <Running t={t} state={state!} onStop={async () => {
+    body = <Running t={t} state={state!} lost={lost} onStop={async () => {
       await api.dropImport().catch(() => {});
       setReads((n) => n + 1);
     }} />;
   } else if (phase === 'done') {
     body = (
       <Proposals
-        t={t} state={state!} entries={entries} update={update} byId={byId} preview={preview}
-        onLook={(key, tap) => { look(key); if (tap && phone) setLowered((n) => n + 1); }}
-        onHover={phone ? () => {} : setHover}
-        onAgain={async () => {
-          await api.dropImport().catch(() => {});
-          kept.entries = [];
-          setEntries([]);
-          setPreview(null);
-          setReads((n) => n + 1);
+        t={t} state={state!} entries={entries} update={update} byId={byId} preview={preview} lost={lost}
+        onLook={(key, how) => {
+          if (how === 'focus') { if (key !== preview) lookSoon(key); return; }
+          lookNow(key);
+          if (how === 'tap' && phone) setLowered((n) => n + 1);
         }}
+        // the job stays on the server until a new scan replaces it: Back returns to this list
+        onAgain={() => setNewSearch(true)}
         onImport={async () => {
           const { items } = acceptPayload(entries, byId, lang);
           if (!items.length) return false;
-          const created = await appStore.getState().importTrips(items);
+          const created = await appStore.getState().importTrips(items, me.userId);
           if (created === null) { setReads((n) => n + 1); return false; }
           appStore.getState().notify(t.added(created));
           go('#/');
@@ -249,9 +305,11 @@ export function Import() {
   } else {
     body = (
       <ScanForm
-        t={t} failed={state?.status === 'failed' ? state.message : null} errorCode={state?.error ?? null}
+        t={t} failed={state?.status === 'failed' ? state.message : null} errorCode={state?.error ?? null} focusError={freshFailure}
+        expired={expired && state?.status === 'none'} lost={lost}
+        onBack={newSearch && state?.status === 'done' ? () => setNewSearch(false) : undefined}
         homes={homes} setHomes={(h, added) => { setHomes(h); if (added) setFocus({ lat: added.lat, lng: added.lng, zoom: HOME_ZOOM }); }}
-        onStarted={(s) => { kept.state = s; setState(s); setReads((n) => n + 1); }}
+        onStarted={(s) => { kept.state = s; setState(s); setNewSearch(false); setExpired(false); setFreshFailure(false); setReads((n) => n + 1); }}
       />
     );
   }
@@ -271,8 +329,9 @@ export function Import() {
 }
 
 /** The address, the key, the homes, and the distance under "Adjust". */
-function ScanForm({ t, failed, errorCode, homes, setHomes, onStarted }: {
-  t: T; failed: string | null; errorCode: ImportState['error']; homes: Home[]; setHomes(h: Home[], added?: Home): void; onStarted(s: ImportState): void;
+function ScanForm({ t, failed, errorCode, focusError, expired, lost, onBack, homes, setHomes, onStarted }: {
+  t: T; failed: string | null; errorCode: ImportState['error']; focusError: boolean; expired: boolean; lost: boolean; onBack?(): void;
+  homes: Home[]; setHomes(h: Home[], added?: Home): void; onStarted(s: ImportState): void;
 }) {
   const id = useId();
   const [url, setUrlState] = useState(kept.url);
@@ -290,14 +349,17 @@ function ScanForm({ t, failed, errorCode, homes, setHomes, onStarted }: {
   const urlField = useRef<HTMLInputElement>(null);
   const error = refused ?? failed;
 
-  // The server refused the key: the help is open and the key field is where to go.
+  // The server refused the key: the help is open and the key field is where to go. The focus only moves right
+  // after a scan sent from here failed, not for a failure found on arrival.
   useEffect(() => {
-    if (errorCode === 'unauthorized' || errorCode === 'forbidden') { setHelp(true); keyField.current?.focus({ preventScroll: true }); }
+    if (errorCode === 'unauthorized' || errorCode === 'forbidden') setHelp(true);
+    if (!focusError) return;
+    if (errorCode === 'unauthorized' || errorCode === 'forbidden') keyField.current?.focus({ preventScroll: true });
     else if (errorCode === 'not_immich' || errorCode === 'unreachable' || errorCode === 'blocked') urlField.current?.focus({ preventScroll: true });
-  }, [errorCode]);
+  }, [errorCode, focusError]);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // No <form> element: password managers watch form submissions, and the key must not be offered for saving.
+  const submit = async () => {
     if (busy) return;
     const origin = immichOrigin(url);
     const p: Problem = { url: !origin, key: !apiKey.trim(), homes: !homes.length };
@@ -320,18 +382,29 @@ function ScanForm({ t, failed, errorCode, homes, setHomes, onStarted }: {
   };
 
   return (
-    <form className="imp imp-form" onSubmit={submit} noValidate>
-      <div className="trip-bar"><Back t={t} /></div>
+    <div
+      className="imp imp-form" role="group" aria-labelledby={`${id}-title`}
+      onKeyDown={(e) => {
+        // Enter in a text field sends, as a form would (the place search keeps its own Enter)
+        const el = e.target as HTMLElement;
+        if (e.key === 'Enter' && el instanceof HTMLInputElement && el.type !== 'search' && !e.defaultPrevented) { e.preventDefault(); void submit(); }
+      }}
+    >
+      <div className="trip-bar">
+        {onBack ? <button type="button" className="back back-btn" onClick={onBack}>{Icon.back}{t.backToList}</button> : <Back t={t} />}
+      </div>
       <p className="kicker">{t.kicker}</p>
-      <h1 className="imp-title">{t.title}</h1>
+      <h1 className="imp-title" id={`${id}-title`}>{t.title}</h1>
       <p className="imp-lede">{t.lede}</p>
 
+      {expired && !error && <p className="imp-note" role="status">{t.expired}</p>}
+      {lost && <p className="imp-lost" role="status">{t.lost}</p>}
       {error && <p className="imp-error" role="alert">{Icon.alert}<span>{error}</span></p>}
 
       <label className="imp-field">
         <span className="field-label">{t.url}</span>
         <input
-          ref={urlField} className="field" type="url" inputMode="url" autoComplete="url" autoCapitalize="off" spellCheck={false}
+          ref={urlField} className="field" type="url" inputMode="url" autoCapitalize="off" spellCheck={false}
           placeholder="https://immich.example.com" value={url} aria-invalid={problem.url || undefined} aria-describedby={problem.url ? `${id}-url` : undefined}
           onChange={(e) => { setUrl(e.target.value); if (problem.url) setProblem({ ...problem, url: false }); }}
         />
@@ -353,7 +426,8 @@ function ScanForm({ t, failed, errorCode, homes, setHomes, onStarted }: {
           </ol>
         </div>
         <input
-          ref={keyField} id={`${id}-key`} className="field imp-key" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false}
+          ref={keyField} id={`${id}-key`} className="field imp-key" type={MASK_TEXT ? 'text' : 'password'} data-masked={MASK_TEXT || undefined}
+          autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} data-1p-ignore="" data-lpignore="true" data-bwignore="" data-form-type="other"
           value={apiKey} aria-invalid={problem.key || undefined} aria-describedby={`${id}-kept${problem.key ? ` ${id}-keyp` : ''}`}
           onChange={(e) => { setApiKey(e.target.value); if (problem.key) setProblem({ ...problem, key: false }); }}
         />
@@ -404,13 +478,13 @@ function ScanForm({ t, failed, errorCode, homes, setHomes, onStarted }: {
         </div>
       </div>
 
-      <button type="submit" className="btn imp-go" disabled={busy}>{busy ? t.sending : t.search}</button>
-    </form>
+      <button type="button" className="btn imp-go" disabled={busy} onClick={() => void submit()}>{busy ? t.sending : t.search}</button>
+    </div>
   );
 }
 
 /** The library being read: how far, and a way to stop. */
-function Running({ t, state, onStop }: { t: T; state: ImportState; onStop(): Promise<void> }) {
+function Running({ t, state, lost, onStop }: { t: T; state: ImportState; lost: boolean; onStop(): Promise<void> }) {
   const share = scanShare(state.done, state.total);
   const [stopping, setStopping] = useState(false);
   return (
@@ -428,23 +502,29 @@ function Running({ t, state, onStop }: { t: T; state: ImportState; onStop(): Pro
       >
         <span style={{ transform: `scaleX(${share ?? 0.3})` }} />
       </div>
-      <p className="imp-hint">{t.readingNote}</p>
-      <button type="button" className="btn btn-quiet btn-small" disabled={stopping} onClick={async () => { setStopping(true); await onStop(); }}>{t.stop}</button>
+      {lost ? <p className="imp-lost" role="status">{t.lost}</p> : <p className="imp-hint">{t.readingNote}</p>}
+      <button
+        type="button" className="btn btn-quiet btn-small" disabled={stopping}
+        onClick={async () => { setStopping(true); try { await onStop(); } finally { setStopping(false); } }}
+      >{t.stop}</button>
     </div>
   );
 }
 
 /** The trips found, newest first, by year: keep, rename, merge with the one below, then import. */
-function Proposals({ t, state, entries, update, byId, preview, onLook, onHover, onAgain, onImport }: {
-  t: T; state: ImportState; entries: Entry[]; update(fn: (e: Entry[]) => Entry[]): void; byId: Map<string, import('../types.ts').ImportProposal>;
-  preview: string | null; onLook(key: string, tap?: boolean): void; onHover(key: string | null): void; onAgain(): Promise<void>; onImport(): Promise<boolean>;
+function Proposals({ t, state, entries, update, byId, preview, lost, onLook, onAgain, onImport }: {
+  t: T; state: ImportState; entries: Entry[]; update(fn: (e: Entry[]) => Entry[]): void; byId: Map<string, ImportProposal>;
+  preview: string | null; lost: boolean; onLook(key: string, how: 'click' | 'tap' | 'focus'): void; onAgain(): void; onImport(): Promise<boolean>;
 }) {
   const lang = useLang();
+  const id = useId();
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const checked = entries.filter((e) => e.checked).length;
-  const views = entries.map((e) => viewOf(e, byId, lang));
-  const allChecked = checked === entries.length;
+  const views = useMemo(() => entries.map((e) => viewOf(e, byId, lang)), [entries, byId, lang]);
+  // "Tick all" leaves rows overlapping a trip already on the globe alone; "Untick all" once nothing else is left to tick
+  const canTick = (rows: number[]) => rows.some((i) => !entries[i].checked && !views[i].overlaps);
+  const all = entries.map((_, i) => i);
   const lookedIndex = entries.findIndex((e) => e.key === preview);
   const lookedAt = lookedIndex >= 0 ? views[lookedIndex].title : null;
 
@@ -462,25 +542,27 @@ function Proposals({ t, state, entries, update, byId, preview, onLook, onHover, 
     <div className="imp imp-done">
       <div className="trip-bar">
         <Back t={t} />
-        <button type="button" className="link imp-again" onClick={() => void onAgain()}>{t.again}</button>
+        <button type="button" className="link imp-again" onClick={onAgain}>{t.again}</button>
       </div>
       <p className="kicker">{t.kicker}</p>
-      <h1 className="imp-title">{t.found(entries.length)}</h1>
+      <h1 className="imp-title" aria-live="polite">{t.found(entries.length)}</h1>
       <p className="imp-lede">{t.inPhotos(count(state.done))}{entries.length ? ` · ${t.pick}` : ''}</p>
+      {lost && <p className="imp-lost" role="status">{t.lost}</p>}
+      {state.skippedMonths > 0 && <p className="imp-hint imp-skipped">{t.skipped(state.skippedMonths)}</p>}
       {/* phone, sheet lowered: the line that says which trip the globe shows */}
       {lookedAt !== null && <p className="imp-onglobe" aria-hidden="true"><span className="imp-onglobe-mark" /><span>{t.previewing(lookedAt)}</span></p>}
 
       {entries.length === 0 ? (
         <div className="imp-none">
           <p>{t.noneHint}</p>
-          <button type="button" className="btn btn-quiet" onClick={() => void onAgain()}>{t.again}</button>
+          <button type="button" className="btn btn-quiet" onClick={onAgain}>{t.again}</button>
         </div>
       ) : (
         <>
           <div className="imp-actions">
             <div className="imp-actions-count">
               <span aria-live="polite">{t.selected(checked, entries.length)}</span>
-              <button type="button" className="link" onClick={() => update((es) => es.map((e) => ({ ...e, checked: !allChecked })))}>{allChecked ? t.none : t.all}</button>
+              <button type="button" className="link" onClick={() => update((es) => tickAll(es, byId, canTick(all)))}>{canTick(all) ? t.all : t.none}</button>
             </div>
             <button
               type="button" className="btn imp-import" disabled={busy || checked === 0}
@@ -488,10 +570,16 @@ function Proposals({ t, state, entries, update, byId, preview, onLook, onHover, 
             >{busy ? t.importing : t.importN(checked)}</button>
           </div>
 
-          <div ref={list} className="imp-list" onMouseLeave={() => onHover(null)}>
+          <div ref={list} className="imp-list">
             {years.map(({ year, rows }) => (
-              <section key={year} className="imp-year" aria-label={year}>
-                <h2 className="imp-year-label" aria-hidden="true">{year}</h2>
+              <section key={year} className="imp-year" aria-labelledby={`${id}-y${year}`}>
+                <div className="imp-year-head">
+                  <h2 className="imp-year-label" id={`${id}-y${year}`}>{year}</h2>
+                  <button
+                    type="button" className="imp-year-tick" aria-label={canTick(rows) ? t.tickYear(year) : t.untickYear(year)}
+                    onClick={() => update((es) => tickAll(es, byId, canTick(rows), rows.map((i) => es[i].key)))}
+                  >{canTick(rows) ? t.tick : t.untick}</button>
+                </div>
                 <ul>
                   {rows.map((i) => {
                     const e = entries[i];
@@ -502,12 +590,11 @@ function Proposals({ t, state, entries, update, byId, preview, onLook, onHover, 
                       <li
                         key={e.key} data-row={i} data-entry={e.key} className="imp-row" data-checked={e.checked} aria-current={preview === e.key ? 'true' : undefined}
                         style={{ '--i': Math.min(i, 12) } as React.CSSProperties}
-                        onMouseEnter={() => onHover(e.key)}
-                        onFocus={() => { if (preview !== e.key) onLook(e.key); }}
+                        onFocus={() => onLook(e.key, 'focus')}
                         onClick={(ev) => {
                           const target = ev.target as HTMLElement;
-                          if (target.closest('button, input, label')) return;
-                          onLook(e.key, true);
+                          if (target.closest('button, input, textarea, label')) { if (preview !== e.key) onLook(e.key, 'click'); return; }
+                          onLook(e.key, 'tap');
                         }}
                       >
                         <label className="imp-check-wrap">
@@ -560,25 +647,36 @@ function Proposals({ t, state, entries, update, byId, preview, onLook, onHover, 
   );
 }
 
-/** A row's title, edited in place; emptied, it goes back to the built one. */
+/** A row's title, edited in place, on as many lines as it needs; emptied, it goes back to the built one. */
 function TitleInput({ value, typed, label, onSave }: { value: string; typed: boolean; label: string; onSave(v: string): void }) {
   const [draft, setDraft] = useState(value);
   const editing = useRef(false);
+  const el = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (!editing.current) setDraft(value); }, [value]);
+  // grows with the text (also when the panel's width changes)
+  useLayoutEffect(() => {
+    const t = el.current;
+    if (!t) return;
+    const fit = () => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(t);
+    return () => ro.disconnect();
+  }, [draft]);
   const commit = () => {
     editing.current = false;
-    const v = draft.trim();
+    const v = draft.replace(/\s+/g, ' ').trim();
     if (!v) { setDraft(value); if (typed) onSave(''); return; }
     if (v !== value) onSave(v);
   };
   return (
-    <input
-      className="imp-title-input" value={draft} maxLength={120} aria-label={label} enterKeyHint="done"
+    <textarea
+      ref={el} className="imp-title-input" rows={1} value={draft} maxLength={120} aria-label={label} enterKeyHint="done" spellCheck={false}
       onFocus={() => { editing.current = true; }}
-      onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+      onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))} onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-        else if (e.key === 'Escape') { const el = e.currentTarget; setDraft(value); requestAnimationFrame(() => el.blur()); }
+        if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+        else if (e.key === 'Escape') { const t = e.currentTarget; setDraft(value); requestAnimationFrame(() => t.blur()); }
       }}
     />
   );

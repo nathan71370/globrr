@@ -343,6 +343,17 @@ describe('editing trips', () => {
     await loading;
     await vi.waitFor(() => expect(mine(s)?.map((x) => x.id)).toEqual([2, 1]));
   });
+  test('importTrips also refreshes my own list seen as a member (u<myId>) when it is loaded', async () => {
+    const asked: (number | undefined)[] = [];
+    const s = await loaded([trip(1)], { trips: async (u) => { asked.push(u); return [trip(1)]; }, acceptImport: async () => 1 });
+    await s.getState().loadTrips(1);
+    asked.length = 0;
+    await s.getState().importTrips([{ ids: ['x'] }], 1);
+    expect(asked.sort()).toEqual([1, undefined].sort());
+    asked.length = 0;
+    await s.getState().importTrips([{ ids: ['x'] }], 2); // not loaded: not asked
+    expect(asked).toEqual([undefined]);
+  });
   test('a failed import is reported and returns null', async () => {
     const s = await loaded([trip(1)], { acceptImport: async () => { throw new Error('These proposals are out of date.'); } });
     expect(await s.getState().importTrips([{ ids: ['x'] }])).toBeNull();

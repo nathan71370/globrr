@@ -18,6 +18,14 @@
 .imp-form .field:focus { outline: none; border-color: var(--ink); background: var(--paper); }
 .imp-form .field[aria-invalid='true'] { border-color: var(--danger); }
 .imp-key { font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.08em; }
+/* a text field masked like a password: password managers leave it alone */
+.imp-key[data-masked] { -webkit-text-security: disc; }
+.imp-note { font-size: 14.5px; font-weight: 600; }
+/* reads failing: quiet, and gone as soon as one comes back */
+.imp-lost { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.imp-lost::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: lost-blink 1.2s ease-in-out infinite alternate; }
+@keyframes lost-blink { from { opacity: 0.25; } }
+.back-btn { padding: 0; border: 0; background: none; cursor: pointer; }
 .imp-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .imp-help-toggle {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600;
@@ -51,9 +59,11 @@
 }
 .home-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-chip svg { flex: none; }
-.home-chip button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: 0.7; }
+.home-chip button { position: relative; flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: 0.7; }
 .home-chip button:hover { opacity: 1; background: color-mix(in srgb, var(--paper) 18%, transparent); }
 .home-chip button:focus-visible { outline-color: var(--paper); outline-offset: 0; }
+/* small to look at, 40 px to touch */
+.home-chip button::after, .imp-check-wrap::after, .imp-join::after { content: ''; position: absolute; left: 50%; top: 50%; min-width: 40px; min-height: 40px; width: 100%; height: 100%; translate: -50% -50%; }
 @keyframes chip-in { from { opacity: 0; transform: scale(0.85); } }
 .imp-search { display: grid; gap: 8px; }
 
@@ -90,7 +100,10 @@
 .imp-import { flex: none; }
 
 .imp-year + .imp-year { margin-top: 4px; }
-.imp-year-label { margin: 14px 0 4px; font: 800 22px/1 var(--display); letter-spacing: -0.03em; font-stretch: 85%; color: var(--muted); font-variant-numeric: tabular-nums; }
+.imp-year-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 0 4px; }
+.imp-year-tick { padding: 6px 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.imp-year-tick:hover { color: var(--ink); text-decoration: underline; }
+.imp-year-label { margin: 0; font: 800 22px/1 var(--display); letter-spacing: -0.03em; font-stretch: 85%; color: var(--muted); font-variant-numeric: tabular-nums; }
 .imp-year ul { display: grid; gap: 6px; margin: 0 -12px; }
 .imp-row {
   position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; padding: 12px 12px 12px 12px; border-radius: 14px;
@@ -121,7 +134,8 @@
 .imp-row[data-checked='false']:hover .imp-row-main, .imp-row[data-checked='false']:focus-within .imp-row-main, .imp-row[data-checked='false'][aria-current='true'] .imp-row-main { opacity: 0.85; }
 .imp-title-input {
   width: calc(100% + 12px); margin: -2px -6px 0; padding: 1px 6px 2px; border: 1px dashed transparent; border-radius: 8px; background: transparent;
-  font: 700 17px/1.25 var(--display); letter-spacing: -0.01em; text-overflow: ellipsis; transition: border-color 0.12s, background-color 0.12s;
+  display: block; resize: none; overflow: hidden; color: inherit; overflow-wrap: anywhere;
+  font: 700 17px/1.25 var(--display); letter-spacing: -0.01em; transition: border-color 0.12s, background-color 0.12s;
 }
 .imp-title-input:hover { border-color: var(--line); }
 .imp-title-input:focus { outline: none; border: 1px solid var(--ink); background: var(--paper); }
@@ -162,6 +176,7 @@
   .imp-help, .imp-error, .home-chip, .imp-adjust-body, .imp-row, .imp-row[aria-current='true']::before { animation: none; }
   .imp-help-toggle svg, .imp-box, .imp-box svg, .imp-row, .imp-row-main, .imp-join, .imp-progress span, .imp-title-input { transition: none; }
   .imp-progress[data-unknown] span { animation: none; translate: 100% 0; opacity: 0.4; }
+  .imp-lost::before { animation: none; }
 }
 
 /* phone only: under the count, the trip the globe shows (what the lowered sheet still lets through) */
@@ -171,5 +186,6 @@
   .sheet-phone .imp-done > .trip-bar { min-height: 28px; }
   .sheet-phone .imp-onglobe { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: -4px; font-size: 14px; font-weight: 600; }
   .sheet-phone .imp-onglobe > span:last-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sheet-phone[data-open='true'] .imp-onglobe { display: none; }
   .imp-onglobe-mark { flex: none; width: 4px; height: 16px; border-radius: 999px; background: var(--score); }
 }

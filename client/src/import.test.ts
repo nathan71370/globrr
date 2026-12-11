@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
-  acceptPayload, entriesFrom, globeTrips, homeTrips, immichOrigin, mergeWithNext, mergedTitle, reconcile, rename, routeLine,
-  scanShare, split, toggle, viewOf, type Entry,
+  acceptPayload, entriesFrom, firstToShow, globeTrips, homeTrips, immichOrigin, mergeWithNext, mergedTitle, pollDelay, reconcile, rename,
+  routeLine, scanShare, split, tickAll, toggle, viewOf, type Entry,
 } from './import.ts';
 import type { ImportProposal, ImportStep } from './types.ts';
 
@@ -105,7 +105,8 @@ describe('what a row shows', () => {
   test('a merged entry: totals added up, steps in time order, a title built like the server’s', () => {
     const e = mergeWithNext(mergeWithNext(entriesFrom(P), 2), 1);
     const v = viewOf(e[1], byId, 'en');
-    expect(v).toMatchObject({ start: '2024-12-01', end: '2025-06-03', photos: 44, days: 7, minor: false, overlaps: true });
+    // days: the calendar length, as the server counts a merge
+    expect(v).toMatchObject({ start: '2024-12-01', end: '2025-06-03', photos: 44, days: 185, minor: false, overlaps: true });
     expect(v.steps.map((s) => s.name)).toEqual(['S1-1', 'Lisbon', 'Porto', 'S1-3']);
     expect(v.title).toBe('Japan, Portugal — December 2024');
     expect(viewOf(e[1], byId, 'fr').title).toBe('Japon, Portugal — décembre 2024');
@@ -154,6 +155,8 @@ describe('on the globe', () => {
     const trips = globeTrips(e, byId, 'en', 7);
     expect(trips.map((t) => t.id)).toEqual([1, 2, 3]);
     expect(trips.map((t) => t.state)).toEqual(['done', 'done', 'planned']);
+    // the row looked at is always drawn solid, ticked or not
+    expect(globeTrips(e, byId, 'en', 7, e[2].key)[2].state).toBe('done');
     expect(trips[1].steps.map((s) => s.name)).toEqual(['Lisbon', 'Porto', 'S1-3']);
     expect(trips[1].steps[0].countryCode).toBe('PT');
     const stepIds = trips.flatMap((t) => t.steps.map((s) => s.id));
@@ -164,6 +167,38 @@ describe('on the globe', () => {
     const trips = homeTrips([{ name: 'Lyon', lat: 45.76, lng: 4.84 }, { name: 'Annecy', lat: 45.9, lng: 6.12 }], 7);
     expect(trips).toHaveLength(2);
     expect(trips.every((t) => t.steps.length === 1)).toBe(true);
+  });
+});
+
+describe('merged days', () => {
+  test('two proposals a few days apart: the calendar length, not the sum', () => {
+    const ps = [prop('a', '2024-05-19', '2024-05-21'), prop('b', '2024-05-10', '2024-05-12')];
+    const m = new Map(ps.map((p) => [p.id, p]));
+    expect(viewOf(mergeWithNext(entriesFrom(ps), 0)[0], m, 'en').days).toBe(12);
+  });
+});
+
+describe('tick all, the first row shown', () => {
+  test('ticking all leaves rows overlapping a trip already on the globe unticked; unticking all unticks them all', () => {
+    const e = tickAll(entriesFrom(P), byId, true);
+    expect(e.map((x) => x.checked)).toEqual([true, true, true, false]);
+    expect(tickAll(toggle(e, '1-1', true), byId, false).every((x) => !x.checked)).toBe(true);
+  });
+  test('only some rows (a year)', () => {
+    const e = tickAll(entriesFrom(P), byId, false, ['1-4', '1-3']);
+    expect(e.map((x) => x.checked)).toEqual([false, false, true, false]);
+  });
+  test('the newest ticked row is shown first, else the newest row', () => {
+    expect(firstToShow(entriesFrom(P))).toBe('1-4');
+    expect(firstToShow(toggle(entriesFrom(P), '1-4'))).toBe('1-2');
+    expect(firstToShow(entriesFrom(P).map((x) => ({ ...x, checked: false })))).toBe('1-4');
+    expect(firstToShow([])).toBeNull();
+  });
+});
+
+describe('pollDelay', () => {
+  test('1.5 s while it answers, then 3 s, 6 s, and no longer', () => {
+    expect([0, 1, 2, 3, 10].map(pollDelay)).toEqual([1500, 3000, 6000, 6000, 6000]);
   });
 });
 

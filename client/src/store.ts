@@ -68,8 +68,11 @@ export type AppState = {
   updateStep(tripId: number, stepId: number, patch: Partial<StepFields>): Promise<boolean>;
   deleteStep(tripId: number, stepId: number): Promise<boolean>;
   reorderSteps(tripId: number, ids: number[]): Promise<boolean>;
-  /** Creates the trips chosen on the Import screen, then reads the trips again; the number created, or null (said why). */
-  importTrips(items: AcceptItem[]): Promise<number | null>;
+  /**
+   * Creates the trips chosen on the Import screen, then reads the trips again (and `userId`'s list seen as a member,
+   * when loaded); the number created, or null (said why).
+   */
+  importTrips(items: AcceptItem[], userId?: number): Promise<number | null>;
 };
 
 type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps' | 'acceptImport'>;
@@ -409,7 +412,7 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
         mapSteps((steps) => [...steps].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))),
         () => d.reorderSteps(tripId, ids),
       )),
-      async importTrips(items) {
+      async importTrips(items, userId) {
         // A list read across the import may predate it: `changes` makes it read again (see fetchTrips).
         changes++;
         let created: number | null = null;
@@ -419,7 +422,11 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
           get().notify(messageOf(err));
         }
         settled(created !== null);
-        if (created !== null) await get().loadTrips();
+        if (created !== null) {
+          // my own trips, and the same list seen from my profile if it was opened
+          const asMember = userId !== undefined && get().tripsBy[ownerKey(userId)] ? get().loadTrips(userId) : null;
+          await Promise.all([get().loadTrips(), asMember]);
+        }
         return created;
       },
     };
