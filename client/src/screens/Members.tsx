@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api.ts';
+import { useEffect } from 'react';
 import { Avatar } from '../components/Avatar.tsx';
-import { msgs, tr } from '../i18n.ts';
-import { useMe } from '../store.ts';
+import { msgs, useT } from '../i18n.ts';
+import { appStore, useApp, useMe } from '../store.ts';
 import type { MemberEntry } from '../types.ts';
 
 const M = msgs(
@@ -20,21 +19,20 @@ const M = msgs(
   },
 );
 
-/** The members who have at least one trip, plus the viewer. `null` while loading, `'error'` when the list is unavailable. */
+/**
+ * The members who have at least one trip, plus the viewer: `null` while loading, `'error'` when the list is unavailable.
+ * Kept in the store: a second visit shows the list at once and refreshes it behind.
+ */
 export function useMembers(): { members: MemberEntry[] | null | 'error'; reload(): void } {
-  const [members, setMembers] = useState<MemberEntry[] | null | 'error'>(null);
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setMembers(null);
-    api.members().then((m) => live && setMembers(m)).catch(() => live && setMembers('error'));
-    return () => { live = false; };
-  }, [round]);
-  return { members, reload: () => setRound((n) => n + 1) };
+  const members = useApp((s) => s.members);
+  const failed = useApp((s) => s.membersFailed);
+  const reload = () => { void appStore.getState().loadMembers(); };
+  useEffect(reload, []);
+  return { members: members ?? (failed ? 'error' : null), reload };
 }
 
 export function Members() {
-  const t = tr(M);
+  const t = useT(M);
   const me = useMe();
   const { members, reload } = useMembers();
   if (members === 'error') return <div className="empty"><p>{t.membersDown}</p><button type="button" className="btn" onClick={reload}>{t.retry}</button></div>;

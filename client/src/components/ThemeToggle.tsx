@@ -1,18 +1,19 @@
 import { useId } from 'react';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 import { switchTheme, useTheme } from '../theme.ts';
 
 /** Sun/moon button: the sun loses its rays and is bitten into a moon. */
 const M = msgs({ dark: 'Passer en sombre', light: 'Passer en clair' }, { dark: 'Switch to dark', light: 'Switch to light' });
 
 export function ThemeToggle() {
+  const t = useT(M);
   const theme = useTheme();
   const maskId = useId();
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
     <button
       type="button" className="theme-toggle" data-theme-now={theme}
-      aria-label={next === 'dark' ? tr(M).dark : tr(M).light} title={next === 'dark' ? tr(M).dark : tr(M).light}
+      aria-label={next === 'dark' ? t.dark : t.light} title={next === 'dark' ? t.dark : t.light}
       onClick={(e) => {
         const b = e.currentTarget.getBoundingClientRect();
         switchTheme(next, { x: b.left + b.width / 2, y: b.top + b.height / 2 });

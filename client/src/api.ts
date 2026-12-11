@@ -5,6 +5,7 @@ const M = msgs(
   { network: 'Connexion impossible. Vérifie ton réseau.', error: (status: number) => `Erreur ${status}` },
   { network: 'Could not connect. Check your network.', error: (status) => `Error ${status}` },
 );
+import type { FeatureCollection } from 'geojson';
 import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary, Place, Step, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
@@ -62,8 +63,13 @@ export const api = {
   updateStep: async (id: number, b: Partial<StepFields>): Promise<Trip> => (await call<{ trip: Trip }>('PATCH', `/api/steps/${id}`, b)).trip,
   deleteStep: async (id: number): Promise<Trip> => (await call<{ trip: Trip }>('DELETE', `/api/steps/${id}`)).trip,
   reorderSteps: async (tripId: number, ids: number[]): Promise<Trip> => (await call<{ trip: Trip }>('PUT', `/api/trips/${tripId}/steps/order`, { ids })).trip,
+  countries: async (): Promise<FeatureCollection> => {
+    const r = await fetch(COUNTRIES_URL, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error(`countries ${r.status}`);
+    return r.json();
+  },
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
-/** The bundled country outlines (GeoJSON), loaded by the map itself. */
+/** The bundled country outlines (GeoJSON). */
 export const COUNTRIES_URL = '/api/countries.geojson';
 export type Api = typeof api;

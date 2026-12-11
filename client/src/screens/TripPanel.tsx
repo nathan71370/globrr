@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { count, dateRange } from '../format.ts';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 import { haversineKm } from '../../../server/src/geo.ts';
 import type { Step, Trip, TripState } from '../types.ts';
 import { editorFocus } from './TripEditor.tsx';
@@ -22,7 +22,7 @@ const routeKm = (steps: Step[]) => steps.reduce((km, s, i) => (i ? km + haversin
 
 /** One trip: its header, public note and ordered steps. Read-only; `onEdit` only for one's own trips. */
 export function TripPanel({ trip, stepId, onStep, onEdit, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; backHref?: string }) {
-  const t = tr(M);
+  const t = useT(M);
   const list = useRef<HTMLOListElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
   const dates = dateRange(trip.startDate, trip.endDate);

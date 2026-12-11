@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 import { replace, useRoute } from '../nav.ts';
 import { useMe } from '../store.ts';
 import { Home } from './Home.tsx';
@@ -18,7 +18,7 @@ const M = msgs(
 
 /** Another member's globe, read-only. Unknown members get a "not found" state; one's own entry goes to the home globe. */
 export function Profile({ userId }: { userId: number }) {
-  const t = tr(M);
+  const t = useT(M);
   const me = useMe();
   const { members, reload } = useMembers();
   const route = useRoute();

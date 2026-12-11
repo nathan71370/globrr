@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, ApiError } from '../api.ts';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 import type { Place } from '../types.ts';
 
 const M = msgs(
@@ -33,7 +33,7 @@ type State =
  * and empties the field for the next one. When the search fails, it says so and points to placing on the map.
  */
 export function PlaceSearch({ onChoose, onFallback }: { onChoose(place: Place): void; onFallback(): void }) {
-  const t = tr(M);
+  const t = useT(M);
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');

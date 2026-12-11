@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './api.ts';
-import { msgs, tr, useLang } from './i18n.ts';
+import { msgs, useT } from './i18n.ts';
 import { useRoute, type Route } from './nav.ts';
 import { LangSwitch } from './components/LangSwitch.tsx';
 import { Notices } from './components/Notices.tsx';
@@ -8,6 +8,7 @@ import { ThemeToggle } from './components/ThemeToggle.tsx';
 import { Home } from './screens/Home.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Members } from './screens/Members.tsx';
+import { Stage } from './map/Stage.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { MeContext } from './store.ts';
@@ -55,9 +56,9 @@ function Screen({ route }: { route: Route }) {
 
 export function App() {
   const route = useRoute();
-  // Read here so the whole screen redraws when the language changes.
-  const lang = useLang();
-  const t = tr(M);
+  // Every component reads its texts through `useT` and redraws by itself when the language changes:
+  // nothing is remounted (the globe, its camera and the drafts being typed all stay).
+  const t = useT(M);
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
@@ -66,13 +67,13 @@ export function App() {
     api.me().then(setMe).catch((err) => (err instanceof ApiError && err.status === 401 ? setSignedOut(true) : setFailed(true)));
   }, []);
 
-  if (signedOut) return <SignIn key={lang} />;
+  if (signedOut) return <SignIn />;
   if (failed) return <div className="empty full"><p>{t.down}</p><button type="button" className="btn" onClick={() => location.reload()}>{t.retry}</button></div>;
   if (!me) return <div className="empty full" aria-busy="true"><p className="muted">{t.loading}</p></div>;
 
   return (
     <MeContext.Provider value={me}>
-      <div className="shell" key={lang}>
+      <div className="shell">
         <nav className="nav" aria-label={t.nav}>
           <a className="wordmark" href="#/">Globrr</a>
           <ul>
@@ -85,15 +86,19 @@ export function App() {
             <span>{me.pseudo}</span>
           </a>
         </nav>
-        <main className={onGlobe(route) ? 'main main-globe' : 'main'}>
-          {onGlobe(route) ? <div className="top-tools map-tools"><LangSwitch /><ThemeToggle /></div> : (
-            <header className="top">
-              <h1>{titles(t)[route.name]}</h1>
-              <div className="top-tools"><LangSwitch /><ThemeToggle /></div>
-            </header>
-          )}
-          <Screen route={route} />
-        </main>
+        {/* The globe lives here, behind the screens, for the whole session (map/Stage.tsx). */}
+        <div className="stage-host">
+          <Stage />
+          <main className={onGlobe(route) ? 'main main-globe' : 'main'}>
+            {onGlobe(route) ? <div className="top-tools map-tools"><LangSwitch /><ThemeToggle /></div> : (
+              <header className="top">
+                <h1>{titles(t)[route.name]}</h1>
+                <div className="top-tools"><LangSwitch /><ThemeToggle /></div>
+              </header>
+            )}
+            <Screen route={route} />
+          </main>
+        </div>
         <Notices />
       </div>
     </MeContext.Provider>

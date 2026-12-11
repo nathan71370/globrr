@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { stepBounds } from '../editing.ts';
 import { dateRange } from '../format.ts';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 import { dropIndex, move } from '../reorder.ts';
 import { appStore } from '../store.ts';
 import type { Step, Trip } from '../types.ts';
@@ -51,7 +51,7 @@ type Props = {
 
 /** The trip's steps, in order: drag a row by its grip (mouse or touch) or move it with the arrow keys. */
 export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, onMoveOnMap }: Props) {
-  const t = tr(M);
+  const t = useT(M);
   const { reorderSteps, updateStep, deleteStep } = appStore.getState();
   const list = useRef<HTMLOListElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);

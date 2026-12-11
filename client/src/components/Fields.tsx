@@ -3,7 +3,7 @@
 // value changes (a newer edit, or a failed save taken back by the store), the draft follows it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { checkDay, dateInput, leaveDate, leaveText } from '../editing.ts';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 import { useApp } from '../store.ts';
 import { dateRange } from '../format.ts';
 
@@ -100,7 +100,7 @@ type DateProps = { value: string | null; onSave(v: string | null): unknown; labe
  * while the day is being typed segment by segment, a half-typed or out-of-range value is only marked invalid.
  */
 export function DateField({ value, onSave, label, min, max }: DateProps) {
-  const t = tr(M);
+  const t = useT(M);
   const notify = useApp((s) => s.notify);
   const [draft, setDraft] = useDraft(value ?? '');
   const typing = useRef(false);

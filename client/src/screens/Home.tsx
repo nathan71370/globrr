@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '../api.ts';
-import { Sheet, PEEK_PX, usePhone } from '../components/Sheet.tsx';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Sheet, usePhone } from '../components/Sheet.tsx';
 import { count, yearOf } from '../format.ts';
 import { stepName } from '../editing.ts';
-import { getLang, msgs, tr } from '../i18n.ts';
-import { Globe, type Focus } from '../map/Globe.tsx';
+import { msgs, useLang, useT } from '../i18n.ts';
+import { GlobeView, type Focus } from '../map/globeView.ts';
 import { go, useRoute } from '../nav.ts';
-import { appStore, useApp, useMe } from '../store.ts';
-import { useTheme } from '../theme.ts';
+import { appStore, selectTrips, selectTripsFailed, useApp, useMe } from '../store.ts';
 import type { MemberSummary, Step, Trip } from '../types.ts';
 import { statsOf } from '../../../server/src/stats.ts';
 import { NewTrip } from './NewTrip.tsx';
@@ -40,12 +38,6 @@ const M = msgs(
 type T = typeof M.fr;
 
 const STEP_ZOOM = 8;
-
-// The tile server, from /api/config. If that fails the globe still comes up, with countries and trips only
-// (`null`), and the next visit to the screen asks again.
-type MapAddresses = { tilesUrl: string; glyphsUrl: string };
-let mapAddresses: Promise<MapAddresses | null> | null = null;
-const loadMapAddresses = () => (mapAddresses ??= api.config().then((c) => ({ tilesUrl: c.tilesUrl, glyphsUrl: c.glyphsUrl })).catch(() => { mapAddresses = null; return null; }));
 
 /** A short route sample: solid for trips made or under way, dashed for planned ones. */
 const Marker = ({ planned }: { planned: boolean }) => (
@@ -87,7 +79,7 @@ function TripList({ trips, t, base, activeId, onHover }: { trips: Trip[]; t: T; 
 
 /** Over the globe while placing a step: what to do, and a way out (Escape works too). */
 function PlaceHint({ text, onCancel }: { text: string; onCancel(): void }) {
-  const t = tr(M);
+  const t = useT(M);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
     window.addEventListener('keydown', esc);
@@ -105,36 +97,39 @@ function PlaceHint({ text, onCancel }: { text: string; onCancel(): void }) {
 /**
  * The Globe tab: one's trips drawn on the globe, the list (or the chosen trip, or its editor) in the panel beside it.
  * With `owner`, another member's globe instead: the same layout, read-only (no editor, no `+ Trip`, no `Edit`).
+ * The globe itself is the session's one map (map/Stage.tsx): this screen says what it shows, through <GlobeView>.
  */
 export function Home({ owner }: { owner?: MemberSummary }) {
-  const t = tr(M);
+  const t = useT(M);
   const me = useMe();
+  const lang = useLang();
   const route = useRoute();
-  const theme = useTheme();
   const phone = usePhone();
   const ownerId = owner?.userId ?? null;
   const base = owner ? `#/u/${owner.userId}` : '#';
-  // Never another person's trips (still in the store from the previous screen) under this name.
-  const trips = useApp((s) => (s.tripsOf === ownerId ? s.trips : null));
-  const failed = useApp((s) => s.tripsOf === ownerId && s.tripsFailed);
-  const [tiles, setTiles] = useState<MapAddresses | null | undefined>(undefined); // undefined: still asking
+  // Each owner's trips have their own slot in the store: never another person's trips under this name.
+  // Loaded before, they show at once and a fresh copy is asked behind them.
+  const trips = useApp(selectTrips(ownerId));
+  const failed = useApp(selectTripsFailed(ownerId));
   const [hovered, setHovered] = useState<number | null>(null);
   const [step, setStep] = useState<{ tripId: number; id: number } | null>(null);
-  const [focus, setFocus] = useState<Focus>(null);
   // the editor's state that the globe also needs
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [renameId, setRenameId] = useState<number | null>(null);
 
   const selectedId = route.name === 'trip' || route.name === 'edit' || route.name === 'memberTrip' ? route.id : null;
+  // The route says which trip is open; the globe flies to it on arrival and whenever it changes.
+  const [focus, setFocus] = useState<Focus>(() => (selectedId === null ? null : { tripId: selectedId }));
   const selected = trips?.find((x) => x.id === selectedId) ?? null;
   const editing = !owner && route.name === 'edit' && selected !== null && selected.userId === me.userId ? selected : null;
   const creating = !owner && route.name === 'new';
 
-  useEffect(() => { appStore.getState().loadTrips(owner?.userId); }, [owner?.userId]);
-  useEffect(() => { loadMapAddresses().then(setTiles); }, []);
-  // The route says which trip is open; the globe flies to it whenever it changes.
+  useEffect(() => { void appStore.getState().loadTrips(owner?.userId); }, [owner?.userId]);
+  const shownId = useRef(selectedId);
   useEffect(() => {
+    if (shownId.current === selectedId) return; // on arrival: already in `focus`
+    shownId.current = selectedId;
     setHovered(null);
     setOpenId(null);
     if (selectedId !== null) setFocus({ tripId: selectedId });
@@ -142,7 +137,6 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   // Leaving the editor (or switching trips) ends placing.
   useEffect(() => { setPlacing(null); }, [selectedId, route.name]);
 
-  const inset = useMemo(() => (phone ? { bottom: PEEK_PX } : undefined), [phone]);
   const fly = (at: { lat: number; lng: number }) => setFocus({ lat: at.lat, lng: at.lng, zoom: STEP_ZOOM });
   const showStep = (tripId: number, s: Step) => { setStep({ tripId, id: s.id }); fly(s); };
   const openStep = (s: Step | null) => { setOpenId(s?.id ?? null); if (s) fly(s); };
@@ -154,7 +148,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     setPlacing(null);
     const store = appStore.getState();
     if (p.kind === 'move') { store.updateStep(editing.id, p.stepId, { lat, lng }); return; }
-    const updated = await store.addStep(editing.id, { name: stepName(editing.steps.length + store.pendingSteps(editing.id), getLang()), lat, lng });
+    const updated = await store.addStep(editing.id, { name: stepName(editing.steps.length + store.pendingSteps(editing.id), lang), lat, lng });
     const added = updated?.steps.at(-1);
     if (added) { setOpenId(added.id); setRenameId(added.id); }
   };
@@ -206,23 +200,23 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   return (
     <div className="home" data-placing={placing ? 'true' : undefined}>
       <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? (owner ? t.globeOf(owner.pseudo) : t.panel)}>{body}</Sheet>
-      {tiles !== undefined ? (
-        <Globe
-          trips={trips ?? []} selectedId={selectedId ?? hovered} theme={theme} tilesUrl={tiles?.tilesUrl ?? null} glyphsUrl={tiles?.glyphsUrl} focus={focus} inset={inset}
-          onPick={placing && editing ? pick : undefined}
-          onSelectTrip={(id) => go(`${base}/trip/${id}`)}
-          onSelectStep={(tripId, id) => {
-            const s = trips?.find((x) => x.id === tripId)?.steps.find((x) => x.id === id);
-            if (tripId !== selectedId) { setStep({ tripId, id }); go(`${base}/trip/${tripId}`); } // the route change flies to the whole trip
-            else if (s && editing) openStep(s);
-            else if (s) showStep(tripId, s);
-          }}
-        >
-          {placing && editing && (
-            <PlaceHint onCancel={cancelPlacing} text={placing.kind === 'new' ? t.pickNew(editing.steps.length + appStore.getState().pendingSteps(editing.id) + 1, phone) : t.pickMove(movingName ?? '', phone)} />
-          )}
-        </Globe>
-      ) : <div className="globe" />}
+      <GlobeView
+        owner={ownerId} trips={trips} selectedId={selectedId ?? hovered} focus={focus}
+        onPick={placing && editing ? pick : undefined}
+        onSelectTrip={(id) => go(`${base}/trip/${id}`)}
+        onSelectStep={(tripId, id) => {
+          const s = trips?.find((x) => x.id === tripId)?.steps.find((x) => x.id === id);
+          if (tripId !== selectedId) { setStep({ tripId, id }); go(`${base}/trip/${tripId}`); } // the route change flies to the whole trip
+          else if (s && editing) openStep(s);
+          else if (s) showStep(tripId, s);
+        }}
+      />
+      {/* the globe's column: the map is drawn behind it by the stage, what goes over it is drawn here */}
+      <div className="globe-slot">
+        {placing && editing && (
+          <PlaceHint onCancel={cancelPlacing} text={placing.kind === 'new' ? t.pickNew(editing.steps.length + appStore.getState().pendingSteps(editing.id) + 1, phone) : t.pickMove(movingName ?? '', phone)} />
+        )}
+      </div>
     </div>
   );
 }

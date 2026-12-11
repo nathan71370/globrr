@@ -1,22 +1,46 @@
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { FeatureCollection } from 'geojson';
 import { api, type StepFields, type TripFields } from './api.ts';
-import type { Me, Step, Trip } from './types.ts';
+import type { AppConfig, Me, MemberEntry, Step, Trip } from './types.ts';
 
+/** Whose trips: `null` for the viewer's own, else a member's id. */
+export type Owner = number | null;
+
+/**
+ * What the app has loaded, kept for the whole session (stale while revalidate): a screen shows what is
+ * here at once and asks for a fresh copy behind it. Each owner's trips have their own slot, so one person's
+ * trips can never show under another's name. Signing out (`clear`) forgets everything.
+ */
 export type AppState = {
   /** message to show the member, already written in their language */
   error: string | null;
   notify(message: string): void;
   clearError(): void;
 
-  /** the trips on the globe; `null` until loaded */
-  trips: Trip[] | null;
-  /** whose trips they are (`null`: the viewer's own) */
-  tripsOf: number | null;
-  tripsFailed: boolean;
+  /** loaded trip lists by owner (see `selectTrips`); the viewer's own are the ones edited below */
+  tripsBy: Record<string, Trip[]>;
+  /** owners whose list could not be loaded and is not here */
+  tripsFailedBy: Record<string, boolean>;
   /** The open trip is not kept here: the route (`#/trip/:id`) is the one source of truth. */
   loadTrips(userId?: number): Promise<void>;
+
+  /** the members list; `null` until loaded */
+  members: MemberEntry[] | null;
+  /** the list could not be loaded and is not here */
+  membersFailed: boolean;
+  loadMembers(): Promise<void>;
+
+  /** the tile server (`/api/config`): `undefined` until answered, `null` when it could not be read (asked again next time) */
+  config: AppConfig | null | undefined;
+  loadConfig(): Promise<void>;
+  /** the bundled country outlines, the same for everyone; `null` until loaded */
+  countries: FeatureCollection | null;
+  loadCountries(): Promise<void>;
+
+  /** Forgets everything loaded (signing out). */
+  clear(): void;
 
   /** edits sent and not answered yet */
   saving: number;
@@ -35,7 +59,14 @@ export type AppState = {
   reorderSteps(tripId: number, ids: number[]): Promise<boolean>;
 };
 
-type Deps = Pick<typeof api, 'trips' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps'>;
+type Deps = Pick<typeof api, 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps'>;
+
+const ownerKey = (owner: Owner): string => (owner === null ? 'me' : `u${owner}`);
+const MINE = ownerKey(null);
+/** An owner's trips, `null` until loaded. */
+export const selectTrips = (owner: Owner) => (s: AppState): Trip[] | null => s.tripsBy[ownerKey(owner)] ?? null;
+/** Whether an owner's trips could not be loaded (and none are here to show). */
+export const selectTripsFailed = (owner: Owner) => (s: AppState): boolean => !!s.tripsFailedBy[ownerKey(owner)];
 
 /** The server's order: dated trips by start date, newest first, then undated ones, newest first. */
 const sortTrips = (trips: Trip[]): Trip[] => [...trips].sort((a, b) => {
@@ -55,17 +86,43 @@ type Queue = { base: Trip; pending: { apply(t: Trip): Trip }[]; inFlight: number
 export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
   const d: Deps = { ...api, ...deps };
   const queues = new Map<number, Queue>();
+  /** trips whose deletion is on its way: a list read meanwhile must not bring them back */
+  const deleting = new Set<number>();
+  /** requests on their way, so the same list is never asked twice at once */
+  const inFlight = new Map<string, Promise<void>>();
+  /** bumped by each change to the viewer's trips (and by `clear`): an answer read before it is stale */
+  let changes = 0;
+  /** bumped by `clear`: answers to requests sent before are dropped */
+  let session = 0;
 
   return createStore<AppState>((set, get) => {
+    const mine = () => get().tripsBy[MINE] as Trip[] | undefined;
+    const setMine = (trips: Trip[]) => set((s) => ({ tripsBy: { ...s.tripsBy, [MINE]: trips } }));
     const put = (trip: Trip) => {
-      const trips = get().trips;
-      if (trips?.some((t) => t.id === trip.id)) set({ trips: sortTrips(trips.map((t) => (t.id === trip.id ? trip : t))) });
+      const trips = mine();
+      if (trips?.some((t) => t.id === trip.id)) setMine(sortTrips(trips.map((t) => (t.id === trip.id ? trip : t))));
+    };
+    /** A list read from the server, with what is still on its way kept as shown: edits in flight, deletions. */
+    const reconcile = (trips: Trip[]): Trip[] => {
+      const kept = trips.filter((t) => !deleting.has(t.id));
+      if (!queues.size) return kept;
+      return sortTrips(kept.map((t) => { const q = queues.get(t.id); return q ? q.pending.reduce((x, p) => p.apply(x), q.base) : t; }));
+    };
+
+    /** One request per key at a time; a second caller waits for the same answer. */
+    const once = (key: string, run: () => Promise<void>): Promise<void> => {
+      const running = inFlight.get(key);
+      if (running) return running;
+      const p = run().finally(() => { if (inFlight.get(key) === p) inFlight.delete(key); });
+      inFlight.set(key, p);
+      return p;
     };
 
     /** Sends `request` after the trip's earlier edits; `apply` (if any) shows the edit before the answer. */
     async function edit(tripId: number, apply: ((t: Trip) => Trip) | null, request: () => Promise<Trip>): Promise<Trip | null> {
-      const current = get().trips?.find((t) => t.id === tripId);
+      const current = mine()?.find((t) => t.id === tripId);
       if (!current) return null;
+      changes++;
       let q = queues.get(tripId);
       if (!q) { q = { base: current, pending: [], inFlight: 0, adding: 0, tail: Promise.resolve() }; queues.set(tripId, q); }
       const entry = apply ? { apply } : null;
@@ -91,27 +148,80 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
     }
     const mapSteps = (fn: (steps: Step[]) => Step[]) => (t: Trip): Trip => ({ ...t, steps: fn(t.steps) });
 
+    async function fetchTrips(owner: Owner): Promise<void> {
+      const key = ownerKey(owner);
+      const own = owner === null;
+      const at = session;
+      // Asked again after a failure: the screen shows it loading rather than failed.
+      if (get().tripsFailedBy[key]) set((s) => ({ tripsFailedBy: { ...s.tripsFailedBy, [key]: false } }));
+      for (;;) {
+        const before = changes;
+        let trips: Trip[];
+        try {
+          trips = await d.trips(owner ?? undefined);
+        } catch (err) {
+          if (at !== session) return;
+          // A refresh that fails keeps the list shown; without one, the screen says so.
+          if (get().tripsBy[key]) return;
+          set((s) => ({ tripsFailedBy: { ...s.tripsFailedBy, [key]: true } }));
+          get().notify(messageOf(err));
+          return;
+        }
+        if (at !== session) return;
+        // The viewer changed their trips while this was being read (a trip created, say): read again.
+        if (own && before !== changes) continue;
+        set((s) => ({ tripsBy: { ...s.tripsBy, [key]: own ? reconcile(trips) : trips }, tripsFailedBy: { ...s.tripsFailedBy, [key]: false } }));
+        return;
+      }
+    }
+
     return {
       error: null,
       notify: (message) => set({ error: message }),
       clearError: () => set({ error: null }),
 
-      trips: null,
-      tripsOf: null,
-      tripsFailed: false,
-      async loadTrips(userId) {
-        const owner = userId ?? null;
-        // Another member's globe: do not show the previous one while loading.
-        if (owner !== get().tripsOf) set({ trips: null, tripsOf: owner });
-        set({ tripsFailed: false });
+      tripsBy: {},
+      tripsFailedBy: {},
+      loadTrips: (userId) => once(`trips:${ownerKey(userId ?? null)}`, () => fetchTrips(userId ?? null)),
+
+      members: null,
+      membersFailed: false,
+      loadMembers: () => once('members', async () => {
+        const at = session;
+        if (get().membersFailed) set({ membersFailed: false }); // asked again: loading, not failed
         try {
-          const trips = await d.trips(userId);
-          if (get().tripsOf === owner) set({ trips });
-        } catch (err) {
-          if (get().tripsOf !== owner) return;
-          set({ tripsFailed: true });
-          get().notify(messageOf(err));
+          const members = await d.members();
+          if (at === session) set({ members, membersFailed: false });
+        } catch {
+          if (at === session && !get().members) set({ membersFailed: true });
         }
+      }),
+
+      config: undefined,
+      async loadConfig() {
+        if (get().config) return;
+        return once('config', async () => {
+          const at = session;
+          const config = await d.config().catch(() => null);
+          if (at === session) set({ config: config && { tilesUrl: config.tilesUrl, glyphsUrl: config.glyphsUrl } });
+        });
+      },
+      countries: null,
+      async loadCountries() {
+        if (get().countries) return;
+        return once('countries', async () => {
+          const at = session;
+          // The globe still works without the outlines; the next request tries again.
+          const countries = await d.countries().catch(() => null);
+          if (at === session && countries) set({ countries });
+        });
+      },
+
+      clear() {
+        session++;
+        changes++;
+        inFlight.clear();
+        set({ tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, config: undefined, error: null });
       },
 
       saving: 0,
@@ -120,12 +230,13 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       async createTrip(b) {
         try {
           const trip = await d.createTrip(b);
-          const { trips, tripsOf } = get();
-          if (trips && tripsOf === null) set({ trips: sortTrips([...trips, trip]) });
+          changes++;
+          const trips = mine();
+          if (trips) setMine(sortTrips([...trips, trip]));
           else {
-            // The list is not there (still loading, failed, or another member's): show the new trip alone for now
+            // The list is not there (still loading, or failed): show the new trip alone for now
             // and load the real list, so the editor finds the trip it is asked to open.
-            if (tripsOf === null) set({ trips: [trip] });
+            setMine([trip]);
             void get().loadTrips();
           }
           return trip;
@@ -138,19 +249,24 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       // The trip leaves the list at once (so edits made from now on are dropped), and the server is asked
       // only once the edits already sent have been answered; a failure brings it back.
       async deleteTrip(id) {
-        const at = get().trips?.findIndex((t) => t.id === id) ?? -1;
-        const trip = at < 0 ? null : get().trips![at];
+        const at = mine()?.findIndex((t) => t.id === id) ?? -1;
+        const trip = at < 0 ? null : mine()![at];
         if (!trip) return false;
-        set((s) => ({ trips: s.trips?.filter((t) => t.id !== id) ?? null }));
+        changes++;
+        deleting.add(id);
+        setMine(mine()!.filter((t) => t.id !== id));
         try {
           await queues.get(id)?.tail;
           await d.deleteTrip(id);
           return true;
         } catch (err) {
           const back = queues.get(id)?.base ?? trip;
-          set((s) => ({ trips: s.trips ? [...s.trips.slice(0, at), back, ...s.trips.slice(at)] : s.trips }));
+          const trips = mine();
+          if (trips) setMine([...trips.slice(0, at), back, ...trips.slice(at)]);
           get().notify(messageOf(err));
           return false;
+        } finally {
+          deleting.delete(id);
         }
       },
       async addStep(tripId, b) {

@@ -1,6 +1,6 @@
 import { LangSwitch } from '../components/LangSwitch.tsx';
-import { msgs, tr } from '../i18n.ts';
-import { useMe } from '../store.ts';
+import { msgs, useT } from '../i18n.ts';
+import { appStore, useMe } from '../store.ts';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { LocalAccount } from './LocalAccount.tsx';
 
@@ -10,7 +10,7 @@ const M = msgs(
 );
 
 export function Settings() {
-  const t = tr(M);
+  const t = useT(M);
   const me = useMe();
   return (
     <div className="settings">
@@ -23,7 +23,7 @@ export function Settings() {
         <ThemeToggle />
       </section>
       {me.authMode === 'local' && <LocalAccount />}
-      {me.logoutHref && <form method="post" action={me.logoutHref}><button className="btn btn-quiet">{t.logout}</button></form>}
+      {me.logoutHref && <form method="post" action={me.logoutHref} onSubmit={() => appStore.getState().clear()}><button className="btn btn-quiet">{t.logout}</button></form>}
     </div>
   );
 }

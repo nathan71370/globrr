@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 import { replace } from '../nav.ts';
 import { appStore } from '../store.ts';
 import { editorFocus } from './TripEditor.tsx';
@@ -19,7 +19,7 @@ const M = msgs(
 
 /** `+ Trip`: only a title is needed (dates optional); the trip then opens in the editor. */
 export function NewTrip() {
-  const t = tr(M);
+  const t = useT(M);
   const [title, setTitle] = useState('');
   const [dates, setDates] = useState(false);
   const [start, setStart] = useState('');

@@ -3,7 +3,7 @@ import { DateField, NoteField, TextField } from '../components/Fields.tsx';
 import { PlaceSearch } from '../components/PlaceSearch.tsx';
 import { Pin, StepList } from '../components/StepList.tsx';
 import { placeName } from '../editing.ts';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 import { replace } from '../nav.ts';
 import { appStore, useApp } from '../store.ts';
 import type { Place, Step, Trip, TripState } from '../types.ts';
@@ -53,7 +53,7 @@ type Props = {
 
 /** One's own trip, edited in place: every field saves itself; the globe beside it follows. */
 export function TripEditor({ trip, placing, onPlacing, onShowTrip, openId, onOpen, renameId, onRenamed }: Props) {
-  const t = tr(M);
+  const t = useT(M);
   const saving = useApp((s) => s.saving);
   const lastSave = useApp((s) => s.lastSave);
   const [saved, setSaved] = useState(false);

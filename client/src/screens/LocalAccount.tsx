@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api.ts';
 import { inviteLink } from '../auth.ts';
-import { msgs, tr } from '../i18n.ts';
-import { useMe } from '../store.ts';
+import { msgs, useT } from '../i18n.ts';
+import { appStore, useMe } from '../store.ts';
 import type { MemberSummary } from '../types.ts';
 
 const M = msgs(
@@ -38,7 +38,7 @@ type Link = { url: string; label: string };
 
 /** A freshly created link, to copy and send yourself. */
 function LinkBox({ link }: { link: Link }) {
-  const t = tr(M);
+  const t = useT(M);
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [link.url]);
   const copy = () => navigator.clipboard.writeText(link.url).then(() => setCopied(true)).catch(() => {});
@@ -56,7 +56,7 @@ function LinkBox({ link }: { link: Link }) {
 
 /** Account settings when Globrr keeps the accounts itself: password, invitations, sign-out. */
 export function LocalAccount() {
-  const t = tr(M);
+  const t = useT(M);
   const me = useMe();
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [link, setLink] = useState<Link | null>(null);
@@ -114,7 +114,7 @@ export function LocalAccount() {
           <button type="submit" className="btn" disabled={busy}>{busy ? t.saving : t.changePassword}</button>
         </form>
       </section>
-      <button type="button" className="btn btn-quiet" onClick={() => void api.logout().finally(() => location.reload())}>{t.logout}</button>
+      <button type="button" className="btn btn-quiet" onClick={() => void api.logout().finally(() => { appStore.getState().clear(); location.reload(); })}>{t.logout}</button>
     </>
   );
 }

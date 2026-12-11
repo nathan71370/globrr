@@ -3,7 +3,7 @@ import { api, ApiError } from '../api.ts';
 import { authView, inviteFromHash, type AuthInfo, type AuthView } from '../auth.ts';
 import { LangSwitch } from '../components/LangSwitch.tsx';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 
 const M = msgs(
   {
@@ -39,7 +39,7 @@ const text = (t: typeof M.fr): Record<AuthView, { title: string; lead: string; a
 
 /** Sign-in, first account, arrival by invitation or new password: when Globrr keeps the accounts itself. */
 export function SignIn() {
-  const t = tr(M);
+  const t = useT(M);
   const invite = inviteFromHash(location.hash);
   const [info, setInfo] = useState<AuthInfo | null>(null);
   const [down, setDown] = useState(false);

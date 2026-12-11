@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { msgs, tr } from '../i18n.ts';
+import { msgs, useT } from '../i18n.ts';
 
 const M = msgs(
   { expand: 'Agrandir le panneau', collapse: 'Réduire le panneau' },
@@ -28,7 +28,7 @@ export function usePhone(): boolean {
  * something other than null (a screen that needs room, like the trip editor); raising wins when both change.
  */
 export function Sheet({ phone, lowerKey, raiseKey = null, label, children }: { phone: boolean; lowerKey: unknown; raiseKey?: unknown; label: string; children: ReactNode }) {
-  const t = tr(M);
+  const t = useT(M);
   const el = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
