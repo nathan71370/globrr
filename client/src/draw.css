@@ -1,0 +1,134 @@
+/* The random draw (screens/Draw.tsx): the app's moment of theatre. The interface melts away, the planet turns,
+   the camera descends and the drawn country's outline lights up in --score, the one coloured element; then its
+   name arrives in the display type. */
+
+.draw { position: relative; height: 100%; }
+.draw-setup, .draw-skip, .reveal { pointer-events: auto; }
+
+/* ---- what melts away while the globe spins ---- */
+.nav, .map-tools, .stage .maplibregl-ctrl-bottom-right { transition: opacity 0.5s ease; }
+:root[data-draw='spinning'] .nav, :root[data-draw='spinning'] .map-tools, :root[data-draw='spinning'] .stage .maplibregl-ctrl-bottom-right { opacity: 0; pointer-events: none; }
+:root[data-draw='spinning'] .nav { transition-duration: 0.7s; }
+/* reduced motion: a plain cross-fade instead of the flight */
+.stage { transition: opacity 0.4s ease; }
+:root[data-draw-veil] .stage { opacity: 0; transition-duration: 0.26s; }
+
+/* ---- the setup, floating over the globe ---- */
+.draw-setup { position: absolute; z-index: 3; top: 20px; left: 20px; width: calc(var(--panel-w) - 40px); transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.5, 0, 0.75, 0); }
+.draw-setup[data-gone] { opacity: 0; transform: translateY(-14px) scale(0.98); pointer-events: none; }
+.draw-card {
+  display: grid; gap: 16px; padding: 20px 22px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow);
+  animation: card-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes card-in { from { opacity: 0; transform: translateY(10px); } }
+.draw-card .back { justify-self: start; }
+.draw-card .kicker { margin: 4px 0 -12px; }
+.draw-title { font: 800 clamp(30px, 3.2vw, 38px)/1.02 var(--display); letter-spacing: -0.035em; font-stretch: 85%; }
+.draw-field { display: grid; gap: 6px; }
+
+/* source: two choices with a sliding pill */
+.draw-source { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 12px; background: var(--surface); }
+.draw-source::before {
+  content: ''; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 9px; background: var(--paper);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--line); transition: transform 0.32s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+.draw-source[data-at='all']::before { transform: translateX(100%); }
+.draw-source button { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 7px; padding: 9px 8px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-weight: 600; font-size: 14.5px; transition: color 0.2s; }
+.draw-source button[aria-checked='true'] { color: var(--ink); }
+.draw-source-n { font-size: 12.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.draw-check { display: flex; align-items: center; gap: 10px; font-size: 14.5px; font-weight: 500; cursor: pointer; }
+.draw-check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.draw-check-box { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border: 1.5px solid var(--line); border-radius: 6px; color: transparent; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+.draw-check-box svg { transform: scale(0.4); transition: transform 0.26s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.draw-check:hover .draw-check-box { border-color: var(--muted); }
+.draw-check input:checked + .draw-check-box { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.draw-check input:checked + .draw-check-box svg { transform: none; }
+.draw-check input:focus-visible + .draw-check-box { outline: 2px solid var(--action); outline-offset: 2px; }
+
+.draw-count { color: var(--muted); font-size: 14px; }
+.draw-count b { margin-right: 4px; color: var(--ink); font: 800 22px/1 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.draw-note { display: grid; gap: 10px; justify-items: start; padding: 12px 14px; border: 1px dashed var(--muted); border-radius: 12px; font-size: 14px; }
+.draw-note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.draw-note .link { font-size: 13.5px; }
+.draw-go { width: 100%; min-height: 52px; gap: 10px; border-radius: 12px; font-size: 16px; transition: transform 0.12s; }
+.draw-go:not(:disabled):active { transform: scale(0.98); }
+.draw-go .die-icon { transition: transform 0.5s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.draw-go:not(:disabled):hover .die-icon { transform: rotate(90deg); }
+
+/* ---- while spinning: any tap skips ---- */
+.draw-skip { position: absolute; z-index: 4; inset: 0; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.draw-skip:focus-visible { outline: none; }
+.draw-skip-hint { position: absolute; left: 50%; bottom: 26px; translate: -50% 0; color: var(--muted); font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em; opacity: 0; animation: hint-show 0.8s ease 1.8s forwards; white-space: nowrap; }
+@keyframes hint-show { to { opacity: 0.8; } }
+
+/* ---- the reveal ---- */
+/* paper rising under the name, so it reads over any map */
+.draw-scrim {
+  position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 340px; pointer-events: none; opacity: 0;
+  background: linear-gradient(to top, var(--paper) 18%, color-mix(in srgb, var(--paper) 70%, transparent) 55%, transparent);
+  transition: opacity 0.9s ease;
+}
+.draw[data-phase='result'] .draw-scrim, .draw:has(.reveal) .draw-scrim { opacity: 1; }
+.reveal { position: absolute; z-index: 5; left: 48px; right: 48px; bottom: 40px; display: grid; justify-items: start; }
+.reveal-kicker { color: var(--muted); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; animation: fade-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.reveal-name {
+  max-width: 100%; margin: 4px 0 2px; font: 800 clamp(52px, 7.4vw, 112px)/0.95 var(--display); letter-spacing: -0.045em; font-stretch: 85%;
+  overflow-wrap: anywhere; text-wrap: balance; text-shadow: 0 0 24px var(--paper), 0 0 2px var(--paper);
+}
+.reveal-name[data-long='mid'] { font-size: clamp(44px, 5.8vw, 88px); }
+.reveal-name[data-long='long'] { font-size: clamp(34px, 4.4vw, 64px); letter-spacing: -0.035em; }
+.reveal-word { display: inline-block; white-space: nowrap; }
+.reveal-letter { display: inline-block; animation: letter-in 0.75s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; animation-delay: calc(120ms + var(--i) * 42ms); }
+@keyframes letter-in { from { opacity: 0; transform: translateY(0.42em) rotate(4deg); filter: blur(6px); } }
+.reveal-where { color: var(--muted); font-size: 15px; font-weight: 500; animation: fade-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.5s both; }
+.reveal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 10px; margin-top: 20px; animation: fade-up 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both; }
+.reveal-actions .btn { min-height: 44px; }
+.reveal-actions .btn-quiet { background: var(--paper); }
+.reveal-actions .btn-quiet:hover { border-color: var(--ink); }
+.reveal-plan { padding-inline: 22px; }
+.reveal-options { margin-left: 6px; font-size: 13.5px; color: var(--muted); }
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } }
+
+@media (max-width: 760px) {
+  .draw-setup { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; }
+  .draw-setup[data-gone] { transform: translateY(24px); }
+  .draw-card { gap: 14px; padding: 16px 18px 18px; }
+  .draw-card .back { display: none; }
+  .draw-card .kicker { margin-top: 0; }
+  .draw-skip-hint { bottom: 18px; }
+  .draw-scrim { height: 420px; }
+  .reveal { left: 20px; right: 20px; bottom: 18px; }
+  .reveal-name { font-size: clamp(44px, 13vw, 64px); }
+  .reveal-name[data-long='mid'] { font-size: clamp(36px, 10vw, 52px); }
+  .reveal-name[data-long='long'] { font-size: clamp(28px, 8vw, 40px); }
+  .reveal-actions { width: 100%; }
+  .reveal-plan { flex: 1 1 100%; }
+  .reveal-actions .btn-quiet { flex: 1 1 0; }
+  .reveal-options { width: 100%; margin: 2px 0 0; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draw-card, .reveal-kicker, .reveal-letter, .reveal-where, .reveal-actions { animation: none; }
+  .reveal-letter { opacity: 1; }
+  .draw-setup, .draw-source::before, .draw-check-box svg, .draw-go .die-icon { transition: none; }
+  .reveal { animation: fade-up 0.4s ease both; }
+  .draw-skip-hint { animation: none; opacity: 0.8; }
+}
+
+/* on a wide screen the globe runs under the (faded) side menu: the skip area and the scrim follow it */
+@media (min-width: 761px) {
+  .draw-skip, .draw-scrim { left: calc(-1 * var(--nav-w)); }
+}
+
+/* the ways to the draw: from the wishlist's header, and floating over my own globe */
+.draw-entry .die-icon { margin-left: -2px; }
+.home:has(> .draw-fab) { position: relative; }
+.draw-fab {
+  position: absolute; pointer-events: auto; z-index: 3; bottom: 24px; left: calc(var(--panel-w) + (100% - var(--panel-w)) / 2); translate: -50% 0;
+  gap: 8px; padding: 10px 18px; border-radius: 999px; background: var(--paper); color: var(--ink);
+  border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+}
+.draw-fab:hover { border-color: var(--ink); }
+@media (max-width: 760px) {
+  .draw-fab { top: 12px; bottom: auto; left: 12px; translate: none; padding: 8px 14px; }
+}

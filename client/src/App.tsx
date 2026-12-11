@@ -11,6 +11,7 @@ import { Members } from './screens/Members.tsx';
 import { Stage } from './map/Stage.tsx';
 import { Import } from './screens/Import.tsx';
 import { Wishlist } from './screens/Wishlist.tsx';
+import { Draw } from './screens/Draw.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { MeContext } from './store.ts';
@@ -40,13 +41,13 @@ type T = typeof M.fr;
 type Tab = { key: string; label: string; href: string; routes: Route['name'][] };
 const tabs = (t: T): Tab[] => [
   { key: 'globe', label: t.globe, href: '#/', routes: ['home', 'trip', 'edit', 'new'] },
-  { key: 'wishlist', label: t.wishlist, href: '#/wishlist', routes: ['wishlist'] },
+  { key: 'wishlist', label: t.wishlist, href: '#/wishlist', routes: ['wishlist', 'draw'] },
   { key: 'members', label: t.members, href: '#/members', routes: ['members', 'member', 'memberTrip'] },
 ];
 
-const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, member: t.members, memberTrip: t.members, settings: t.settings, import: t.settings, wishlist: t.wishlist });
+const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, member: t.members, memberTrip: t.members, settings: t.settings, import: t.settings, wishlist: t.wishlist, draw: t.wishlist });
 /** Screens drawn on the full-bleed globe: no page title, the tools float over the map. */
-const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip' || r.name === 'edit' || r.name === 'new' || r.name === 'member' || r.name === 'memberTrip' || r.name === 'import' || r.name === 'wishlist';
+const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip' || r.name === 'edit' || r.name === 'new' || r.name === 'member' || r.name === 'memberTrip' || r.name === 'import' || r.name === 'wishlist' || r.name === 'draw';
 
 function Screen({ route }: { route: Route }) {
   switch (route.name) {
@@ -56,6 +57,7 @@ function Screen({ route }: { route: Route }) {
     case 'settings': return <Settings />;
     case 'import': return <Import />;
     case 'wishlist': return <Wishlist />;
+    case 'draw': return <Draw />;
     default: return <Home />;
   }
 }

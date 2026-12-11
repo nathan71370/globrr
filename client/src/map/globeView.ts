@@ -2,6 +2,7 @@
 // never rebuilt; a screen that wants the globe renders <GlobeView …/> with what to draw, and the stage
 // follows. When no screen asks for it (Members, Settings), the globe is hidden and paused.
 import { useLayoutEffect, useRef } from 'react';
+import type { Map as MapLibre, PaddingOptions } from 'maplibre-gl';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { Owner } from '../store.ts';
@@ -23,7 +24,37 @@ export type GlobeViewState = {
   picking: boolean;
   /** countries this owner wishes to visit (stippled, lighter than visited ones) */
   wished: string[];
+  /** the globe takes the whole main area (the draw), not only the column beside the panel */
+  full: boolean;
+  /** with `full` on a wide screen: room kept clear on the left (a card floating there), in px */
+  insetLeft: number;
+  /** the trips step aside, countries stay (the draw) */
+  quiet: boolean;
+  /** the drawn country and whether its outline is lit */
+  highlight: { code: string; lit: boolean } | null;
+  /** a screen drives the camera (see `globeCamera`): the globe's own flights and padding changes wait */
+  directed: boolean;
 };
+
+/**
+ * A screen's hold on the camera, for an animation of its own (the draw). While held, the member's input on the map
+ * is ignored and the idle turn is stopped; `release` gives everything back.
+ */
+export type CameraLease = {
+  map: MapLibre;
+  /** the padding the globe keeps (the phone's sheet), to land with and to go back to */
+  inset: Required<PaddingOptions>;
+  /** the camera when taken */
+  start: { center: [number, number]; zoom: number };
+  /**
+   * Gives the camera back, input on again. `restore`: back to where it was when taken (`'jump'` at once, used when
+   * leaving the screen); otherwise it stays where the screen left it, with the globe's own padding back.
+   */
+  release(o?: { restore?: 'jump' }): void;
+};
+
+/** Set by the globe once its map is ready; `take` answers null before (or while another screen holds it). */
+export const globeCamera: { take: (() => CameraLease | null) | null } = { take: null };
 
 export type GlobeHandlers = {
   onSelectTrip(id: number): void;
@@ -33,7 +64,7 @@ export type GlobeHandlers = {
 
 export const globeView = createStore<GlobeViewState>(() => ({
   active: false, owner: null, trips: null, selectedId: null, focus: null, picking: false,
-  wished: [],
+  wished: [], full: false, insetLeft: 0, quiet: false, highlight: null, directed: false,
 }));
 const NO_WISHES: string[] = [];
 export const useGlobeView = <T,>(selector: (s: GlobeViewState) => T): T => useStore(globeView, selector);
@@ -41,17 +72,21 @@ export const useGlobeView = <T,>(selector: (s: GlobeViewState) => T): T => useSt
 /** The handlers of the screen showing the globe, read by the map's own event listeners. */
 export const globeHandlers: { current: GlobeHandlers | null } = { current: null };
 
-type Props = Pick<GlobeViewState, 'owner' | 'trips' | 'selectedId' | 'focus'> & Partial<Pick<GlobeViewState, 'wished'>> & GlobeHandlers;
+type Props = Pick<GlobeViewState, 'owner' | 'trips' | 'selectedId' | 'focus'> & Partial<Pick<GlobeViewState, 'wished' | 'full' | 'insetLeft'>> & GlobeHandlers;
 
-/** Puts the globe behind the screen that renders it, showing these trips (and wished countries). Renders nothing itself. */
-export function GlobeView({ owner, trips, selectedId, focus, wished = NO_WISHES, onSelectTrip, onSelectStep, onPick }: Props) {
+/**
+ * Puts the globe behind the screen that renders it, showing these trips (and wished countries). Renders nothing
+ * itself. `full`: the globe takes the whole main area. What only the draw changes (`quiet`, `highlight`) is set on
+ * the store directly by it, and put back when it leaves.
+ */
+export function GlobeView({ owner, trips, selectedId, focus, wished = NO_WISHES, full = false, insetLeft = 0, onSelectTrip, onSelectStep, onPick }: Props) {
   const handlers = useRef<GlobeHandlers>({ onSelectTrip, onSelectStep, onPick });
   handlers.current = { onSelectTrip, onSelectStep, onPick };
   const picking = !!onPick;
 
   useLayoutEffect(() => {
-    globeView.setState({ active: true, owner, trips, selectedId, focus, picking, wished });
-  }, [owner, trips, selectedId, focus, picking, wished]);
+    globeView.setState({ active: true, owner, trips, selectedId, focus, picking, wished, full, insetLeft });
+  }, [owner, trips, selectedId, focus, picking, wished, full, insetLeft]);
   useLayoutEffect(() => {
     const mine: GlobeHandlers = {
       onSelectTrip: (id) => handlers.current.onSelectTrip(id),
@@ -62,7 +97,7 @@ export function GlobeView({ owner, trips, selectedId, focus, wished = NO_WISHES,
     return () => {
       // Another screen's GlobeView may already have taken over (it runs after this cleanup in the same commit).
       if (globeHandlers.current === mine) globeHandlers.current = null;
-      globeView.setState({ active: false, picking: false });
+      globeView.setState({ active: false, picking: false, full: false, insetLeft: 0, quiet: false, highlight: null });
     };
   }, []);
   return null;

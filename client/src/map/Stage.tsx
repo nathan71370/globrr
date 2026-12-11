@@ -18,11 +18,17 @@ export function Stage() {
   const focus = useGlobeView((s) => s.focus);
   const picking = useGlobeView((s) => s.picking);
   const wished = useGlobeView((s) => s.wished);
+  const full = useGlobeView((s) => s.full);
+  const insetLeft = useGlobeView((s) => s.insetLeft);
+  const quiet = useGlobeView((s) => s.quiet);
+  const highlight = useGlobeView((s) => s.highlight);
+  const directed = useGlobeView((s) => s.directed);
   const config = useApp((s) => s.config);
   const theme = useTheme();
   const phone = usePhone();
   const [wanted, setWanted] = useState(active);
-  const inset = useMemo(() => (phone ? { bottom: PEEK_PX } : undefined), [phone]);
+  const left = full && !phone ? insetLeft : 0;
+  const inset = useMemo(() => (phone ? { bottom: PEEK_PX } : left ? { left } : undefined), [phone, left]);
 
   useEffect(() => {
     if (!active) return;
@@ -32,11 +38,11 @@ export function Stage() {
   }, [active]);
 
   return (
-    <div className="stage" data-active={active || undefined} data-placing={(active && picking) || undefined} aria-hidden={!active || undefined} inert={!active}>
+    <div className="stage" data-active={active || undefined} data-full={(active && full) || undefined} data-placing={(active && picking) || undefined} aria-hidden={!active || undefined} inert={!active}>
       {wanted && config !== undefined && (
         <Globe
           active={active} owner={owner} trips={trips} selectedId={selectedId} focus={focus} picking={picking}
-          wished={wished}
+          wished={wished} quiet={quiet} highlight={highlight} directed={directed}
           theme={theme} tilesUrl={config?.tilesUrl ?? null} glyphsUrl={config?.glyphsUrl} inset={inset}
         />
       )}

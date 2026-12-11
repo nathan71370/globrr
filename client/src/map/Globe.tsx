@@ -7,8 +7,8 @@ import type { Trip } from '../types.ts';
 import { fitBox, tripBounds } from './camera.ts';
 import { createCameraMemory, planCamera, type CameraPlan } from './cameraMemory.ts';
 import { allSteps, createGlobe, pad, WORLD_CENTER, worldZoom, type GlobeMap, type Inset } from './createGlobe.ts';
-import { applyTheme, showCountries, showTilesDown, showTrips, showWished, type Theme } from './globeLayers.ts';
-import type { Focus, GlobeViewState } from './globeView.ts';
+import { applyTheme, showCountries, showHighlight, showQuiet, showTilesDown, showTrips, showWished, type Theme } from './globeLayers.ts';
+import { globeCamera, globeView, type CameraLease, type Focus, type GlobeViewState } from './globeView.ts';
 import { mapStyle } from './style.ts';
 
 const M = msgs(
@@ -32,7 +32,7 @@ type Props = {
   glyphsUrl?: string;
   /** Room taken over the map by other panels (the phone's bottom sheet), kept clear when flying. */
   inset?: Inset;
-} & Pick<GlobeViewState, 'wished'>;
+} & Pick<GlobeViewState, 'wished' | 'quiet' | 'highlight' | 'directed'>;
 
 const TILE_RETRY_MS = 20_000;
 const TILE_RETRY_MAX_MS = 5 * 60_000;
@@ -56,7 +56,7 @@ function frame(map: MapLibre, points: { lat: number; lng: number }[], inset: Ins
  * The trips on a MapLibre globe. Mounted once for the whole session (by Stage): the camera, the style and the
  * loaded tiles stay across screens, members, languages and themes.
  */
-export function Globe({ active, owner, trips, selectedId, focus, picking, theme, tilesUrl, glyphsUrl, inset, wished }: Props) {
+export function Globe({ active, owner, trips, selectedId, focus, picking, theme, tilesUrl, glyphsUrl, inset, wished, quiet, highlight, directed }: Props) {
   const t = useT(M);
   const box = useRef<HTMLDivElement>(null);
   const globe = useRef<GlobeMap | null>(null);
@@ -71,8 +71,8 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   const countries = useApp((s) => s.countries);
   const shown = trips ?? NO_TRIPS;
   // Latest props, read by the map's own listeners.
-  const live = useRef({ shown, selectedId, theme, tilesDown, picking, countries, wished });
-  live.current = { shown, selectedId, theme, tilesDown, picking, countries, wished };
+  const live = useRef({ shown, selectedId, theme, tilesDown, picking, countries, wished, quiet, highlight, inset });
+  live.current = { shown, selectedId, theme, tilesDown, picking, countries, wished, quiet, highlight, inset };
   /** what the map is drawn with (it lags behind the props while hidden) */
   const drawn = useRef({ theme, tilesUrl, glyphsUrl });
 
@@ -87,12 +87,16 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
         showTilesDown(g.map, l.theme, l.tilesDown);
         if (l.countries) showCountries(g.map, l.countries);
         showWished(g.map, l.wished, countryTints(l.shown).visited);
+        showQuiet(g.map, l.quiet);
+        showHighlight(g.map, l.theme, l.highlight?.code ?? null, !!l.highlight?.lit);
         setReady(true);
       },
       onTilesDown: setTilesDown,
       picking: () => live.current.picking,
     });
     globe.current = g;
+    // the browser checks drive this one map (dev builds only)
+    if (import.meta.env.DEV) (window as unknown as { __globrrMap?: MapLibre }).__globrrMap = g.map;
     return () => { g.destroy(); globe.current = null; };
     // The map lives as long as the component; later prop changes are applied by the effects below.
   }, []);
@@ -115,6 +119,9 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
       drawn.current = { ...d, theme };
       applyTheme(map, theme, mapStyle(theme, tilesUrl, glyphsUrl));
       showTilesDown(map, theme, live.current.tilesDown);
+      // the drawn country's opacities went back to their spec values
+      const h = live.current.highlight;
+      showHighlight(map, theme, h?.code ?? null, !!h?.lit);
     }
   }, [ready, active, theme, tilesUrl, glyphsUrl]);
 
@@ -139,6 +146,44 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
     return g.whenDrawn(() => setStale(false));
   }, [stale, owner, shown]);
   useEffect(() => { if (ready && active && globe.current) showWished(globe.current.map, wished, countryTints(shown).visited); }, [ready, active, wished, shown]);
+  useEffect(() => { if (ready && globe.current) showQuiet(globe.current.map, quiet); }, [ready, quiet]);
+  useEffect(() => { if (ready && globe.current) showHighlight(globe.current.map, drawn.current.theme, highlight?.code ?? null, !!highlight?.lit); }, [ready, highlight]);
+
+  // A screen may take the camera for an animation of its own (the draw): input off, idle turn stopped, the globe's
+  // own flights paused (`directed`) until it gives it back.
+  useEffect(() => {
+    const g = globe.current;
+    if (!ready || !g) return;
+    let held: CameraLease | null = null;
+    globeCamera.take = () => {
+      if (held) return null;
+      const { map } = g;
+      g.stopSpin();
+      map.stop();
+      const handlers = [map.scrollZoom, map.boxZoom, map.dragPan, map.dragRotate, map.keyboard, map.doubleClickZoom, map.touchZoomRotate];
+      const were = handlers.map((h) => h.isEnabled());
+      for (const h of handlers) h.disable();
+      globeView.setState({ directed: true });
+      const inset = pad(live.current.inset, 0);
+      const lease: CameraLease = {
+        map, inset,
+        start: { center: map.getCenter().toArray() as [number, number], zoom: map.getZoom() },
+        release(o) {
+          if (held !== lease) return;
+          held = null;
+          map.stop();
+          handlers.forEach((h, i) => { if (were[i]) h.enable(); });
+          const back = pad(live.current.inset, 0);
+          if (o?.restore === 'jump') map.jumpTo({ ...lease.start, padding: back });
+          else map.setPadding(back);
+          globeView.setState({ directed: false });
+        },
+      };
+      held = lease;
+      return lease;
+    };
+    return () => { held?.release(); globeCamera.take = null; };
+  }, [ready]);
   useEffect(() => { if (ready && active && globe.current) showTilesDown(globe.current.map, drawn.current.theme, tilesDown); }, [ready, active, theme, tilesDown]);
   useEffect(() => {
     const g = globe.current;
@@ -148,7 +193,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
     if (picking) { g.stopSpin(); g.map.stop(); }
   }, [picking]);
   // The phone's sheet comes and goes with the 760 px breakpoint: keep the camera's padding in step.
-  useEffect(() => { globe.current?.map.setPadding(pad(inset, 0)); }, [inset]);
+  useEffect(() => { if (!directed) globe.current?.map.setPadding(pad(inset, 0)); }, [inset, directed]);
   useEffect(() => { if (!tilesDown) setNoticeClosed(false); }, [tilesDown]);
   // While the detailed map is down (and on screen), ask for it again now and then: a tile that loads clears the
   // flag (MapLibre does not retry by itself; the map is never rebuilt, so this is the only way back).
@@ -176,7 +221,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   const flown = useRef<Focus>(null);
   useEffect(() => {
     const g = globe.current;
-    if (!g || !ready || !active) return;
+    if (!g || !ready || !active || directed) return;
     const { map } = g;
     if (shownOwner.current !== owner) {
       if (shownOwner.current !== undefined) memory.current.remember(shownOwner.current, { center: map.getCenter().toArray() as [number, number], zoom: map.getZoom() });
@@ -197,12 +242,12 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
     }
     plan.current = null;
     if (target) map.flyTo({ ...target, padding: pad(inset, 0), ...FLIGHT });
-  }, [ready, active, owner, trips, focus, inset]);
+  }, [ready, active, owner, trips, focus, inset, directed]);
 
   // Fly to the focus once the map and the trip are there.
   useEffect(() => {
     const g = globe.current;
-    if (!g || !ready || !active || !focus || flown.current === focus) return;
+    if (!g || !ready || !active || directed || !focus || flown.current === focus) return;
     let target: { center: [number, number]; zoom: number } | null = null;
     if ('tripId' in focus) {
       const trip = trips?.find((x) => x.id === focus.tripId);
@@ -213,7 +258,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
     if (!target) return;
     g.stopSpin();
     g.map.flyTo({ ...target, padding: pad(inset, 0), ...FLIGHT });
-  }, [ready, active, focus, trips, inset]);
+  }, [ready, active, focus, trips, inset, directed]);
 
   return (
     <div className="globe">

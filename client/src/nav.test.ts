@@ -22,8 +22,11 @@ describe('parse', () => {
     expect(parse('#/trip/')).toEqual({ name: 'home' });
     expect(parse('#/trip/abc/edit')).toEqual({ name: 'home' });
   });
-  test('the wishlist', () => {
+  test('the wishlist and the draw (a query after the route is ignored)', () => {
     expect(parse('#/wishlist')).toEqual({ name: 'wishlist' });
+    expect(parse('#/draw')).toEqual({ name: 'draw' });
+    expect(parse('#/draw?force=VA')).toEqual({ name: 'draw' });
+    expect(parse('#/trip/12?x=1')).toEqual({ name: 'trip', id: 12 });
   });
   test('members and settings', () => {
     expect(parse('#/members')).toEqual({ name: 'members' });

@@ -13,6 +13,7 @@ import { TripEditor, type Placing } from './TripEditor.tsx';
 import { TripPanel } from './TripPanel.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { MemberWishes } from '../components/MemberWishes.tsx';
+import { DieIcon } from '../components/DieIcon.tsx';
 import { useWishes, wishedCodes, wishStore } from '../wishes.ts';
 
 const M = msgs(
@@ -20,7 +21,7 @@ const M = msgs(
     title: 'Mon globe', panel: 'Voyages', loading: 'Chargement des voyages', failed: 'Les voyages n’ont pas pu être chargés.', retry: 'Réessayer',
     empty: 'Ton globe est vide pour l’instant.', hint: 'Ajoute un voyage : il sera tracé sur le globe.', fromImmich: 'Ou retrouve tes voyages dans tes photos Immich',
     countries: (_n: number) => 'pays', trips: (n: number) => (n > 1 ? 'voyages' : 'voyage'),
-    planned: 'prévu', newTrip: 'Voyage', notFound: 'Ce voyage n’existe pas ou plus.',
+    planned: 'prévu', newTrip: 'Voyage', draw: 'Au hasard', drawLabel: 'Tirer une destination au sort', notFound: 'Ce voyage n’existe pas ou plus.',
     pickNew: (n: number, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va l’étape ${n}.`,
     pickMove: (name: string, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va « ${name} ».`,
     cancel: 'Annuler',
@@ -30,7 +31,7 @@ const M = msgs(
     title: 'My globe', panel: 'Trips', loading: 'Loading trips', failed: 'The trips could not be loaded.', retry: 'Try again',
     empty: 'Your globe is empty for now.', hint: 'Add a trip: it will be drawn on the globe.', fromImmich: 'Or find your trips in your Immich photos',
     countries: (n) => (n === 1 ? 'country' : 'countries'), trips: (n) => (n === 1 ? 'trip' : 'trips'),
-    planned: 'planned', newTrip: 'Trip', notFound: 'This trip does not exist (any more).',
+    planned: 'planned', newTrip: 'Trip', draw: 'Pick for me', drawLabel: 'Draw a destination at random', notFound: 'This trip does not exist (any more).',
     pickNew: (n, touch) => `${touch ? 'Tap' : 'Click on'} the globe where step ${n} goes.`,
     pickMove: (name, touch) => `${touch ? 'Tap' : 'Click on'} the globe where “${name}” goes.`,
     cancel: 'Cancel',
@@ -210,6 +211,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
 
   return (
     <div className="home" data-placing={placing ? 'true' : undefined}>
+      {!owner && route.name === 'home' && <a className="btn draw-fab" href="#/draw" title={t.drawLabel}><DieIcon />{t.draw}</a>}
       <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? (owner ? t.globeOf(owner.pseudo) : t.panel)}>{body}</Sheet>
       <GlobeView
         owner={ownerId} trips={trips} selectedId={selectedId ?? hovered} focus={focus} wished={wished}

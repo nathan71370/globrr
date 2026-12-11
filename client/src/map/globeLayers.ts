@@ -14,13 +14,19 @@ const ACCENT = '#f5b921';
 const ACCENT_INK = '#2a1f00';
 
 const INK = {
-  light: { ...PALETTE.light, route: '#0a0a0a', planned: '#666666', dot: '#ffffff', hatch: [10, 10, 10, 120], stipple: [10, 10, 10, 190], wash: 0.07, casing: '#ffffff', halo: '#ffffff' },
-  dark: { ...PALETTE.dark, route: '#ffffff', planned: '#a3a3a3', dot: '#000000', hatch: [255, 255, 255, 110], stipple: [255, 255, 255, 170], wash: 0.09, casing: '#000000', halo: '#000000' },
+  light: { ...PALETTE.light, route: '#0a0a0a', planned: '#666666', dot: '#ffffff', hatch: [10, 10, 10, 120], stipple: [10, 10, 10, 190], wash: 0.07, casing: '#ffffff', halo: '#ffffff', drawCasing: ACCENT_INK, drawFill: 0.12 },
+  dark: { ...PALETTE.dark, route: '#ffffff', planned: '#a3a3a3', dot: '#000000', hatch: [255, 255, 255, 110], stipple: [255, 255, 255, 170], wash: 0.09, casing: '#000000', halo: '#000000', drawCasing: '#000000', drawFill: 0.12 },
 } as const;
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 const HATCH = 'globrr-hatch';
 const STIPPLE = 'globrr-stipple';
+/** The trip layers, hidden while the draw has the globe (`showQuiet`). */
+const TRIP_LAYERS = ['trip-lines', 'trip-lines-planned', 'trip-dots', 'sel-casing', 'sel-line', 'sel-line-planned', 'sel-dots', 'sel-names'];
+/** The drawn country, lit in the accent colour (the one coloured element during the draw). */
+const DRAW_LAYERS = ['draw-fill', 'draw-glow', 'draw-casing', 'draw-line'];
+/** How long the drawn country takes to light up, in ms. */
+export const LIGHT_UP_MS = 1100;
 /** Layer ids the map listens to for clicks, top first. */
 export const DOT_LAYERS = ['sel-dots', 'trip-dots'];
 export const LINE_LAYERS = ['sel-line', 'sel-line-planned', 'trip-lines', 'trip-lines-planned'];
@@ -105,7 +111,42 @@ export function globrrLayers(theme: Theme): LayerSpecification[] {
       layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12.5, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
       paint: { 'text-color': c.route, 'text-halo-color': c.halo, 'text-halo-width': 1.6 },
     },
+    // The drawn country: hidden (opacity 0) until `showHighlight` lights it, fading in.
+    ...drawLayers(theme),
   ];
+}
+
+const fade = { duration: LIGHT_UP_MS, delay: 0 };
+const none: ExpressionSpecification = ['==', ['get', 'code'], ''];
+function drawLayers(theme: Theme): LayerSpecification[] {
+  const c = INK[theme];
+  return [
+    { id: 'draw-fill', type: 'fill', source: 'countries', filter: none, paint: { 'fill-color': ACCENT, 'fill-opacity': 0, 'fill-opacity-transition': fade } },
+    { id: 'draw-glow', type: 'line', source: 'countries', filter: none, layout: { 'line-join': 'round' }, paint: { 'line-color': ACCENT, 'line-width': 14, 'line-blur': 10, 'line-opacity': 0, 'line-opacity-transition': fade } },
+    { id: 'draw-casing', type: 'line', source: 'countries', filter: none, layout: { 'line-join': 'round' }, paint: { 'line-color': c.drawCasing, 'line-width': 4.5, 'line-opacity': 0, 'line-opacity-transition': fade } },
+    { id: 'draw-line', type: 'line', source: 'countries', filter: none, layout: { 'line-join': 'round' }, paint: { 'line-color': ACCENT, 'line-width': 2.4, 'line-opacity': 0, 'line-opacity-transition': fade } },
+  ];
+}
+
+/** Opacity of each draw layer once lit. */
+const LIT: Record<string, (t: Theme) => number> = { 'draw-fill': (t) => INK[t].drawFill, 'draw-glow': () => 0.55, 'draw-casing': () => 0.8, 'draw-line': () => 1 };
+
+/**
+ * The drawn country: `code` picks it (null: none), `lit` fades its outline in (or out). Called again after a theme
+ * switch, which puts the layers' opacities back to their spec values.
+ */
+export function showHighlight(map: MapLibre, theme: Theme, code: string | null, lit: boolean): void {
+  for (const id of DRAW_LAYERS) {
+    if (!map.getLayer(id)) continue;
+    if (code !== null) map.setFilter(id, ['==', ['get', 'code'], code]);
+    const prop = id === 'draw-fill' ? 'fill-opacity' : 'line-opacity';
+    map.setPaintProperty(id, prop, code !== null && lit ? LIT[id](theme) : 0);
+  }
+}
+
+/** The trips step aside (hidden) while the draw has the globe; the countries stay. */
+export function showQuiet(map: MapLibre, quiet: boolean): void {
+  for (const id of TRIP_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', quiet ? 'none' : 'visible');
 }
 
 /** Wished countries, stippled; a country already visited keeps its hatching alone. */

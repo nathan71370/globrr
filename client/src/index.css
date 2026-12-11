@@ -414,3 +414,9 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .save-state[data-failed='true'] { color: var(--danger); }
 .save-state[data-failed='true']::before { background: var(--danger); }
 .search-results[aria-busy='true'] { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
+/* The draw takes the whole window: the stage runs under the side menu, which covers it (paper background) until
+   the menu fades out for the spin. The setup card floats over the globe, kept clear by the map's padding. */
+@media (min-width: 761px) {
+  .nav { position: relative; z-index: 2; background: var(--paper); }
+  .stage[data-full] { left: calc(-1 * var(--nav-w)); }
+}

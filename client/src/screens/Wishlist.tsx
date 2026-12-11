@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Sheet, usePhone } from '../components/Sheet.tsx';
+import { DieIcon } from '../components/DieIcon.tsx';
 import { byContinent, CONTINENTS, nameOf, searchCountries, useCountryList } from '../countries.ts';
 import { count } from '../format.ts';
 import { msgs, useLang, useT, type Lang } from '../i18n.ts';
@@ -12,14 +13,14 @@ import { useWishes, wishedCodes, wishStore } from '../wishes.ts';
 
 const M = msgs(
   {
-    title: 'Mes envies', panel: 'Envies', search: 'Chercher un pays', clear: 'Effacer la recherche',
+    title: 'Mes envies', panel: 'Envies', draw: 'Au hasard', search: 'Chercher un pays', clear: 'Effacer la recherche',
     countries: (_n: number) => 'pays dans ta liste', none: 'Coche les pays qui te font rêver : ils se teintent sur ton globe.',
     myList: 'Ma liste', visited: 'déjà visité', notePlaceholder: 'Une note ? (facultatif)', noteLabel: (name: string) => `Note pour ${name}`,
     noMatch: (q: string) => `Aucun pays ne correspond à « ${q} ».`, loading: 'Chargement des pays', failed: 'La liste n’a pas pu être chargée.', retry: 'Réessayer',
     wishedIn: (n: number) => (n > 1 ? `${n} cochés` : `${n} coché`),
   },
   {
-    title: 'My wishlist', panel: 'Wishlist', search: 'Search a country', clear: 'Clear the search',
+    title: 'My wishlist', panel: 'Wishlist', draw: 'Pick for me', search: 'Search a country', clear: 'Clear the search',
     countries: (n) => (n === 1 ? 'country on your list' : 'countries on your list'), none: 'Tick the countries you dream of: they light up on your globe.',
     myList: 'My list', visited: 'visited', notePlaceholder: 'A note? (optional)', noteLabel: (name) => `Note for ${name}`,
     noMatch: (q) => `No country matches “${q}”.`, loading: 'Loading countries', failed: 'The list could not be loaded.', retry: 'Try again',
@@ -69,7 +70,7 @@ const Row = memo(function Row({ c, lang, wished, visited, wish, t, onAdd }: RowP
 
 /**
  * The wishlist: every country of the bundled list to tick, by continent, with a search; the ticked ones on top
- * with an optional note, and lightly tinted on the globe beside.
+ * with an optional note, and lightly tinted on the globe beside. The way to the draw sits in the header.
  */
 export function Wishlist() {
   const t = useT(M);
@@ -139,6 +140,7 @@ export function Wishlist() {
       <Sheet phone={phone} lowerKey={focus} label={t.panel} keepScroll>
         <header className="panel-head">
           <h1>{t.title}</h1>
+          <a className="btn btn-small draw-entry" href="#/draw"><DieIcon />{t.draw}</a>
         </header>
         <p className="stats wish-stats">
           {codes.length ? <span><b>{count(codes.length)}</b> {t.countries(codes.length)}</span> : <span className="wish-hint">{t.none}</span>}
