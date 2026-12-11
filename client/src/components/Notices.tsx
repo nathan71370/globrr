@@ -3,6 +3,8 @@ import { msgs, useT } from '../i18n.ts';
 import { appStore, useApp } from '../store.ts';
 
 const HIDE_AFTER_MS = 6000;
+/** inputs one does not type into */
+const NOT_TEXT = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
 
 const M = msgs({ undo: 'Annuler' }, { undo: 'Undo' });
 
@@ -29,7 +31,10 @@ export function Notices() {
   useEffect(() => {
     if (!undo) return;
     const key = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+      // Only a field that takes text keeps Ctrl/⌘ + Z for its own undo; on a checkbox or a button it takes the delete back.
+      const el = e.target as HTMLElement | null;
+      const typing = el instanceof HTMLTextAreaElement || el?.isContentEditable
+        || (el instanceof HTMLInputElement && !NOT_TEXT.has(el.type));
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); appStore.getState().undoDelete(); }
     };
     window.addEventListener('keydown', key);

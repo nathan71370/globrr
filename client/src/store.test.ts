@@ -791,6 +791,18 @@ describe('organizer', () => {
       expect(shown(s)?.todos.map((t) => t.id)).toEqual([2]);
       s.getState().flushDelete();
     });
+    test('every delete gets a new toast key, so its countdown starts over', async () => {
+      const s = await loaded(org({ todos: [todo(1), todo(2), todo(3)] }), { deleteTodo: async () => {} });
+      s.getState().deleteOrganizerItem(1, 'todos', 1, 'One.');
+      const first = s.getState().undo!.n;
+      s.getState().deleteOrganizerItem(1, 'todos', 2, 'Two.');
+      const second = s.getState().undo!.n;
+      s.getState().undoDelete();
+      s.getState().deleteOrganizerItem(1, 'todos', 3, 'Three.');
+      expect(second).toBeGreaterThan(first);
+      expect(s.getState().undo!.n).toBeGreaterThan(second);
+      s.getState().flushDelete();
+    });
     test('a failed delete brings the item back and says why', async () => {
       const s = await loaded(org({ bookings: [] , expenses: [{ id: 3, label: 'A', amount: 1, category: 'food', paid: false }] }), { deleteExpense: async () => { throw new Error('Could not connect.'); } });
       s.getState().deleteOrganizerItem(1, 'expenses', 3, 'Deleted.');
@@ -798,6 +810,12 @@ describe('organizer', () => {
       await tick();
       expect(shown(s)?.expenses.map((e) => e.id)).toEqual([3]);
       expect(s.getState().error).toBe('Could not connect.');
+    });
+    test('a reorder that changes nothing sends nothing', async () => {
+      const sent: number[][] = [];
+      const s = await loaded(org({ todos: [todo(1), todo(2)] }), { reorderTodos: async (_t, ids) => { sent.push(ids); return ids.map((id) => todo(id)); } });
+      expect(await s.getState().reorderTodos(1, [1, 2])).toBe(true);
+      expect(sent).toEqual([]);
     });
     test('reordering sends every todo, the one waiting to be deleted included', async () => {
       const sent: number[][] = [];

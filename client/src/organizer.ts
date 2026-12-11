@@ -2,6 +2,7 @@
 // Amounts are integer minor units (cents); the digits a currency has come from `Intl` (server/src/budget.ts).
 import { BOOKING_TYPES, minorDigits, parseAmount } from '../../server/src/budget.ts';
 import type { Lang } from './i18n.ts';
+import { move } from './reorder.ts';
 import type { Booking, BookingType, Todo } from './types.ts';
 
 const loc = (lang: Lang) => (lang === 'fr' ? 'fr-FR' : 'en-GB');
@@ -20,11 +21,15 @@ export function groupBookings(bookings: Booking[]): { type: BookingType; items: 
 
 /**
  * A quick-add line read as a label and an amount: "Train Lyon-Paris 45" → "Train Lyon-Paris", 45,00.
- * The longest ending (up to four words) that reads as an amount is taken; a label must remain.
+ * Only the last word, standing apart after a space, is taken as the price (with the currency's sign or code beside it,
+ * "15 €"); a label must remain. An amount typed in its own field (`typed`) wins: the line is then all label.
  */
-export function quickAdd(input: string, currency: string): { label: string; amount: number | null } {
+export function quickAdd(input: string, currency: string, typed = ''): { label: string; amount: number | null } {
   const words = input.trim().split(/\s+/).filter(Boolean);
-  for (let k = Math.min(4, words.length - 1); k >= 1; k--) {
+  if (typed.trim()) return { label: words.join(' '), amount: parseAmount(typed, currency) };
+  const mark = (w: string) => /^\p{Sc}+$/u.test(w) || w.toUpperCase() === currency.toUpperCase();
+  const k = words.length > 2 && mark(words.at(-1)!) ? 2 : 1;
+  if (words.length > k && /\d/.test(words.at(-k)!)) {
     const amount = parseAmount(words.slice(-k).join(' '), currency);
     if (amount !== null) return { label: words.slice(0, -k).join(' '), amount };
   }
@@ -32,7 +37,26 @@ export function quickAdd(input: string, currency: string): { label: string; amou
 }
 
 /** Todos as shown: those left to do in their order, then the done ones in theirs. */
-export const todoOrder = (todos: Todo[]): Todo[] => [...todos.filter((t) => !t.done), ...todos.filter((t) => t.done)];
+export const todoOrder = <T extends Todo>(todos: T[]): T[] => [...todos.filter((t) => !t.done), ...todos.filter((t) => t.done)];
+
+/**
+ * The todo list once the row at `from` is moved to `to`, done ones kept last; `null` when nothing would change
+ * (same place, out of bounds, or a row pushed back into its own part).
+ */
+export function moveTodo<T extends Todo>(todos: T[], from: number, to: number): T[] | null {
+  const next = todoOrder(move(todos, from, to));
+  return next.every((x, i) => x === todos[i]) ? null : next;
+}
+
+/** Amounts to show as examples when one does not read: "1500" and "1500,50" (none with decimals in yen). */
+export function amountExamples(currency: string, lang: Lang): string[] {
+  const d = minorDigits(currency);
+  const round = String(1500);
+  return d ? [round, `${round}${lang === 'fr' ? ',' : '.'}${'50'.padEnd(d, '0')}`] : [round];
+}
+
+/** Going from one currency to the other rounds the amounts (fewer decimals: 12,50 € → ¥13). */
+export const fewerDecimals = (from: string, to: string) => minorDigits(to) < minorDigits(from);
 
 const major = (minor: number, currency: string) => minor / 10 ** minorDigits(currency);
 

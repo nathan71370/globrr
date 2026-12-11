@@ -82,7 +82,8 @@ export type AppState = {
   undo: { message: string; n: number } | null;
   undoDelete(): void;
   /** Sends the delete waiting for its undo now (the page is closing). */
-  flushDelete(): void;
+  /** sends a delete held for its undo now; resolves once it is answered */
+  flushDelete(): Promise<unknown>;
   /** The key an item is shown under: the one it was added with here, else its id. */
   organizerKey(id: number): number;
 
@@ -380,14 +381,15 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
       if (!entry) return Promise.resolve(false);
       return sendOrg(tripId, entry, () => request(sendId(key)), (o, item) => ({ ...o, [list]: upsert(o[list] as unknown as T[], item) }));
     }
+    let undoCount = 0;
     /** The held delete goes to the server now. */
-    const release = () => {
+    const release = (): Promise<unknown> => {
       const h = held;
-      if (!h) return;
+      if (!h) return Promise.resolve();
       held = null;
       clearTimeout(h.timer);
       set({ undo: null });
-      void sendOrg(h.tripId, h.entry, h.request, h.commit);
+      return sendOrg(h.tripId, h.entry, h.request, h.commit);
     };
 
     return {
@@ -534,6 +536,8 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
       reorderTodos(tripId, keys) {
         const rank = (x: Item) => { const i = keys.indexOf(keyOf(x.id)); return i < 0 ? keys.length : i; };
         const sorted = (todos: Todo[]) => [...todos].sort((a, b) => rank(a) - rank(b));
+        const shown = selectOrganizer(tripId)(get())?.organizer?.todos;
+        if (shown && sorted(shown).every((x, i) => x === shown[i])) return Promise.resolve(true);
         const entry = stage(tripId, (o) => ({ ...o, todos: sorted(o.todos) }));
         if (!entry) return Promise.resolve(false);
         // The server wants every todo of the trip, so those shown as deleted (held for undo) keep their place.
@@ -547,7 +551,8 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
         if (!entry) return;
         const send = { bookings: d.deleteBooking, expenses: d.deleteExpense, todos: d.deleteTodo }[kind];
         held = { tripId, entry, request: () => send(sendId(key)), commit: drop, timer: setTimeout(release, UNDO_MS) };
-        set((s) => ({ undo: { message, n: (s.undo?.n ?? 0) + 1 } }));
+        // a new key every time: the toast's countdown starts over
+        set({ undo: { message, n: ++undoCount } });
       },
       undo: null,
       undoDelete() {

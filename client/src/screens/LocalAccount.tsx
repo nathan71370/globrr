@@ -114,7 +114,7 @@ export function LocalAccount() {
           <button type="submit" className="btn" disabled={busy}>{busy ? t.saving : t.changePassword}</button>
         </form>
       </section>
-      <button type="button" className="btn btn-quiet" onClick={() => void api.logout().finally(() => { appStore.getState().clear(); location.reload(); })}>{t.logout}</button>
+      <button type="button" className="btn btn-quiet" onClick={() => void appStore.getState().flushDelete().finally(() => api.logout()).finally(() => { appStore.getState().clear(); location.reload(); })}>{t.logout}</button>
     </>
   );
 }

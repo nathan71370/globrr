@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { EXPENSE_CATEGORIES, parseAmount } from '../../../../server/src/budget.ts';
+import { EXPENSE_CATEGORIES } from '../../../../server/src/budget.ts';
 import { msgs, useLang, useT } from '../../i18n.ts';
 import { money, quickAdd } from '../../organizer.ts';
-import { appStore, useApp } from '../../store.ts';
+import { appStore } from '../../store.ts';
 import type { Expense, ExpenseCategory, Organizer } from '../../types.ts';
 import { TextField } from '../Fields.tsx';
 import { MoneyField, MoneyInput, useAmountProblem } from './MoneyField.tsx';
@@ -15,7 +15,7 @@ const M = msgs(
     newCategory: 'Catégorie de la nouvelle dépense', add: 'Ajouter', needAmount: 'Il manque le montant.', needLabel: 'Il manque le libellé.',
     paid: 'Payée', toPay: 'À payer', paidOf: (label: string) => `Payée : ${label}`, remove: (label: string) => `Supprimer « ${label} »`,
     removed: (label: string) => `« ${label} » supprimée.`, added: (label: string, amount: string) => `${label}, ${amount} : ajoutée.`,
-    hint: 'Entrée ajoute la ligne et garde la main pour la suivante.',
+    hint: 'Entrée ajoute la ligne et garde la main pour la suivante.', willAdd: 'Entrée ajoutera :',
   },
   {
     title: 'Expenses', lodging: 'Lodging', transport: 'Transport', food: 'Food', activity: 'Activity', other: 'Other',
@@ -23,7 +23,7 @@ const M = msgs(
     newCategory: 'Category of the new expense', add: 'Add', needAmount: 'The amount is missing.', needLabel: 'The label is missing.',
     paid: 'Paid', toPay: 'To pay', paidOf: (label) => `Paid: ${label}`, remove: (label) => `Delete “${label}”`,
     removed: (label) => `“${label}” deleted.`, added: (label, amount) => `${label}, ${amount}: added.`,
-    hint: 'Enter adds the line and keeps the cursor here for the next one.',
+    hint: 'Enter adds the line and keeps the cursor here for the next one.', willAdd: 'Enter will add:',
   },
 );
 type T = typeof M.fr;
@@ -80,43 +80,44 @@ export function ExpenseList({ tripId, o }: { tripId: number; o: Organizer }) {
 }
 
 /**
- * The next line: a label, a category, an amount. "Taxi 18" alone is read as both. Enter adds it and keeps the cursor
- * in the label for the one after; what is missing is said, and the cursor goes there.
+ * The next line: a label, a category, an amount. "Taxi 18" alone is read as both, and a quiet line under it shows
+ * what Enter will add as soon as the last word is taken as the price; an amount typed in its own field leaves the
+ * label whole. Enter adds it and keeps the cursor in the label for the one after; what is missing is said under it.
  */
 function QuickAdd({ tripId, currency, t, inputRef }: { tripId: number; currency: string; t: T; inputRef: React.RefObject<HTMLInputElement | null> }) {
   const lang = useLang();
-  const notify = useApp((s) => s.notify);
   const problem = useAmountProblem(currency);
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('other');
   const [said, setSaid] = useState('');
+  const [trouble, setTrouble] = useState('');
   const amountEl = useRef<HTMLInputElement>(null);
+  const read = quickAdd(label, currency, amount);
+  const preview = read.label && read.amount !== null ? `${read.label} · ${money(read.amount, currency, lang)}` : '';
   const submit = () => {
-    let l = label.trim().replace(/\s+/g, ' ');
-    let a: number | null = null;
-    if (amount.trim()) {
-      a = parseAmount(amount, currency);
-      if (a === null) { notify(problem(amount)); amountEl.current?.focus(); return; }
-    } else {
-      ({ label: l, amount: a } = quickAdd(l, currency));
-    }
-    if (!l) { if (a !== null || amount.trim()) notify(t.needLabel); inputRef.current?.focus(); return; }
-    if (a === null) { notify(t.needAmount); amountEl.current?.focus(); return; }
-    appStore.getState().addExpense(tripId, { label: l.slice(0, 120), amount: a, category });
-    setSaid(t.added(l, money(a, currency, lang)));
+    if (amount.trim() && read.amount === null) { setTrouble(problem(amount)); amountEl.current?.focus(); return; }
+    if (!read.label) { if (read.amount !== null) setTrouble(t.needLabel); inputRef.current?.focus(); return; }
+    if (read.amount === null) { setTrouble(t.needAmount); amountEl.current?.focus(); return; }
+    appStore.getState().addExpense(tripId, { label: read.label.slice(0, 120), amount: read.amount, category });
+    setSaid(t.added(read.label, money(read.amount, currency, lang)));
+    setTrouble('');
     setLabel('');
     setAmount('');
     inputRef.current?.focus();
   };
   return (
     <form className="ex-add" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <input ref={inputRef} className="field ex-add-label" maxLength={140} value={label} placeholder={t.newPh} aria-label={t.newLabel} aria-describedby="ex-add-hint"
-        enterKeyHint="enter" autoComplete="off" onChange={(e) => setLabel(e.target.value)} />
+      <input ref={inputRef} className="field ex-add-label" maxLength={140} value={label} placeholder={t.newPh} aria-label={t.newLabel} aria-describedby="ex-add-hint ex-add-next"
+        enterKeyHint="enter" autoComplete="off" onChange={(e) => { setLabel(e.target.value); setTrouble(''); }} />
       <CategorySelect value={category} onChange={setCategory} label={t.newCategory} t={t} className="field" />
       <MoneyInput inputRef={amountEl} currency={currency} className="field ex-add-amount" value={amount} aria-label={t.newAmount} placeholder="0"
-        onChange={(e) => setAmount(e.target.value)} />
+        aria-invalid={trouble !== '' && amount.trim() !== '' && read.amount === null ? true : undefined} aria-describedby="ex-add-next"
+        onChange={(e) => { setAmount(e.target.value); setTrouble(''); }} />
       <button type="submit" className="btn btn-small ex-add-btn">{t.add}</button>
+      <p id="ex-add-next" className="ex-add-next">
+        {trouble ? <span className="field-problem" role="alert">{trouble}</span> : preview && <><span className="sr">{t.willAdd} </span>{preview}</>}
+      </p>
       <p id="ex-add-hint" className="sr">{t.hint}</p>
       <p className="sr" role="status" aria-live="polite">{said}</p>
     </form>

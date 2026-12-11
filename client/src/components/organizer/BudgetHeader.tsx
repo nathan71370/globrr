@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { totalsOf } from '../../../../server/src/budget.ts';
 import { msgs, useLang, useT } from '../../i18n.ts';
-import { barOf, budgetSentence, currencyChoices, money } from '../../organizer.ts';
+import { barOf, budgetSentence, currencyChoices, fewerDecimals, money } from '../../organizer.ts';
 import { appStore } from '../../store.ts';
 import type { Organizer } from '../../types.ts';
 import { MoneyField } from './MoneyField.tsx';
@@ -10,13 +10,13 @@ const M = msgs(
   {
     cost: 'Coût du voyage', of: 'sur un budget de', setBudget: 'Fixer un budget', budget: 'Budget prévu', editBudget: (b: string) => `Budget prévu : ${b}. Modifier`,
     paid: 'Payé', toPay: 'Reste à payer', currency: 'Devise du voyage', common: 'Les plus courantes', all: 'Toutes les devises',
-    noConversion: 'Aucune conversion : les montants gardent leurs chiffres.', bar: (spent: string, budget: string) => `${spent} sur ${budget}`,
+    noConversion: 'Aucune conversion : les montants gardent leurs chiffres.', rounded: 'Aucune conversion : les montants gardent leurs chiffres, arrondis car cette devise a moins de décimales.', bar: (spent: string, budget: string) => `${spent} sur ${budget}`,
     nothing: 'Les prix des réservations et les dépenses s’additionnent ici.',
   },
   {
     cost: 'Trip cost', of: 'out of a budget of', setBudget: 'Set a budget', budget: 'Planned budget', editBudget: (b) => `Planned budget: ${b}. Edit`,
     paid: 'Paid', toPay: 'Left to pay', currency: 'Trip currency', common: 'Most used', all: 'All currencies',
-    noConversion: 'No conversion: amounts keep their numbers.', bar: (spent, budget) => `${spent} of ${budget}`,
+    noConversion: 'No conversion: amounts keep their numbers.', rounded: 'No conversion: amounts keep their numbers, rounded as this currency has fewer decimals.', bar: (spent, budget) => `${spent} of ${budget}`,
     nothing: 'Booking prices and expenses add up here.',
   },
 );
@@ -30,7 +30,7 @@ export function BudgetHeader({ tripId, o }: { tripId: number; o: Organizer }) {
   const bar = barOf({ total: totals.total, paid: totals.paid, budget: o.budgetPlanned });
   const sentence = budgetSentence(totals.remaining, o.currency, lang);
   const [editing, setEditing] = useState(false);
-  const [converted, setConverted] = useState(false);
+  const [converted, setConverted] = useState<'kept' | 'rounded' | null>(null);
   const budgetBtn = useRef<HTMLButtonElement>(null);
   const reopen = useRef(false);
   // Back from the field: focus returns to the figure it replaced.
@@ -53,7 +53,7 @@ export function BudgetHeader({ tripId, o }: { tripId: number; o: Organizer }) {
       <div className="budget-top">
         <span className="budget-kicker">{t.cost}</span>
         <CurrencyPicker value={o.currency} label={t.currency} common={t.common} all={t.all} describedBy={hasAmounts ? 'no-conversion' : undefined}
-          onChange={(currency) => { if (hasAmounts) setConverted(true); updateOrganizer(tripId, { currency }); }} />
+          onChange={(currency) => { if (hasAmounts) setConverted(fewerDecimals(o.currency, currency) ? 'rounded' : 'kept'); updateOrganizer(tripId, { currency }); }} />
       </div>
       <p className="budget-total"><span className="budget-big">{fmt(totals.total, totals.total === 0)}</span></p>
       <p className="budget-of">{(o.budgetPlanned !== null || editing) && <span>{t.of} </span>}{budget}</p>
@@ -74,7 +74,7 @@ export function BudgetHeader({ tripId, o }: { tripId: number; o: Organizer }) {
           {sentence && <p className="budget-sentence" data-over={bar.over || undefined}>{sentence}</p>}
         </>
       )}
-      <p id="no-conversion" className="budget-hint" hidden={!converted}>{t.noConversion}</p>
+      <p id="no-conversion" className="budget-hint" hidden={!converted}>{converted === 'rounded' ? t.rounded : t.noConversion}</p>
     </section>
   );
 }

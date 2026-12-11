@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { msgs, useT } from '../../i18n.ts';
-import { todoOrder } from '../../organizer.ts';
-import { move } from '../../reorder.ts';
+import { moveTodo, todoOrder } from '../../organizer.ts';
 import { appStore } from '../../store.ts';
 import type { Organizer, Todo } from '../../types.ts';
 import { TextField } from '../Fields.tsx';
@@ -41,11 +40,11 @@ export function TodoList({ tripId, o }: { tripId: number; o: Organizer }) {
   const input = useRef<HTMLInputElement>(null);
 
   const reorder = (from: number, to: number) => {
-    const next = move(keys, from, to);
-    if (next === keys) return;
-    // A row dropped among the done ones (or a done one among the rest) lands at the edge of its own part.
-    const byKey = new Map(todos.map((x) => [keyOf(x.id), x]));
-    const ordered = todoOrder(next.map((k) => byKey.get(k)!)).map((x) => keyOf(x.id));
+    // A row dropped among the done ones (or a done one among the rest) lands at the edge of its own part;
+    // a move that changes nothing (the first row up, a row pushed back) is neither sent nor said.
+    const next = moveTodo(todos, from, to);
+    if (!next) return;
+    const ordered = next.map((x) => keyOf(x.id));
     reorderTodos(tripId, ordered);
     const moved = todos[from];
     setSaid(t.moved(moved.label, ordered.indexOf(keyOf(moved.id)) + 1, todos.length));

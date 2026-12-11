@@ -19,6 +19,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Done, ongoing, planned**: decided by the dates; a trip without dates is simply a plan.
 - **Photos**: put an album link on a trip or a step. Immich shared links and iCloud shared albums (public website) show their photos right in Globrr; Google Photos and any other link open the album. Globrr stores no photo.
 - **Import from Immich**: give your Immich address and a read-only API key, and Globrr proposes trips, with their steps, from the dates and places of your photos. You pick the ones to keep.
+- **Organizer**: a private tab on each of your trips for the budget, bookings, expenses, things to do and a note. Only you see it.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered.
 - **In English or French**, light and dark themes, installable as an app on a phone.
 
@@ -82,6 +83,14 @@ Because the server fetches addresses that members type, it only goes to public a
 
 > [!WARNING]
 > Listing a host lets any member make the Globrr server send requests to it: in practice its shared-link API (album listings and thumbnails, with keys the member supplies) and, for the [Immich import](#import-from-immich), its timeline (with the member's own API key). List only your own album server, never a host that serves anything else.
+
+## Organizer
+
+Each of your trips has an *Organizer* tab for preparing it: a planned budget against what the trip costs, the bookings (lodging, transport, activities…) with their dates, price and link, the expenses line by line, paid or still to pay, the things to do before leaving, and a private note.
+
+**All of it is visible only to the trip's owner.** Another member who asks for it gets a 404, as if it did not exist, and none of it appears in the trips, profiles or members lists, not even the totals.
+
+Each trip has one currency and Globrr never converts: changing the currency keeps the numbers as they are (45 € becomes $45). Going to a currency with fewer decimals rounds the amounts (12,50 € becomes ¥13). Deleting a trip deletes its organizer.
 
 ## Import from Immich
 

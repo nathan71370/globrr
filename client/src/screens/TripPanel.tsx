@@ -115,7 +115,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, own = false, 
       )}
       {shown === 'organizer' && own ? (
         <div id="trip-view" role="tabpanel" aria-labelledby="tab-organizer" className="trip-view">
-          <Suspense fallback={<Waiting />}><Organizer trip={trip} /></Suspense>
+          <Suspense fallback={<Waiting />}><Organizer key={trip.id} trip={trip} /></Suspense>
         </div>
       ) : shown === 'photos' && gallery ? (
         <div id="trip-view" role="tabpanel" aria-labelledby="tab-photos" className="trip-view">

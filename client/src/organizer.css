@@ -28,6 +28,14 @@
 .money input { flex: 0 1 auto; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; outline: none; text-align: right; font-variant-numeric: tabular-nums; }
 .money input::placeholder { color: var(--muted); }
 .money-sign { flex: none; color: var(--muted); font-size: 0.92em; }
+/* as wide as its text where the browser can, so the sign stays against the number; the sign first: the number starts by it */
+.money input { field-sizing: content; }
+.money[data-before] input { text-align: left; }
+.org .money:has(input[aria-invalid='true']), .org .money:has(input[aria-invalid='true']):focus-within { border-color: var(--danger); }
+.org .inline.money:has(input[aria-invalid='true']) { border-style: solid; }
+/* the sentence for an amount that does not read: on its own line under the field */
+.money-problem { flex-basis: 100%; }
+.ex > .money-problem { grid-column: 1 / -1; justify-self: end; margin-top: -2px; text-align: right; }
 
 /* ---- the money at a glance ---- */
 .budget { display: grid; padding: 16px 18px 18px; border-radius: 16px; background: var(--surface); }
@@ -75,7 +83,7 @@
 }
 .currency:hover { border-color: var(--ink); }
 .currency:has(select:focus-visible) { outline: 2px solid var(--action); outline-offset: 2px; }
-.currency select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.currency select { position: absolute; inset: -8px -4px; width: calc(100% + 8px); opacity: 0; cursor: pointer; font-size: 16px; }
 .currency svg { color: var(--muted); }
 
 /* ---- sections ---- */
@@ -129,7 +137,7 @@
 /* the room an expense's delete button takes: paid marks line up across the tab */
 .bk-row::after { content: ''; flex: none; width: 28px; }
 .bk-toggle { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 6px 0; border: 0; background: none; text-align: left; }
-.bk-title { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.bk-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-weight: 600; overflow-wrap: anywhere; }
 .bk-toggle:hover .bk-title { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
 .bk-meta { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .bk-step { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
@@ -144,8 +152,10 @@
 .bk-labelled select.field { min-height: 44px; padding: 9px 10px; }
 .bk-link { font-size: 14px; text-overflow: ellipsis; }
 .bk-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.type-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.type-chips .chip { padding: 6px 11px; }
+.type-chips { display: flex; flex-wrap: wrap; gap: 10px 6px; }
+.type-chips .chip { position: relative; padding: 6px 11px; }
+/* 40 px to touch, the same chip to look at */
+.type-chips .chip::after { content: ''; position: absolute; inset: 50% -3px auto; height: 40px; translate: 0 -50%; }
 .chip[aria-checked='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .bk-new { display: grid; gap: 10px; padding: 12px; border-radius: 14px; background: var(--surface); animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .bk-new-actions { display: flex; gap: 8px; }
@@ -164,6 +174,8 @@
 .cat:hover { color: var(--ink); }
 .cat select:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 4px; }
 .ex > .cat, .ex-main > .cat { margin-top: -1px; }
+/* a row's category: small to look at, 40 px tall to touch (reaching into the room under it) */
+.ex-main > .cat select { margin: -6px 0 -17px -6px; padding: 6px 15px 17px 6px; }
 
 /* the next line: a label, then category, amount, Add */
 .ex-add { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; margin-top: 2px; }
@@ -175,15 +187,20 @@
 .cat.field svg { right: 12px; }
 .ex-add-amount { width: auto; }
 .ex-add-btn { border-radius: 10px; }
+/* what Enter will add, or what is missing: one quiet line kept for it, so nothing jumps while typing */
+.ex-add-next { grid-column: 1 / -1; min-height: 1.4em; margin: 0 2px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* ---- todos ---- */
 .todo-list { display: grid; margin: 0 -10px; }
 .todo-list:empty { display: none; }
 .todo {
-  position: relative; display: grid; grid-template-columns: 24px 24px minmax(0, 1fr) 28px; align-items: center; gap: 6px; padding: 1px 6px 1px 4px;
+  position: relative; display: grid; grid-template-columns: 24px 34px minmax(0, 1fr) 28px; align-items: center; gap: 6px; min-height: 40px; padding: 1px 6px 1px 4px;
   border-radius: 12px; background: var(--paper); transition: opacity 0.25s;
 }
-.todo .grip { height: 32px; }
+.todo .grip { position: relative; height: 32px; }
+/* the grip and the box: each 40 px to touch, side by side without overlapping */
+.todo .grip::after { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; translate: -50% -50%; }
+.todo .tick { justify-self: end; }
 .todo:hover .grip, .todo[data-lifted] .grip { opacity: 1; }
 .todo[data-lifted] { z-index: 2; box-shadow: var(--shadow); }
 .todo[data-lifted] .grip { color: var(--ink); cursor: grabbing; }
@@ -200,7 +217,7 @@
 .tick input:checked + .tick-box { border-color: var(--ink); background: var(--ink); }
 .tick input:checked + .tick-box svg { transform: none; }
 .tick input:focus-visible + .tick-box { outline: 2px solid var(--action); outline-offset: 2px; }
-.todo-add { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 6px; margin-left: 24px; }
+.todo-add { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 6px; margin-left: 34px; }
 .todo-add-mark { display: grid; place-items: center; color: var(--muted); }
 .todo-add-input { width: calc(100% + 6px); border-color: var(--line); border-style: dashed; }
 .todo-add-input:hover { border-color: var(--muted); }

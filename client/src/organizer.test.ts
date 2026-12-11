@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { amountDraft, barOf, budgetSentence, currencyChoices, groupBookings, money, moneyAffix, quickAdd, todoOrder } from './organizer.ts';
+import { amountDraft, amountExamples, barOf, budgetSentence, currencyChoices, fewerDecimals, groupBookings, money, moneyAffix, moveTodo, quickAdd, todoOrder } from './organizer.ts';
 import { parseAmount } from '../../server/src/budget.ts';
 import type { Booking, Todo } from './types.ts';
 
@@ -33,23 +33,74 @@ describe('quickAdd', () => {
     expect(quickAdd('Musée €15', 'EUR')).toEqual({ label: 'Musée', amount: 1500 });
     expect(quickAdd('Ramen 1200 JPY', 'JPY')).toEqual({ label: 'Ramen', amount: 1200 });
   });
-  test('grouped thousands are read whole', () => {
-    expect(quickAdd('Vol 1 234,56', 'EUR')).toEqual({ label: 'Vol', amount: 123456 });
-  });
-  test('a lone number before another is part of the label', () => {
+  test('only the last token is read: spaces split words, the preview shows what is taken', () => {
     expect(quickAdd('Musée 3 15', 'EUR')).toEqual({ label: 'Musée 3', amount: 1500 });
+    expect(quickAdd('Vol 1 234,56', 'EUR')).toEqual({ label: 'Vol 1', amount: 23456 });
+  });
+  test('an amount must stand apart: glued to a word it is part of the label', () => {
+    expect(quickAdd('Taxi18', 'EUR')).toEqual({ label: 'Taxi18', amount: null });
+    expect(quickAdd('A7 toll', 'EUR')).toEqual({ label: 'A7 toll', amount: null });
   });
   test('no amount at the end: all label', () => {
     expect(quickAdd('Croissants', 'EUR')).toEqual({ label: 'Croissants', amount: null });
     expect(quickAdd('Taxi -5', 'EUR')).toEqual({ label: 'Taxi -5', amount: null });
     expect(quickAdd('Taxi 1e3', 'EUR')).toEqual({ label: 'Taxi 1e3', amount: null });
+    // ambiguous in euros: 1 500 or 1,5? not taken
+    expect(quickAdd('Hotel 1,500', 'EUR')).toEqual({ label: 'Hotel 1,500', amount: null });
+    expect(quickAdd('Prix €', 'EUR')).toEqual({ label: 'Prix €', amount: null });
   });
   test('an amount alone stays the label (a label is needed)', () => {
     expect(quickAdd('45', 'EUR')).toEqual({ label: '45', amount: null });
+    expect(quickAdd('45 €', 'EUR')).toEqual({ label: '45 €', amount: null });
+  });
+  test('an amount typed in its own field wins: the label is kept whole', () => {
+    expect(quickAdd('Bus 42 to the coast', 'EUR', '8')).toEqual({ label: 'Bus 42 to the coast', amount: 800 });
+    expect(quickAdd('Taxi 18', 'EUR', '20,50')).toEqual({ label: 'Taxi 18', amount: 2050 });
+    expect(quickAdd('Taxi 18', 'EUR', 'abc')).toEqual({ label: 'Taxi 18', amount: null });
   });
   test('trims and collapses spaces', () => {
     expect(quickAdd('  Bus   de nuit   8 ', 'EUR')).toEqual({ label: 'Bus de nuit', amount: 800 });
     expect(quickAdd('   ', 'EUR')).toEqual({ label: '', amount: null });
+  });
+});
+
+describe('moveTodo', () => {
+  const todo = (id: number, done = false): Todo => ({ id, label: `T${id}`, done });
+  const ids = (l: Todo[] | null) => l && l.map((t) => t.id);
+  test('moves a row and keeps done ones last', () => {
+    expect(ids(moveTodo([todo(1), todo(2), todo(3, true)], 0, 1))).toEqual([2, 1, 3]);
+    expect(ids(moveTodo([todo(1), todo(2), todo(3, true)], 0, 2))).toEqual([2, 1, 3]);
+  });
+  test('null when nothing changes: same place, out of bounds, or pushed back to its own part', () => {
+    const l = [todo(1), todo(2, true), todo(3, true)];
+    expect(moveTodo(l, 1, 1)).toBeNull();
+    expect(moveTodo(l, 0, -1)).toBeNull();
+    expect(moveTodo(l, 2, 3)).toBeNull();
+    expect(moveTodo(l, 0, 1)).toBeNull();
+    expect(moveTodo(l, 1, 0)).toBeNull();
+  });
+});
+
+describe('amountExamples', () => {
+  test('a round amount and one with its decimals, as the language writes them', () => {
+    expect(amountExamples('EUR', 'fr')).toEqual(['1500', '1500,50']);
+    expect(amountExamples('EUR', 'en')).toEqual(['1500', '1500.50']);
+    expect(amountExamples('JPY', 'fr')).toEqual(['1500']);
+    expect(amountExamples('KWD', 'en')).toEqual(['1500', '1500.500']);
+  });
+  test('every example reads back', () => {
+    for (const [c, l] of [['EUR', 'fr'], ['USD', 'en'], ['JPY', 'en'], ['KWD', 'fr']] as const) {
+      for (const e of amountExamples(c, l)) expect(parseAmount(e, c)).not.toBeNull();
+    }
+  });
+});
+
+describe('fewerDecimals', () => {
+  test('true only when the new currency writes fewer decimals', () => {
+    expect(fewerDecimals('EUR', 'JPY')).toBe(true);
+    expect(fewerDecimals('KWD', 'EUR')).toBe(true);
+    expect(fewerDecimals('JPY', 'EUR')).toBe(false);
+    expect(fewerDecimals('EUR', 'USD')).toBe(false);
   });
 });
 
