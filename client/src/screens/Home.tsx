@@ -144,7 +144,7 @@ export function Home() {
     setPlacing(null);
     const store = appStore.getState();
     if (p.kind === 'move') { store.updateStep(editing.id, p.stepId, { lat, lng }); return; }
-    const updated = await store.addStep(editing.id, { name: stepName(editing.steps.length, getLang()), lat, lng });
+    const updated = await store.addStep(editing.id, { name: stepName(editing.steps.length + store.pendingSteps(editing.id), getLang()), lat, lng });
     const added = updated?.steps.at(-1);
     if (added) { setOpenId(added.id); setRenameId(added.id); }
   };
@@ -202,7 +202,7 @@ export function Home() {
           }}
         >
           {placing && editing && (
-            <PlaceHint onCancel={cancelPlacing} text={placing.kind === 'new' ? t.pickNew(editing.steps.length + 1, phone) : t.pickMove(movingName ?? '', phone)} />
+            <PlaceHint onCancel={cancelPlacing} text={placing.kind === 'new' ? t.pickNew(editing.steps.length + appStore.getState().pendingSteps(editing.id) + 1, phone) : t.pickMove(movingName ?? '', phone)} />
           )}
         </Globe>
       ) : <div className="globe" />}

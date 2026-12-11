@@ -3,6 +3,7 @@ import { count, dateRange } from '../format.ts';
 import { msgs, tr } from '../i18n.ts';
 import { haversineKm } from '../../../server/src/geo.ts';
 import type { Step, Trip, TripState } from '../types.ts';
+import { editorFocus } from './TripEditor.tsx';
 
 const M = msgs(
   {
@@ -23,8 +24,16 @@ const routeKm = (steps: Step[]) => steps.reduce((km, s, i) => (i ? km + haversin
 export function TripPanel({ trip, stepId, onStep, onEdit }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void }) {
   const t = tr(M);
   const list = useRef<HTMLOListElement>(null);
+  const edit = useRef<HTMLButtonElement>(null);
   const dates = dateRange(trip.startDate, trip.endDate);
   const state: Record<TripState, string> = { done: t.done, ongoing: t.ongoing, planned: t.planned };
+
+  // Back from the editor: focus returns to the button that opened it.
+  useEffect(() => {
+    if (editorFocus.editOf !== trip.id) return;
+    editorFocus.editOf = null;
+    edit.current?.focus({ preventScroll: true });
+  }, [trip.id]);
 
   // A step chosen on the globe is brought into view.
   useEffect(() => {
@@ -36,7 +45,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit }: { trip: Trip; stepId
     <article className="trip" aria-labelledby="trip-title">
       <div className="trip-bar">
         <a className="back" href="#/"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t.back}</a>
-        {onEdit && <button type="button" className="btn btn-quiet btn-small" onClick={onEdit}>{t.edit}</button>}
+        {onEdit && <button ref={edit} type="button" className="btn btn-quiet btn-small" onClick={onEdit}>{t.edit}</button>}
       </div>
       <header className="trip-head">
         <span className="sticker" data-state={trip.state}>{state[trip.state]}</span>

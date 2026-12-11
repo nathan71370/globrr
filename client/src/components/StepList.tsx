@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { stepBounds } from '../editing.ts';
 import { dateRange } from '../format.ts';
 import { msgs, tr } from '../i18n.ts';
@@ -104,6 +104,21 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
     const to = dropIndex(tops.map((top, k) => top + heights[k] / 2), from, tops[from] + heights[from] / 2 + dy);
     setDrag({ ...drag, dy, to });
   };
+  // A cancelled gesture (the browser took the pointer, or Escape) puts the row back: nothing is saved.
+  const cancel = () => {
+    if (!drag) return;
+    settle.current = { id: drag.id, offset: drag.dy };
+    setDrag(null);
+  };
+  const dragging = drag !== null;
+  const cancelRef = useRef(cancel);
+  cancelRef.current = cancel;
+  useEffect(() => {
+    if (!dragging) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRef.current(); } };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  }, [dragging]);
   const up = () => {
     if (!drag) return;
     const { id, from, to, dy, tops, heights } = drag;
@@ -138,7 +153,7 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
               style={drag ? { transform: y ? `translateY(${y}px)` : undefined } : undefined}>
               <div className="edit-step-row">
                 <button type="button" className="grip" aria-label={t.grip(s.name, i + 1, steps.length)} aria-describedby="grip-hint"
-                  onPointerDown={(e) => down(e, i)} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={up}
+                  onPointerDown={(e) => down(e, i)} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={cancel}
                   onKeyDown={(e) => {
                     const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : null;
                     if (to === null) return;

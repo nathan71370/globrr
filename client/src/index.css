@@ -367,3 +367,7 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
   .edit-step-body, .confirm, .search-results li, .place-hint, .chevron, .edit-steps[data-dragging] .edit-step:not([data-lifted]) { animation: none; transition: none; }
   .save-state[data-saving='true']::before, .search-spin { animation: none; }
 }
+.editor .field[aria-invalid='true'], .editor .field[aria-invalid='true']:focus { border-color: var(--danger); }
+.save-state[data-failed='true'] { color: var(--danger); }
+.save-state[data-failed='true']::before { background: var(--danger); }
+.search-results[aria-busy='true'] { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }

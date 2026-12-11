@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DateField, NoteField, TextField } from '../components/Fields.tsx';
 import { PlaceSearch } from '../components/PlaceSearch.tsx';
 import { Pin, StepList } from '../components/StepList.tsx';
+import { placeName } from '../editing.ts';
 import { msgs, tr } from '../i18n.ts';
 import { replace } from '../nav.ts';
 import { appStore, useApp } from '../store.ts';
@@ -9,7 +10,7 @@ import type { Place, Step, Trip, TripState } from '../types.ts';
 
 const M = msgs(
   {
-    done: 'Terminé', saving: 'Enregistrement…', saved: 'Enregistré', title: 'Titre du voyage', from: 'Du', to: 'Au',
+    done: 'Terminé', saving: 'Enregistrement…', saved: 'Enregistré', unsaved: 'Non enregistré', title: 'Titre du voyage', from: 'Du', to: 'Au',
     note: 'Note', pub: 'visible par les autres membres', notePh: 'Ce voyage en quelques mots',
     steps: 'Étapes', noSteps: 'Ajoute la première étape : cherche un lieu, ou pose-la sur le globe.',
     place: 'Placer sur la carte', placing: 'Clique sur le globe…',
@@ -19,7 +20,7 @@ const M = msgs(
     stateDone: 'Fait', stateOngoing: 'En cours', statePlanned: 'Prévu',
   },
   {
-    done: 'Done', saving: 'Saving…', saved: 'Saved', title: 'Trip title', from: 'From', to: 'To',
+    done: 'Done', saving: 'Saving…', saved: 'Saved', unsaved: 'Not saved', title: 'Trip title', from: 'From', to: 'To',
     note: 'Note', pub: 'visible to other members', notePh: 'This trip in a few words',
     steps: 'Steps', noSteps: 'Add the first step: search a place, or drop it on the globe.',
     place: 'Place on the map', placing: 'Click on the globe…',
@@ -31,6 +32,12 @@ const M = msgs(
 );
 
 export type Placing = { kind: 'new' } | { kind: 'move'; stepId: number };
+
+/**
+ * Where focus goes around the editor: `titleOf` (set by the new-trip prompt) puts it in the title of the
+ * trip just created; `editOf` (set when the editor closes) brings it back to that trip's Edit button.
+ */
+export const editorFocus = { titleOf: null as number | null, editOf: null as number | null };
 
 type Props = {
   trip: Trip;
@@ -48,34 +55,47 @@ type Props = {
 export function TripEditor({ trip, placing, onPlacing, onShowTrip, openId, onOpen, renameId, onRenamed }: Props) {
   const t = tr(M);
   const saving = useApp((s) => s.saving);
+  const lastSave = useApp((s) => s.lastSave);
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const keep = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
   const { updateTrip, addStep, deleteTrip } = appStore.getState();
   const state: Record<TripState, string> = { done: t.stateDone, ongoing: t.stateOngoing, planned: t.statePlanned };
 
   useEffect(() => { if (saving) setSaved(true); }, [saving]);
   useEffect(() => { if (confirming) keep.current?.focus(); }, [confirming]);
+  // Opening the editor moves focus into it; closing it gives focus back to the trip's Edit button.
+  const [fromNew] = useState(() => editorFocus.titleOf === trip.id);
+  useEffect(() => {
+    (fromNew ? titleInput : heading).current?.focus({ preventScroll: true });
+    editorFocus.titleOf = null;
+    // only when going back to this trip's read-only panel (not to the list, nor on a development remount)
+    return () => { if (location.hash === `#/trip/${trip.id}`) editorFocus.editOf = trip.id; };
+  }, [trip.id, fromNew]);
 
   // the globe frames the whole route again, with the new step in it
-  const choose = async (p: Place) => { if (await addStep(trip.id, { name: p.name, lat: p.lat, lng: p.lng })) onShowTrip(); };
-  const remove = async () => {
-    if (await deleteTrip(trip.id)) replace('#/');
-    else setConfirming(false);
+  const choose = async (p: Place) => { if (await addStep(trip.id, { name: placeName(p.name), lat: p.lat, lng: p.lng })) onShowTrip(); };
+  // Leave first, so the screen never shows the trip as missing; a failed delete brings it back with a notice.
+  const remove = () => {
+    replace('#/');
+    deleteTrip(trip.id);
   };
+  const status = saving ? t.saving : !saved ? '' : lastSave === 'failed' ? t.unsaved : t.saved;
   const placingNew = placing?.kind === 'new';
 
   return (
     <article className="trip editor" aria-labelledby="editor-title">
       <div className="trip-bar">
-        <span className="save-state" data-saving={saving > 0} data-shown={saving > 0 || saved} aria-live="polite">{saving ? t.saving : saved ? t.saved : ''}</span>
+        <span className="save-state" data-saving={saving > 0} data-failed={!saving && saved && lastSave === 'failed'} data-shown={status !== ''} aria-live="polite">{status}</span>
         <a className="btn btn-small" href={`#/trip/${trip.id}`}>{t.done}</a>
       </div>
 
       <header className="editor-head">
         <span className="sticker" data-state={trip.state}>{state[trip.state]}</span>
-        <h2 id="editor-title" className="sr">{trip.title}</h2>
-        <TextField className="title-input" label={t.title} value={trip.title} onSave={(title) => updateTrip(trip.id, { title })} />
+        <h2 id="editor-title" ref={heading} tabIndex={-1} className="sr">{trip.title}</h2>
+        <TextField inputRef={titleInput} className="title-input" label={t.title} value={trip.title} onSave={(title) => updateTrip(trip.id, { title })} />
         <div className="date-pair">
           <DateField label={t.from} value={trip.startDate} max={trip.endDate ?? undefined} onSave={(startDate) => updateTrip(trip.id, { startDate })} />
           <DateField label={t.to} value={trip.endDate} min={trip.startDate ?? undefined} onSave={(endDate) => updateTrip(trip.id, { endDate })} />

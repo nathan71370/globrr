@@ -21,3 +21,34 @@ export const stepName = (index: number, lang: Lang): string => `${lang === 'fr' 
 
 /** A date field's value as the API wants it: an emptied field clears the date. */
 export const dateInput = (value: string): string | null => value || null;
+
+const MAX_NAME = 120;
+/** A found place's name as a step name: trimmed and cut to the server's 120 characters (never mid-character). */
+export const placeName = (name: string): string => Array.from(name.trim()).slice(0, MAX_NAME).join('').trim();
+
+/** Whether a day (`YYYY-MM-DD`, or none) is inside the allowed days. */
+export function checkDay(day: string | null, min: string | undefined, max: string | undefined): 'ok' | 'early' | 'late' {
+  if (!day) return 'ok';
+  if (min && day < min) return 'early';
+  if (max && day > max) return 'late';
+  return 'ok';
+}
+
+/**
+ * What a text field still has to save when it goes away without a blur (Back, the tab bar, Done):
+ * `null` when nothing (unchanged, already sent, or an empty required text).
+ */
+export function leaveText(draft: string, value: string, sent: string | null, required: boolean): string | null {
+  const v = required ? draft.trim() : draft;
+  if ((required && !v) || v === value || v === sent) return null;
+  return v;
+}
+
+const WHOLE_DAY = /^[1-9]\d{3}-\d{2}-\d{2}$/;
+/** The same for a date field; a partly typed or out-of-bounds day is not saved. */
+export function leaveDate(draft: string, value: string | null, sent: string | null, min?: string, max?: string): { value: string | null } | null {
+  const v = dateInput(draft);
+  if (v === value || (v !== null && v === sent)) return null;
+  if (v !== null && (!WHOLE_DAY.test(v) || checkDay(v, min, max) !== 'ok')) return null;
+  return { value: v };
+}

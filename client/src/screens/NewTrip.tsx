@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { msgs, tr } from '../i18n.ts';
 import { replace } from '../nav.ts';
 import { appStore } from '../store.ts';
+import { editorFocus } from './TripEditor.tsx';
 
 const M = msgs(
   {
@@ -31,7 +32,7 @@ export function NewTrip() {
     setBusy(true);
     const trip = await appStore.getState().createTrip({ title: title.trim(), ...(start ? { startDate: start } : {}), ...(end ? { endDate: end } : {}) });
     setBusy(false);
-    if (trip) replace(`#/trip/${trip.id}/edit`);
+    if (trip) { editorFocus.titleOf = trip.id; replace(`#/trip/${trip.id}/edit`); }
   };
 
   return (

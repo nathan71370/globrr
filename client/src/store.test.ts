@@ -157,13 +157,52 @@ describe('editing trips', () => {
     expect(added?.steps.map((x) => x.name)).toEqual(['Belém']);
     expect(s.getState().trips?.[0].steps).toHaveLength(1);
   });
-  test('deleteTrip removes it from the list; a failure keeps it', async () => {
-    let fail = true;
-    const s = await loaded([trip(1), trip(2)], { deleteTrip: async () => { if (fail) throw new Error('no'); } });
-    expect(await s.getState().deleteTrip(1)).toBe(false);
-    expect(s.getState().trips).toHaveLength(2);
-    fail = false;
-    expect(await s.getState().deleteTrip(1)).toBe(true);
+  test('deleteTrip takes the trip off at once; a failure brings it back', async () => {
+    const d = deferred<void>();
+    const s = await loaded([trip(1), trip(2)], { deleteTrip: () => d.promise });
+    const done = s.getState().deleteTrip(1);
     expect(s.getState().trips?.map((x) => x.id)).toEqual([2]);
+    d.reject(new Error('no'));
+    expect(await done).toBe(false);
+    expect(s.getState().trips?.map((x) => x.id)).toEqual([1, 2]);
+    expect(s.getState().error).toBe('no');
+  });
+  test('deleteTrip waits for the trip’s edits in flight, and later edits of it are dropped', async () => {
+    const edit = deferred<Tr>();
+    const order: string[] = [];
+    const s = await loaded([trip(1)], {
+      updateTrip: () => { order.push('edit'); return edit.promise; },
+      deleteTrip: async () => { order.push('delete'); },
+    });
+    s.getState().updateTrip(1, { title: 'A' });
+    const del = s.getState().deleteTrip(1);
+    expect(await s.getState().updateTrip(1, { title: 'B' })).toBe(false);
+    await Promise.resolve();
+    expect(order).toEqual(['edit']);
+    edit.resolve(trip(1, { title: 'A' }));
+    expect(await del).toBe(true);
+    expect(order).toEqual(['edit', 'delete']);
+    expect(s.getState().trips).toEqual([]);
+  });
+  test('lastSave tells whether the latest answered edit worked', async () => {
+    let fail = false;
+    const s = await loaded([trip(1)], { updateTrip: async (_id, p) => { if (fail) throw new Error('x'); return trip(1, p); } });
+    expect(s.getState().lastSave).toBeNull();
+    await s.getState().updateTrip(1, { title: 'A' });
+    expect(s.getState().lastSave).toBe('ok');
+    fail = true;
+    await s.getState().updateTrip(1, { title: 'B' });
+    expect(s.getState().lastSave).toBe('failed');
+  });
+  test('pendingSteps counts the steps being added, so two placed steps get different numbers', async () => {
+    const a = deferred<Tr>();
+    const s = await loaded([trip(1)], { addStep: () => a.promise });
+    expect(s.getState().pendingSteps(1)).toBe(0);
+    s.getState().addStep(1, { name: 'Step 1', lat: 0, lng: 0 });
+    const second = s.getState().addStep(1, { name: 'Step 2', lat: 0, lng: 1 });
+    expect(s.getState().pendingSteps(1)).toBe(2);
+    a.resolve(trip(1, { steps: [step(1)] }));
+    await second;
+    expect(s.getState().pendingSteps(1)).toBe(0);
   });
 });

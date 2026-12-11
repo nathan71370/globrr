@@ -58,7 +58,10 @@ export function PlaceSearch({ onChoose, onFallback }: { onChoose(place: Place): 
 
   const places = state.status === 'done' ? state.places : [];
   const open = places.length > 0;
+  // results of an older query, shown while the new one is on its way: not to be chosen by mistake
+  const stale = state.status === 'done' && state.q !== q.trim();
   const choose = (p: Place) => {
+    if (stale) return;
     onChoose(p);
     setQ('');
     input.current?.focus();
@@ -76,13 +79,13 @@ export function PlaceSearch({ onChoose, onFallback }: { onChoose(place: Place): 
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown' && open) { e.preventDefault(); setActive((a) => (a + 1) % places.length); }
             else if (e.key === 'ArrowUp' && open) { e.preventDefault(); setActive((a) => (a - 1 + places.length) % places.length); }
-            else if (e.key === 'Enter' && open) { e.preventDefault(); choose(places[active]); }
+            else if (e.key === 'Enter' && open) { e.preventDefault(); if (!stale) choose(places[active]); }
             else if (e.key === 'Escape' && q) { e.preventDefault(); setQ(''); }
           }}
         />
-        {state.status === 'loading' && <span className="search-spin" aria-hidden="true" />}
+        {(state.status === 'loading' || stale) && <span className="search-spin" aria-hidden="true" />}
       </div>
-      <ul id={`${id}-list`} className="search-results" role="listbox" aria-label={t.label} hidden={!open}>
+      <ul id={`${id}-list`} className="search-results" role="listbox" aria-label={t.label} hidden={!open} aria-busy={stale || undefined}>
         {places.map((p, i) => (
           <li key={`${p.lat},${p.lng},${i}`} id={`${id}-${i}`} role="option" aria-selected={i === active} style={{ '--i': i } as React.CSSProperties}
             onPointerEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(p)}>

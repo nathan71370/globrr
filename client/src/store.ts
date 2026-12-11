@@ -20,6 +20,10 @@ export type AppState = {
 
   /** edits sent and not answered yet */
   saving: number;
+  /** how the latest answered edit went (`null`: none yet) */
+  lastSave: 'ok' | 'failed' | null;
+  /** steps of this trip sent and not added yet (to number a new one) */
+  pendingSteps(tripId: number): number;
   /** Each action below replaces the trip with the one the server answers; on failure it says why and returns null / false. */
   createTrip(b: Pick<TripFields, 'title'> & Partial<TripFields>): Promise<Trip | null>;
   /** Edits show at once; a failed one is taken back (newer edits stay). */
@@ -46,7 +50,7 @@ const messageOf = (err: unknown) => (err instanceof Error ? err.message : String
  * The edits of one trip in flight. They reach the server one after the other, so each answer is the trip with
  * every earlier edit applied; what is shown is the last answer plus the edits still waiting (`pending`).
  */
-type Queue = { base: Trip; pending: { apply(t: Trip): Trip }[]; inFlight: number; tail: Promise<unknown> };
+type Queue = { base: Trip; pending: { apply(t: Trip): Trip }[]; inFlight: number; adding: number; tail: Promise<unknown> };
 
 export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
   const d: Deps = { ...api, ...deps };
@@ -63,7 +67,7 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       const current = get().trips?.find((t) => t.id === tripId);
       if (!current) return null;
       let q = queues.get(tripId);
-      if (!q) { q = { base: current, pending: [], inFlight: 0, tail: Promise.resolve() }; queues.set(tripId, q); }
+      if (!q) { q = { base: current, pending: [], inFlight: 0, adding: 0, tail: Promise.resolve() }; queues.set(tripId, q); }
       const entry = apply ? { apply } : null;
       if (entry) { q.pending.push(entry); put(entry.apply(current)); }
       q.inFlight++;
@@ -74,8 +78,10 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       try {
         answer = await run;
         q.base = answer;
+        set({ lastSave: 'ok' });
       } catch (err) {
         get().notify(messageOf(err));
+        set({ lastSave: 'failed' });
       }
       if (entry) q.pending.splice(q.pending.indexOf(entry), 1);
       put(q.pending.reduce((t, p) => p.apply(t), q.base));
@@ -109,6 +115,8 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       },
 
       saving: 0,
+      lastSave: null,
+      pendingSteps: (tripId) => queues.get(tripId)?.adding ?? 0,
       async createTrip(b) {
         try {
           const trip = await d.createTrip(b);
@@ -121,17 +129,30 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
         }
       },
       updateTrip: async (id, patch) => !!(await edit(id, (t) => ({ ...t, ...patch }), () => d.updateTrip(id, patch))),
+      // The trip leaves the list at once (so edits made from now on are dropped), and the server is asked
+      // only once the edits already sent have been answered; a failure brings it back.
       async deleteTrip(id) {
+        const at = get().trips?.findIndex((t) => t.id === id) ?? -1;
+        const trip = at < 0 ? null : get().trips![at];
+        if (!trip) return false;
+        set((s) => ({ trips: s.trips?.filter((t) => t.id !== id) ?? null }));
         try {
+          await queues.get(id)?.tail;
           await d.deleteTrip(id);
-          set((s) => ({ trips: s.trips?.filter((t) => t.id !== id) ?? null }));
           return true;
         } catch (err) {
+          const back = queues.get(id)?.base ?? trip;
+          set((s) => ({ trips: s.trips ? [...s.trips.slice(0, at), back, ...s.trips.slice(at)] : s.trips }));
           get().notify(messageOf(err));
           return false;
         }
       },
-      addStep: (tripId, b) => edit(tripId, null, () => d.addStep(tripId, b)),
+      async addStep(tripId, b) {
+        const result = edit(tripId, null, () => d.addStep(tripId, b));
+        const q = queues.get(tripId); // set by `edit` unless the trip is unknown
+        if (q) q.adding++;
+        try { return await result; } finally { if (q) q.adding--; }
+      },
       updateStep: async (tripId, stepId, patch) =>
         !!(await edit(tripId, mapSteps((steps) => steps.map((s) => (s.id === stepId ? { ...s, ...patch } : s))), () => d.updateStep(stepId, patch))),
       deleteStep: async (tripId, stepId) =>
