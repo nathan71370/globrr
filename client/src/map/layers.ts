@@ -1,0 +1,39 @@
+import type { Feature, FeatureCollection, MultiLineString, Point } from 'geojson';
+import type { Trip } from '../types.ts';
+import { greatCircle } from './arcs.ts';
+
+export type LineProps = { tripId: number; planned: boolean; selected: boolean };
+export type PointProps = { tripId: number; stepId: number; name: string; planned: boolean; selected: boolean };
+
+/** One line per trip with at least two steps (great-circle legs between consecutive steps) and one point per step. */
+export function tripsToGeoJSON(trips: Trip[], selectedId: number | null): { lines: FeatureCollection<MultiLineString, LineProps>; points: FeatureCollection<Point, PointProps> } {
+  const lines: Feature<MultiLineString, LineProps>[] = [];
+  const points: Feature<Point, PointProps>[] = [];
+  for (const t of trips) {
+    const planned = t.state === 'planned';
+    const selected = t.id === selectedId;
+    if (t.steps.length >= 2) {
+      const coordinates: MultiLineString['coordinates'] = [];
+      for (let i = 1; i < t.steps.length; i++) {
+        const a = t.steps[i - 1];
+        const b = t.steps[i];
+        coordinates.push(...greatCircle([a.lng, a.lat], [b.lng, b.lat]));
+      }
+      lines.push({ type: 'Feature', geometry: { type: 'MultiLineString', coordinates }, properties: { tripId: t.id, planned, selected } });
+    }
+    for (const s of t.steps) {
+      points.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { tripId: t.id, stepId: s.id, name: s.name, planned, selected } });
+    }
+  }
+  return { lines: { type: 'FeatureCollection', features: lines }, points: { type: 'FeatureCollection', features: points } };
+}
+
+/** Country codes of the steps of trips already made or under way (planned trips do not tint the map). */
+export function countryTints(trips: Trip[]): { visited: string[] } {
+  const visited = new Set<string>();
+  for (const t of trips) {
+    if (t.state === 'planned') continue;
+    for (const s of t.steps) if (s.countryCode) visited.add(s.countryCode);
+  }
+  return { visited: [...visited] };
+}

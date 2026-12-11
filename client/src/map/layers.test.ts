@@ -1,0 +1,33 @@
+import { expect, test } from 'vitest';
+import type { Step, Trip } from '../types.ts';
+import { countryTints, tripsToGeoJSON } from './layers.ts';
+
+const step = (id: number, name: string, lat: number, lng: number, countryCode: string | null): Step => ({ id, name, lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '' });
+const trip = (id: number, state: Trip['state'], steps: Step[]): Trip => ({ id, userId: 1, title: `Trip ${id}`, startDate: null, endDate: null, state, notePublic: '', steps });
+
+// A: done, 3 steps, id 1 (France, France, Japan); B: planned, 1 step, id 2; C: planned, 0 steps, id 3.
+const A = trip(1, 'done', [step(10, 'Paris', 48.85, 2.35, 'FR'), step(11, 'Lyon', 45.76, 4.83, 'FR'), step(12, 'Tokyo', 35.68, 139.76, 'JP')]);
+const B = trip(2, 'planned', [step(20, 'Lisbon', 38.72, -9.14, 'PT')]);
+const C = trip(3, 'planned', []);
+
+test('tripsToGeoJSON: zero or one step gives no line', () => {
+  const { lines, points } = tripsToGeoJSON([A, B, C], 1);
+  expect(lines.features.map((f) => f.properties)).toEqual([{ tripId: 1, planned: false, selected: true }]);
+  expect(points.features.length).toBe(4);
+  expect(countryTints([A, B, C]).visited).toEqual([...new Set(A.steps.map((s) => s.countryCode))]);
+});
+
+test('points carry step properties; lines are MultiLineStrings of great-circle legs', () => {
+  const { lines, points } = tripsToGeoJSON([A, B], null);
+  expect(lines.features[0].geometry.type).toBe('MultiLineString');
+  expect(lines.features[0].properties).toMatchObject({ selected: false });
+  expect(points.features.find((f) => f.properties?.stepId === 20)).toMatchObject({
+    geometry: { type: 'Point', coordinates: [-9.14, 38.72] },
+    properties: { tripId: 2, stepId: 20, name: 'Lisbon', planned: true, selected: false },
+  });
+});
+
+test('countryTints ignores planned trips, null codes and counts ongoing ones', () => {
+  const O = trip(4, 'ongoing', [step(30, 'Sea', 0, 0, null), step(31, 'Rome', 41.9, 12.5, 'IT')]);
+  expect(countryTints([B, O]).visited).toEqual(['IT']);
+});

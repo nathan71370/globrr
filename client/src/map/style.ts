@@ -1,0 +1,54 @@
+import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
+
+// Neutral greys only, the same ones as the design tokens in index.css (paper, surface, sunk, line, muted, ink).
+const PALETTE = {
+  light: { land: '#f3f3f3', water: '#e1e1e1', border: '#bdbdbd', road: '#dcdcdc', label: '#666666', halo: '#ffffff', sky: '#ffffff', horizon: '#e8e8e8' },
+  dark: { land: '#1a1a1a', water: '#000000', border: '#3d3d3d', road: '#2b2b2b', label: '#a3a3a3', halo: '#000000', sky: '#000000', horizon: '#141414' },
+};
+
+const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+const FONT = ['Noto Sans Regular'];
+
+/** The house-made monochrome map (OpenMapTiles schema, e.g. OpenFreeMap), drawn on a globe. */
+export function mapStyle(theme: 'light' | 'dark', tilesUrl: string): StyleSpecification {
+  const c = PALETTE[theme];
+  return {
+    version: 8,
+    projection: { type: 'globe' },
+    sky: { 'sky-color': c.sky, 'horizon-color': c.horizon, 'fog-color': c.horizon, 'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.8, 'atmosphere-blend': 0.2 },
+    glyphs: GLYPHS,
+    sources: { openmaptiles: { type: 'vector', url: tilesUrl } },
+    layers: [
+      { id: 'background', type: 'background', paint: { 'background-color': c.land } },
+      { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+      {
+        id: 'boundary-country',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'boundary',
+        filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+        paint: { 'line-color': c.border, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.4, 6, 1] },
+      },
+      {
+        id: 'roads',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 5,
+        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']]],
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': c.road, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 12, 1.5] },
+      },
+      {
+        id: 'place-labels',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 3,
+        filter: ['in', ['get', 'class'], ['literal', ['country', 'state', 'city', 'town']]],
+        layout: { 'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']], 'text-font': FONT, 'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10, 8, 13], 'text-max-width': 8 },
+        paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.2 },
+      },
+    ],
+  };
+}
