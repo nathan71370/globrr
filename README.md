@@ -83,7 +83,7 @@ It creates three members (Camille, Bob and Alice) and eight trips, one of them o
 
 ## Development
 
-Node 24 and npm.
+Node 26 (the current LTS) and npm.
 
 ```bash
 npm install
