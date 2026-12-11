@@ -1,0 +1,224 @@
+/* The Organisation tab (screens/Organizer.tsx): the owner's private planning of a trip, set like a notebook page.
+   Black and white only — no money colours, no coloured categories: the one coloured element stays the selected
+   trip. Hierarchy by size, weight, rules and spacing; figures in tabular numerals; solid = paid, hatched = to pay. */
+
+.org { display: grid; gap: 26px; }
+.org-private { display: inline-flex; align-items: center; gap: 6px; justify-self: start; margin-bottom: -14px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.org-intro { max-width: 38ch; margin-bottom: -10px; font-size: 14.5px; text-wrap: pretty; }
+
+/* fields of the tab: quiet until touched, like the editor's */
+.org .field, .org .textarea { transition: border-color 0.12s, background-color 0.12s; }
+.org .field:hover, .org .textarea:hover { border-color: var(--muted); }
+.org .field:focus, .org .textarea:focus, .org .money.field:focus-within { outline: none; border-color: var(--ink); background: var(--paper); }
+.org .field[aria-invalid='true'] { border-color: var(--danger); }
+.field-problem { color: var(--danger); font-size: 13px; font-weight: 500; }
+
+/* text edited in place: reads as text, a dashed edge on hover, a field once focused */
+.inline {
+  width: calc(100% + 12px); min-width: 0; margin: 0 -6px; padding: 3px 6px; border: 1px dashed transparent; border-radius: 8px; background: transparent;
+  text-overflow: ellipsis; transition: border-color 0.12s, background-color 0.12s;
+}
+.inline:hover { border-color: var(--line); }
+.inline:focus, .inline:focus-within { outline: none; border: 1px solid var(--ink); background: var(--paper); }
+
+/* an amount: the number, and the currency's sign on its side */
+.money { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 3px; min-width: 0; cursor: text; }
+/* the sign first (English): reversed, so the pair still sits at the right edge */
+.money[data-before] { flex-direction: row-reverse; justify-content: flex-start; }
+.money input { flex: 0 1 auto; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; outline: none; text-align: right; font-variant-numeric: tabular-nums; }
+.money input::placeholder { color: var(--muted); }
+.money-sign { flex: none; color: var(--muted); font-size: 0.92em; }
+
+/* ---- the money at a glance ---- */
+.budget { display: grid; padding: 16px 18px 18px; border-radius: 16px; background: var(--surface); }
+.budget-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.budget-kicker { color: var(--muted); font-size: 13px; font-weight: 600; }
+.budget-total { margin-top: 4px; }
+.budget-big { font: 800 36px/1.05 var(--display); letter-spacing: -0.03em; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+.budget-of { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; min-height: 30px; color: var(--muted); font-size: 14px; }
+.budget-figure {
+  margin: 0 -5px 0 3px; padding: 1px 5px; border: 1px dashed transparent; border-radius: 8px; background: none; color: var(--ink);
+  font-weight: 700; font-variant-numeric: tabular-nums; transition: border-color 0.12s;
+}
+.budget-figure:hover { border-color: var(--muted); }
+.budget-set { margin-top: 2px; padding: 4px 12px; border: 1px dashed var(--muted); border-radius: 999px; background: none; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.budget-set:hover { border-color: var(--ink); border-style: solid; }
+.money.budget-input { width: 10em; padding: 4px 10px; font-weight: 700; }
+.budget-nothing { margin-top: 6px; color: var(--muted); font-size: 13.5px; }
+
+/* one thin neutral bar: solid = paid, hatched = still to pay; the tick is the budget. Over budget, the bar runs past it. */
+.bar { position: relative; margin: 14px 0 2px; }
+.bar-track { position: relative; display: block; height: 10px; overflow: hidden; border-radius: 999px; background: var(--sunk); }
+.bar-paid, .bar-unpaid { position: absolute; top: 0; bottom: 0; left: 0; transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bar-paid { background: var(--ink); }
+.bar-unpaid, .key-unpaid { background: repeating-linear-gradient(-45deg, var(--ink) 0 1.5px, transparent 1.5px 5px); box-shadow: inset 0 0 0 1px var(--ink); }
+.bar-unpaid { border-radius: 0 999px 999px 0; }
+.bar-mark {
+  position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -2px; border-radius: 2px; background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface); transition: left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bar[data-over] .bar-mark { margin-left: -1px; }
+.budget-figures { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 10px 0 0; font-size: 13.5px; }
+.budget-figures > div { display: flex; align-items: baseline; gap: 6px; }
+.budget-figures dt { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.budget-figures dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.key { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.key-paid { background: var(--ink); }
+.budget-sentence { margin-top: 8px; font: 700 16px/1.3 var(--display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.budget-hint { margin-top: 8px; color: var(--muted); font-size: 12.5px; animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.budget-hint[hidden] { display: none; }
+
+/* the currency: a quiet pill showing its code, the native list over it */
+.currency {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--paper); font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; transition: border-color 0.12s;
+}
+.currency:hover { border-color: var(--ink); }
+.currency:has(select:focus-visible) { outline: 2px solid var(--action); outline-offset: 2px; }
+.currency select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.currency svg { color: var(--muted); }
+
+/* ---- sections ---- */
+.org-sec { display: grid; gap: 8px; }
+.org-h { display: flex; align-items: center; gap: 8px; font: 700 18px/1.2 var(--display); letter-spacing: -0.01em; }
+.org-h-sum { margin-left: auto; color: var(--muted); font: 600 13.5px/1.2 var(--body); font-variant-numeric: tabular-nums; }
+.org-add {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; background: none;
+  color: var(--muted); font-size: 14px; font-weight: 600; text-align: left; transition: border-color 0.12s, color 0.12s;
+}
+.org-add:hover { border-color: var(--ink); color: var(--ink); }
+
+/* small round tools of a row */
+.icon-btn {
+  position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--paper); color: var(--muted); transition: border-color 0.12s, color 0.12s;
+}
+.icon-btn:hover { border-color: var(--ink); color: var(--ink); }
+/* paid: a full disc; to pay: a dashed ring */
+.paid {
+  position: relative; flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1.5px dashed var(--muted); border-radius: 50%;
+  background: none; color: var(--paper); transition: background-color 0.15s, border-color 0.15s;
+}
+.paid svg { transform: scale(0); transition: transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.paid:hover { border-color: var(--ink); }
+.paid[aria-pressed='true'] { border-style: solid; border-color: var(--ink); background: var(--ink); }
+.paid[aria-pressed='true'] svg { transform: none; }
+/* small to look at, 40 px to touch */
+.paid::after, .icon-btn::after, .row-del::after { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; translate: -50% -50%; }
+.row-del {
+  position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none;
+  color: var(--muted); opacity: 0; transition: opacity 0.12s, background-color 0.12s, color 0.12s;
+}
+.row-del:hover { background: var(--sunk); color: var(--ink); }
+:is(.ex, .todo):hover .row-del, .row-del:focus-visible, :is(.ex, .todo):focus-within .row-del { opacity: 1; }
+@media (hover: none) { .row-del { opacity: 0.7; } }
+.amount { flex: none; min-width: 5.2em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount[data-none] { color: var(--muted); font-weight: 400; }
+[data-new] { animation: rise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* ---- bookings ---- */
+.bk-groups { display: grid; gap: 12px; }
+.bk-groups:empty { display: none; }
+.bk-type { margin: 0; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.bk-list { display: grid; margin: 0 -10px; }
+.bk { border-radius: 14px; transition: background-color 0.15s; }
+.bk + .bk:not([data-open='true']) > .bk-row { box-shadow: 0 -1px 0 var(--line); }
+.bk[data-open='true'] { margin: 4px 0; background: var(--surface); }
+.bk[data-open='true'] + .bk > .bk-row { box-shadow: none; }
+.bk-row { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 10px; border-radius: 14px; }
+/* the room an expense's delete button takes: paid marks line up across the tab */
+.bk-row::after { content: ''; flex: none; width: 28px; }
+.bk-toggle { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 6px 0; border: 0; background: none; text-align: left; }
+.bk-title { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.bk-toggle:hover .bk-title { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.bk-meta { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.bk-step { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.bk-step svg { flex: none; width: 13px; height: 13px; }
+.bk-body { display: grid; gap: 12px; padding: 2px 12px 14px; animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bk-body .field, .bk-body .textarea, .bk-new .field { background: var(--paper); }
+.bk-body .note-field { margin-top: 0; }
+.bk-name { font-weight: 600; }
+.bk-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bk-labelled { display: grid; gap: 4px; min-width: 0; }
+.bk-labelled .money.field { padding: 10px 14px; }
+.bk-labelled select.field { min-height: 44px; padding: 9px 10px; }
+.bk-link { font-size: 14px; text-overflow: ellipsis; }
+.bk-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.type-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.type-chips .chip { padding: 6px 11px; }
+.chip[aria-checked='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.bk-new { display: grid; gap: 10px; padding: 12px; border-radius: 14px; background: var(--surface); animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bk-new-actions { display: flex; gap: 8px; }
+
+/* ---- expenses: ruled lines ---- */
+.ex-list { display: grid; margin: 0 -10px; }
+.ex-list:empty { display: none; }
+.ex { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 5px 4px 5px 10px; }
+.ex + .ex { box-shadow: 0 -1px 0 var(--line); }
+.ex-main { display: grid; min-width: 0; }
+.ex-label { font-weight: 600; }
+.money.inline-money { width: 7em; font-weight: 600; }
+.cat { position: relative; display: inline-flex; align-items: center; justify-self: start; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.cat select { -webkit-appearance: none; appearance: none; padding: 0 15px 0 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.cat svg { position: absolute; right: 0; pointer-events: none; }
+.cat:hover { color: var(--ink); }
+.cat select:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 4px; }
+.ex > .cat, .ex-main > .cat { margin-top: -1px; }
+
+/* the next line: a label, then category, amount, Add */
+.ex-add { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; margin-top: 2px; }
+.ex-add-label { grid-column: 1 / -1; border-style: dashed; }
+.ex-add .field { padding: 8px 12px; font-size: 14.5px; }
+.ex-add-label:focus { border-style: solid; }
+.cat.field { color: var(--ink); font-size: 14px; }
+.cat.field select { padding-right: 18px; }
+.cat.field svg { right: 12px; }
+.ex-add-amount { width: auto; }
+.ex-add-btn { border-radius: 10px; }
+
+/* ---- todos ---- */
+.todo-list { display: grid; margin: 0 -10px; }
+.todo-list:empty { display: none; }
+.todo {
+  position: relative; display: grid; grid-template-columns: 24px 24px minmax(0, 1fr) 28px; align-items: center; gap: 6px; padding: 1px 6px 1px 4px;
+  border-radius: 12px; background: var(--paper); transition: opacity 0.25s;
+}
+.todo .grip { height: 32px; }
+.todo:hover .grip, .todo[data-lifted] .grip { opacity: 1; }
+.todo[data-lifted] { z-index: 2; box-shadow: var(--shadow); }
+.todo[data-lifted] .grip { color: var(--ink); cursor: grabbing; }
+.todo-list[data-dragging] .todo:not([data-lifted]) { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.todo[data-done] { opacity: 0.5; }
+.todo[data-done]:hover, .todo[data-done]:focus-within { opacity: 0.8; }
+.todo[data-done] .todo-label { text-decoration: line-through; text-decoration-color: var(--muted); }
+.todo-label { font-weight: 500; }
+.tick { position: relative; display: grid; place-items: center; width: 24px; height: 24px; cursor: pointer; }
+.tick input { position: absolute; z-index: 1; inset: -8px; margin: 0; opacity: 0; cursor: pointer; }
+.tick-box { display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--muted); border-radius: 6px; color: var(--paper); transition: background-color 0.15s, border-color 0.15s; }
+.tick-box svg { transform: scale(0); transition: transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.tick:hover .tick-box { border-color: var(--ink); }
+.tick input:checked + .tick-box { border-color: var(--ink); background: var(--ink); }
+.tick input:checked + .tick-box svg { transform: none; }
+.tick input:focus-visible + .tick-box { outline: 2px solid var(--action); outline-offset: 2px; }
+.todo-add { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 6px; margin-left: 24px; }
+.todo-add-mark { display: grid; place-items: center; color: var(--muted); }
+.todo-add-input { width: calc(100% + 6px); border-color: var(--line); border-style: dashed; }
+.todo-add-input:hover { border-color: var(--muted); }
+
+/* ---- private note ---- */
+.org-note { margin-top: 0; }
+.org-note .field-label small svg { vertical-align: -1px; }
+
+/* ---- waiting, trouble ---- */
+.org-wait { display: grid; gap: 12px; }
+.org-wait .skeleton { display: block; height: 52px; border-radius: 14px; }
+.org-wait .skeleton:first-child { height: 150px; }
+.org-trouble { display: grid; justify-items: start; gap: 10px; padding: 18px; border: 1px dashed var(--line); border-radius: 14px; }
+
+@media (max-width: 760px) {
+  .budget-big { font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar-paid, .bar-unpaid, .bar-mark, .paid, .paid svg, .tick-box, .tick-box svg, .todo, .todo-list[data-dragging] .todo:not([data-lifted]) { transition: none; }
+  .budget-hint, .bk-body, .bk-new, [data-new] { animation: none; }
+}

@@ -7,11 +7,15 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AppConfig, ImportState, MemberEntry, MeResponse, Me, MemberSummary, PhotosResponse, Place, Step, Trip } from './types.ts';
+import type { AppConfig, Booking, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl'>;
 export type StepFields = Pick<Step, 'name' | 'lat' | 'lng' | 'arriveDate' | 'leaveDate' | 'note' | 'albumUrl'>;
+/** The trip-wide part of a trip's organizer (owner only); `budgetPlanned: null` clears the budget. */
+export type OrganizerFields = Pick<Organizer, 'currency' | 'budgetPlanned' | 'notePrivate'>;
+export type BookingFields = Omit<Booking, 'id'>;
+export type ExpenseFields = Omit<Expense, 'id'>;
 /** Whose album: a trip's or a step's (the photo routes live under each). */
 export type AlbumKind = 'trips' | 'steps';
 
@@ -25,12 +29,13 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
+      keepalive,
       // The chosen language: the server writes its messages in it.
       headers: { 'accept-language': getLang(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -78,6 +83,20 @@ export const api = {
   startImport: (b: { url: string; apiKey: string; homes: { lat: number; lng: number }[]; awayKm?: number }) => call<{ ok: true }>('POST', '/api/import/immich/scan', b),
   acceptImport: async (items: AcceptItem[]): Promise<number> => (await call<{ created: number }>('POST', '/api/import/immich/accept', { items })).created,
   dropImport: async (): Promise<void> => { await call<{ ok: true }>('DELETE', '/api/import/immich'); },
+  // The organizer: private, answered to the trip's owner only. Deletes go out with `keepalive`: one held for its
+  // undo toast may be sent while the page is closing.
+  organizer: async (tripId: number): Promise<Organizer> => (await call<{ organizer: Organizer }>('GET', `/api/trips/${tripId}/organizer`)).organizer,
+  updateOrganizer: async (tripId: number, b: Partial<OrganizerFields>): Promise<Organizer> => (await call<{ organizer: Organizer }>('PATCH', `/api/trips/${tripId}/organizer`, b)).organizer,
+  addBooking: async (tripId: number, b: Pick<BookingFields, 'title'> & Partial<BookingFields>): Promise<Booking> => (await call<{ booking: Booking }>('POST', `/api/trips/${tripId}/bookings`, b)).booking,
+  updateBooking: async (id: number, b: Partial<BookingFields>): Promise<Booking> => (await call<{ booking: Booking }>('PATCH', `/api/bookings/${id}`, b)).booking,
+  deleteBooking: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/bookings/${id}`, undefined, true); },
+  addExpense: async (tripId: number, b: Pick<ExpenseFields, 'label' | 'amount'> & Partial<ExpenseFields>): Promise<Expense> => (await call<{ expense: Expense }>('POST', `/api/trips/${tripId}/expenses`, b)).expense,
+  updateExpense: async (id: number, b: Partial<ExpenseFields>): Promise<Expense> => (await call<{ expense: Expense }>('PATCH', `/api/expenses/${id}`, b)).expense,
+  deleteExpense: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/expenses/${id}`, undefined, true); },
+  addTodo: async (tripId: number, label: string): Promise<Todo> => (await call<{ todo: Todo }>('POST', `/api/trips/${tripId}/todos`, { label })).todo,
+  updateTodo: async (id: number, b: Partial<Omit<Todo, 'id'>>): Promise<Todo> => (await call<{ todo: Todo }>('PATCH', `/api/todos/${id}`, b)).todo,
+  deleteTodo: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/todos/${id}`, undefined, true); },
+  reorderTodos: async (tripId: number, ids: number[]): Promise<Todo[]> => (await call<{ todos: Todo[] }>('PUT', `/api/trips/${tripId}/todos/order`, { ids })).todos,
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
 /** One photo's image, through Globrr (same origin: the session cookie goes with it; the browser caches it). */

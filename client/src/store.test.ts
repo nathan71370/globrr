@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createAppStore, selectAlbum, selectTrips, selectTripsFailed, type AlbumSource } from './store.ts';
+import { createAppStore, selectAlbum, selectOrganizer, selectTrips, selectTripsFailed, UNDO_MS, type AlbumSource } from './store.ts';
 import type { PhotosResponse } from './types.ts';
 
 const mine = (s: ReturnType<typeof createAppStore>) => selectTrips(null)(s.getState());
@@ -622,5 +622,218 @@ describe('album photos', () => {
     late.resolve(page(1, ['a']));
     await p;
     expect(slot(s)).toBeNull();
+  });
+});
+
+describe('organizer', () => {
+  type Org = import('./types.ts').Organizer;
+  type Todo = import('./types.ts').Todo;
+  const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+  const org = (over: Partial<Org> = {}): Org => ({ tripId: 1, currency: 'EUR', budgetPlanned: 100000, notePrivate: '', bookings: [], expenses: [], todos: [], ...over });
+  const todo = (id: number, done = false): Todo => ({ id, label: `T${id}`, done });
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const shown = (s: ReturnType<typeof createAppStore>, tripId = 1) => selectOrganizer(tripId)(s.getState())?.organizer ?? null;
+  const loaded = async (o: Org, deps: Parameters<typeof createAppStore>[0] = {}) => {
+    const s = createAppStore({ organizer: async () => o, ...deps });
+    await s.getState().loadOrganizer(1);
+    return s;
+  };
+
+  test('loads a trip’s organizer, and keeps it shown while a fresh copy is read', async () => {
+    let answer = deferred<Org>();
+    let t = 0;
+    const s = createAppStore({ organizer: () => answer.promise }, { now: () => t });
+    expect(selectOrganizer(1)(s.getState())).toBeNull();
+    const first = s.getState().loadOrganizer(1);
+    expect(selectOrganizer(1)(s.getState())?.loading).toBe(true);
+    answer.resolve(org({ notePrivate: 'one' }));
+    await first;
+    expect(shown(s)?.notePrivate).toBe('one');
+    // read again only once the copy is no longer fresh
+    let calls = 0;
+    const counted = createAppStore({ organizer: async () => { calls++; return org(); } }, { now: () => t });
+    await counted.getState().loadOrganizer(1);
+    await counted.getState().loadOrganizer(1);
+    expect(calls).toBe(1);
+    t += 60_000;
+    answer = deferred<Org>();
+    const again = s.getState().loadOrganizer(1);
+    expect(shown(s)?.notePrivate).toBe('one');
+    answer.resolve(org({ notePrivate: 'two' }));
+    await again;
+    expect(shown(s)?.notePrivate).toBe('two');
+  });
+  test('a failure is flagged in the tab, without a toast', async () => {
+    const s = createAppStore({ organizer: async () => { throw new Error('Not found.'); } });
+    await s.getState().loadOrganizer(1);
+    expect(selectOrganizer(1)(s.getState())?.failed).toBe(true);
+    expect(s.getState().error).toBeNull();
+  });
+  test('an added expense shows at once, then keeps its key under the server’s id', async () => {
+    const answer = deferred<import('./types.ts').Expense>();
+    const s = await loaded(org(), { addExpense: () => answer.promise });
+    const key = s.getState().addExpense(1, { label: 'Train', amount: 4500 })!;
+    expect(key).toBeLessThan(0);
+    expect(shown(s)?.expenses).toEqual([{ id: key, label: 'Train', amount: 4500, category: 'other', paid: false }]);
+    answer.resolve({ id: 7, label: 'Train', amount: 4500, category: 'other', paid: false });
+    await tick();
+    expect(shown(s)?.expenses.map((e) => e.id)).toEqual([7]);
+    expect(s.getState().organizerKey(7)).toBe(key);
+  });
+  test('an edit made before the item exists on the server is sent with its id, after it', async () => {
+    const create = deferred<import('./types.ts').Expense>();
+    const sent: [number, unknown][] = [];
+    const s = await loaded(org(), {
+      addExpense: () => create.promise,
+      updateExpense: async (id, b) => { sent.push([id, b]); return { id, label: 'Train', amount: 4500, category: 'transport', paid: true, ...b }; },
+    });
+    const key = s.getState().addExpense(1, { label: 'Train', amount: 4500 })!;
+    const paid = s.getState().updateExpense(1, key, { paid: true });
+    expect(shown(s)?.expenses[0].paid).toBe(true);
+    expect(sent).toEqual([]);
+    create.resolve({ id: 7, label: 'Train', amount: 4500, category: 'transport', paid: false });
+    expect(await paid).toBe(true);
+    expect(sent).toEqual([[7, { paid: true }]]);
+    expect(shown(s)?.expenses).toEqual([{ id: 7, label: 'Train', amount: 4500, category: 'transport', paid: true }]);
+  });
+  test('a failed creation takes the item back and says why; its later edits are dropped without a second toast', async () => {
+    const sent: number[] = [];
+    const s = await loaded(org(), { addTodo: async () => { throw new Error('The label must be 1 to 120 characters long.'); }, updateTodo: async (id) => { sent.push(id); return todo(id); } });
+    const key = s.getState().addTodo(1, 'x')!;
+    const done = s.getState().updateTodo(1, key, { done: true });
+    expect(await done).toBe(false);
+    expect(sent).toEqual([]);
+    expect(shown(s)?.todos).toEqual([]);
+    expect(s.getState().error).toBe('The label must be 1 to 120 characters long.');
+  });
+  test('a failed edit is taken back; newer edits stay', async () => {
+    const s = await loaded(org({ expenses: [{ id: 1, label: 'A', amount: 100, category: 'food', paid: false }] }), {
+      updateExpense: async (id, b) => { if ('amount' in b) throw new Error('No.'); return { id, label: 'A', amount: 100, category: 'food', paid: false, ...b }; },
+    });
+    const a = s.getState().updateExpense(1, 1, { amount: 999 });
+    const b = s.getState().updateExpense(1, 1, { label: 'B' });
+    expect(shown(s)?.expenses[0]).toMatchObject({ amount: 999, label: 'B' });
+    expect(await a).toBe(false);
+    await b;
+    expect(shown(s)?.expenses[0]).toMatchObject({ amount: 100, label: 'B' });
+    expect(s.getState().error).toBe('No.');
+  });
+  test('organizer edits wait for the trip’s own edits in flight', async () => {
+    const order: string[] = [];
+    const tripAnswer = deferred<import('./types.ts').Trip>();
+    const tr = { id: 1, userId: 1, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [] };
+    const s = createAppStore({
+      trips: async () => [tr], organizer: async () => org(),
+      updateTrip: () => { order.push('trip'); return tripAnswer.promise; },
+      updateOrganizer: async (_id, b) => { order.push('organizer'); return org(b); },
+    });
+    await s.getState().loadTrips();
+    await s.getState().loadOrganizer(1);
+    const t = s.getState().updateTrip(1, { title: 'U' });
+    const o = s.getState().updateOrganizer(1, { budgetPlanned: 5 });
+    await tick();
+    expect(order).toEqual(['trip']);
+    tripAnswer.resolve({ ...tr, title: 'U' });
+    await Promise.all([t, o]);
+    expect(order).toEqual(['trip', 'organizer']);
+    expect(shown(s)?.budgetPlanned).toBe(5);
+  });
+  test('changing the currency keeps every amount', async () => {
+    const s = await loaded(org({ expenses: [{ id: 1, label: 'A', amount: 4500, category: 'food', paid: false }] }), { updateOrganizer: async (_id, b) => org({ ...b, expenses: [{ id: 1, label: 'A', amount: 4500, category: 'food', paid: false }] }) });
+    await s.getState().updateOrganizer(1, { currency: 'JPY' });
+    expect(shown(s)).toMatchObject({ currency: 'JPY', budgetPlanned: 100000 });
+    expect(shown(s)?.expenses[0].amount).toBe(4500);
+  });
+
+  describe('deleting, with undo', () => {
+    test('the item goes at once; the server is asked only when the undo time is over', async () => {
+      vi.useFakeTimers();
+      try {
+        const deleted: number[] = [];
+        const s = await loaded(org({ todos: [todo(1), todo(2)] }), { deleteTodo: async (id) => { deleted.push(id); } });
+        s.getState().deleteOrganizerItem(1, 'todos', 1, 'Deleted.');
+        expect(shown(s)?.todos.map((t) => t.id)).toEqual([2]);
+        expect(s.getState().undo?.message).toBe('Deleted.');
+        await vi.advanceTimersByTimeAsync(UNDO_MS - 10);
+        expect(deleted).toEqual([]);
+        await vi.advanceTimersByTimeAsync(20);
+        expect(deleted).toEqual([1]);
+        expect(s.getState().undo).toBeNull();
+        expect(shown(s)?.todos.map((t) => t.id)).toEqual([2]);
+      } finally { vi.useRealTimers(); }
+    });
+    test('undo puts it back in its place and asks nothing', async () => {
+      vi.useFakeTimers();
+      try {
+        const deleted: number[] = [];
+        const s = await loaded(org({ todos: [todo(1), todo(2), todo(3)] }), { deleteTodo: async (id) => { deleted.push(id); } });
+        s.getState().deleteOrganizerItem(1, 'todos', 2, 'Deleted.');
+        s.getState().undoDelete();
+        expect(shown(s)?.todos.map((t) => t.id)).toEqual([1, 2, 3]);
+        expect(s.getState().undo).toBeNull();
+        await vi.advanceTimersByTimeAsync(UNDO_MS * 2);
+        expect(deleted).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+    test('a second delete sends the first at once; only the last can be taken back', async () => {
+      const deleted: number[] = [];
+      const s = await loaded(org({ todos: [todo(1), todo(2)] }), { deleteTodo: async (id) => { deleted.push(id); } });
+      s.getState().deleteOrganizerItem(1, 'todos', 1, 'One.');
+      s.getState().deleteOrganizerItem(1, 'todos', 2, 'Two.');
+      await tick();
+      expect(deleted).toEqual([1]);
+      s.getState().undoDelete();
+      expect(shown(s)?.todos.map((t) => t.id)).toEqual([2]);
+      s.getState().flushDelete();
+    });
+    test('a failed delete brings the item back and says why', async () => {
+      const s = await loaded(org({ bookings: [] , expenses: [{ id: 3, label: 'A', amount: 1, category: 'food', paid: false }] }), { deleteExpense: async () => { throw new Error('Could not connect.'); } });
+      s.getState().deleteOrganizerItem(1, 'expenses', 3, 'Deleted.');
+      s.getState().flushDelete();
+      await tick();
+      expect(shown(s)?.expenses.map((e) => e.id)).toEqual([3]);
+      expect(s.getState().error).toBe('Could not connect.');
+    });
+    test('reordering sends every todo, the one waiting to be deleted included', async () => {
+      const sent: number[][] = [];
+      const s = await loaded(org({ todos: [todo(1), todo(2), todo(3)] }), { reorderTodos: async (_t, ids) => { sent.push(ids); return ids.map((id) => todo(id)); }, deleteTodo: async () => {} });
+      s.getState().deleteOrganizerItem(1, 'todos', 2, 'Deleted.');
+      await s.getState().reorderTodos(1, [3, 1]);
+      expect(sent).toEqual([[3, 1, 2]]);
+      expect(shown(s)?.todos.map((t) => t.id)).toEqual([3, 1]);
+      s.getState().flushDelete();
+    });
+  });
+
+  test('deleting a step unhooks its bookings here too', async () => {
+    const tr = { id: 1, userId: 1, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [{ id: 9, name: 'S', lat: 0, lng: 0, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null }] };
+    const b = { id: 4, stepId: 9, type: 'lodging' as const, title: 'Hostel', url: null, startDate: null, endDate: null, price: null, paid: false, note: '' };
+    const s = createAppStore({ trips: async () => [tr], organizer: async () => org({ bookings: [b] }), deleteStep: async () => ({ ...tr, steps: [] }) });
+    await s.getState().loadTrips();
+    await s.getState().loadOrganizer(1);
+    await s.getState().deleteStep(1, 9);
+    expect(shown(s)?.bookings[0].stepId).toBeNull();
+  });
+  test('signing out forgets every organizer and sends a delete waiting for its undo', async () => {
+    const deleted: number[] = [];
+    const late = deferred<Org>();
+    const s = await loaded(org({ todos: [todo(1)] }), { deleteTodo: async (id) => { deleted.push(id); } });
+    s.getState().deleteOrganizerItem(1, 'todos', 1, 'Deleted.');
+    s.getState().clear();
+    await tick();
+    expect(deleted).toEqual([1]);
+    expect(s.getState().organizers).toEqual({});
+    expect(s.getState().undo).toBeNull();
+    // and an answer that comes after is dropped
+    const s2 = createAppStore({ organizer: () => late.promise });
+    const p = s2.getState().loadOrganizer(1);
+    s2.getState().clear();
+    late.resolve(org());
+    await p;
+    expect(selectOrganizer(1)(s2.getState())).toBeNull();
+  });
+  test('nothing is edited before the organizer is loaded', () => {
+    const s = createAppStore({ addTodo: async () => { throw new Error('should not be called'); } });
+    expect(s.getState().addTodo(1, 'x')).toBeNull();
   });
 });

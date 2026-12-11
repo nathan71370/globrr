@@ -73,7 +73,7 @@ export function TextField({ value, onSave, label, className = 'field', placehold
 }
 
 /** A longer text that may be empty; it grows with what is written. */
-export function NoteField({ value, onSave, label, hint, placeholder }: { value: string; onSave(v: string): unknown; label: string; hint?: string; placeholder?: string }) {
+export function NoteField({ value, onSave, label, hint, placeholder, maxLength = 5000, className = 'note-field' }: { value: string; onSave(v: string): unknown; label: string; hint?: React.ReactNode; placeholder?: string; maxLength?: number; className?: string }) {
   const [draft, setDraft] = useDraft(value);
   const el = useRef<HTMLTextAreaElement>(null);
   const sent = useRef<string | null>(null);
@@ -85,9 +85,9 @@ export function NoteField({ value, onSave, label, hint, placeholder }: { value: 
     t.style.height = `${t.scrollHeight + 2}px`;
   }, [draft]);
   return (
-    <label className="note-field">
+    <label className={className}>
       <span className="field-label">{label}{hint && <small> · {hint}</small>}</span>
-      <textarea ref={el} className="textarea" rows={2} maxLength={5000} value={draft} placeholder={placeholder}
+      <textarea ref={el} className="textarea" rows={2} maxLength={maxLength} value={draft} placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== value) { sent.current = draft; onSave(draft); } }} />
     </label>
   );

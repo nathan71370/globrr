@@ -164,7 +164,8 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     body = editing
       ? <TripEditor trip={editing} placing={placing} onPlacing={setPlacing} onShowTrip={() => setFocus({ tripId: editing.id })} openId={openId} onOpen={openStep} renameId={renameId} onRenamed={() => setRenameId(null)} />
       : selected
-        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onRaise={() => setRaisePhotos((n) => n + 1)} backHref={owner ? base : '#/'} onEdit={!owner && selected.userId === me.userId ? () => go(`#/trip/${selected.id}/edit`) : undefined} />
+        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onRaise={() => setRaisePhotos((n) => n + 1)} backHref={owner ? base : '#/'}
+            own={!owner && selected.userId === me.userId} onEdit={!owner && selected.userId === me.userId ? () => go(`#/trip/${selected.id}/edit`) : undefined} />
         : <div className="panel-empty"><p>{t.notFound}</p><a className="link" href={owner ? base : '#/'}>{owner ? t.globeOf(owner.pseudo) : t.title}</a></div>;
   } else {
     body = (

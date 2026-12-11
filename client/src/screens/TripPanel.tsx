@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { count, dateRange } from '../format.ts';
 import { msgs, useT } from '../i18n.ts';
 import { haversineKm } from '../../../server/src/geo.ts';
 import type { Step, Trip, TripState } from '../types.ts';
 import { albumBadge, showsPhotos } from '../photos.ts';
 import { appStore } from '../store.ts';
+import { Lock } from '../components/organizer/bits.tsx';
 import { AlbumLink, StepPhotos, TripPhotos, useAlbumCount } from './Photos.tsx';
 import { editorFocus } from './TripEditor.tsx';
 
@@ -13,38 +14,47 @@ const M = msgs(
     back: 'Tous les voyages', edit: 'Modifier', noDates: 'Dates à venir', noSteps: 'Pas encore d’étape.',
     steps: (n: number) => (n > 1 ? `${n} étapes` : `${n} étape`), km: (n: string) => `${n} km`,
     done: 'Fait', ongoing: 'En cours', planned: 'Prévu', route: 'Parcours',
-    views: 'Étapes ou photos', stepsTab: 'Étapes', photosTab: 'Photos',
+    views: 'Vues du voyage', stepsTab: 'Étapes', photosTab: 'Photos', organizerTab: 'Organisation', organizerPrivate: 'Organisation, privée',
   },
   {
     back: 'All trips', edit: 'Edit', noDates: 'Dates to come', noSteps: 'No steps yet.',
     steps: (n) => (n === 1 ? '1 step' : `${n} steps`), km: (n) => `${n} km`,
     done: 'Done', ongoing: 'Under way', planned: 'Planned', route: 'Route',
-    views: 'Steps or photos', stepsTab: 'Steps', photosTab: 'Photos',
+    views: 'Views of the trip', stepsTab: 'Steps', photosTab: 'Photos', organizerTab: 'Organisation', organizerPrivate: 'Organisation, private',
   },
 );
 
 const routeKm = (steps: Step[]) => steps.reduce((km, s, i) => (i ? km + haversineKm(steps[i - 1], s) : km), 0);
 
-type View = 'steps' | 'photos';
+type View = 'steps' | 'photos' | 'organizer';
+
+// The Organisation tab is its owner's alone: its code is fetched apart, when one's own trip opens.
+const loadOrganizerTab = () => import('./Organizer.tsx');
+const Organizer = lazy(() => loadOrganizerTab().then((m) => ({ default: m.Organizer })));
+const Waiting = () => <div className="org-wait" aria-busy="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></div>;
 
 /**
- * One trip: its header, public note and ordered steps, and its album's photos when it has one (a second tab).
- * Read-only; `onEdit` only for one's own trips. `onRaise`: the photos want room (the phone's sheet rises).
+ * One trip: its header, public note and ordered steps, its album's photos when it has one (a second tab), and, for
+ * its owner only (`own`), the private Organisation tab. Read-only otherwise; `onEdit` only for one's own trips.
+ * `onRaise`: a tab wants room (the phone's sheet rises).
  */
-export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onRaise?(): void; backHref?: string }) {
+export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, own = false, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onRaise?(): void; own?: boolean; backHref?: string }) {
   const t = useT(M);
   const provider = trip.albumUrl ? albumBadge(trip.albumUrl) : null;
   const gallery = trip.albumUrl && showsPhotos(provider === 'invalid' ? null : provider) ? trip.albumUrl : null;
+  const views: View[] = ['steps', ...(gallery ? ['photos' as const] : []), ...(own ? ['organizer' as const] : [])];
   const [view, setView] = useState<View>('steps');
-  const shown: View = gallery ? view : 'steps';
+  const shown: View = views.includes(view) ? view : 'steps';
   const photoCount = useAlbumCount('trips', trip.id, gallery);
   const tabs = useRef<HTMLDivElement>(null);
   // Another trip opens on its steps; its album is read at once, so the tab can say how many photos there are.
   useEffect(() => { setView('steps'); }, [trip.id]);
   useEffect(() => { if (gallery) void appStore.getState().loadAlbum({ kind: 'trips', id: trip.id, url: gallery, tripId: trip.id }); }, [trip.id, gallery]);
+  // One's own trip: its organizer is read now, so the tab opens on it at once. Never for someone else's.
+  useEffect(() => { if (own) { void appStore.getState().loadOrganizer(trip.id); void loadOrganizerTab(); } }, [trip.id, own]);
   const choose = (v: View, focus = false) => {
     setView(v);
-    if (v === 'photos') onRaise?.();
+    if (v !== 'steps') onRaise?.();
     if (focus) tabs.current?.querySelector<HTMLElement>(`[data-view="${v}"]`)?.focus();
   };
   const list = useRef<HTMLOListElement>(null);
@@ -85,23 +95,34 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, backHref = '#
       </header>
       {trip.notePublic.trim() && <p className="trip-note">{trip.notePublic}</p>}
       {trip.albumUrl && !gallery && provider && provider !== 'invalid' && <AlbumLink url={trip.albumUrl} provider={provider} />}
-      {gallery && (
+      {views.length > 1 && (
         <div ref={tabs} className="trip-tabs" role="tablist" aria-label={t.views} data-view={shown}
-          onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); choose(shown === 'steps' ? 'photos' : 'steps', true); } }}>
-          {(['steps', 'photos'] as const).map((v) => (
-            <button key={v} type="button" role="tab" id={`tab-${v}`} data-view={v} aria-selected={shown === v} aria-controls="trip-view" tabIndex={shown === v ? 0 : -1} onClick={() => choose(v)}>
-              {v === 'steps' ? t.stepsTab : t.photosTab}
-              {v === 'steps' ? trip.steps.length > 0 && <span className="count">{trip.steps.length}</span> : photoCount !== null && <span className="count">{count(photoCount)}</span>}
+          style={{ '--tabs': views.length, '--at': views.indexOf(shown) } as React.CSSProperties}
+          onKeyDown={(e) => {
+            const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            if (!step) return;
+            e.preventDefault();
+            choose(views[(views.indexOf(shown) + step + views.length) % views.length], true);
+          }}>
+          {views.map((v) => (
+            <button key={v} type="button" role="tab" id={`tab-${v}`} data-view={v} aria-selected={shown === v} aria-controls="trip-view" tabIndex={shown === v ? 0 : -1} onClick={() => choose(v)}
+              aria-label={v === 'organizer' ? t.organizerPrivate : undefined}>
+              {v === 'steps' ? t.stepsTab : v === 'photos' ? t.photosTab : <><Lock size={12} />{t.organizerTab}</>}
+              {v === 'steps' ? trip.steps.length > 0 && <span className="count">{trip.steps.length}</span> : v === 'photos' && photoCount !== null && <span className="count">{count(photoCount)}</span>}
             </button>
           ))}
         </div>
       )}
-      {shown === 'photos' && gallery ? (
+      {shown === 'organizer' && own ? (
+        <div id="trip-view" role="tabpanel" aria-labelledby="tab-organizer" className="trip-view">
+          <Suspense fallback={<Waiting />}><Organizer trip={trip} /></Suspense>
+        </div>
+      ) : shown === 'photos' && gallery ? (
         <div id="trip-view" role="tabpanel" aria-labelledby="tab-photos" className="trip-view">
           <TripPhotos kind="trips" id={trip.id} url={gallery} title={trip.title} tripId={trip.id} />
         </div>
       ) : (
-        <section className="trip-route" aria-label={t.route} {...(gallery ? { id: 'trip-view', role: 'tabpanel', 'aria-labelledby': 'tab-steps' } : {})}>
+        <section className="trip-route" aria-label={t.route} {...(views.length > 1 ? { id: 'trip-view', role: 'tabpanel', 'aria-labelledby': 'tab-steps' } : {})}>
           {trip.steps.length === 0 ? <p className="muted empty-steps">{t.noSteps}</p> : (
             <ol ref={list} className="route">
               {trip.steps.map((s, i) => {

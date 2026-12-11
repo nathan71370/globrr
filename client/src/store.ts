@@ -2,10 +2,10 @@ import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { FeatureCollection } from 'geojson';
-import { api, type AlbumKind, type StepFields, type TripFields } from './api.ts';
+import { api, type AlbumKind, type BookingFields, type ExpenseFields, type OrganizerFields, type StepFields, type TripFields } from './api.ts';
 import type { AcceptItem } from './import.ts';
 import { appendPage, hasMore, refreshPage, type Album } from './photos.ts';
-import type { AppConfig, Me, MemberEntry, Step, Trip } from './types.ts';
+import type { AppConfig, Booking, Expense, Me, MemberEntry, Organizer, Step, Todo, Trip } from './types.ts';
 
 /** Whose trips: `null` for the viewer's own, else a member's id. */
 export type Owner = number | null;
@@ -50,6 +50,41 @@ export type AppState = {
   /** Reads the next page, if there is one. */
   loadMorePhotos(source: AlbumSource): Promise<void>;
 
+  /**
+   * The private organizer of the viewer's own trips, by trip id (see `selectOrganizer`), kept for the session like
+   * the trips. Never asked for a trip one does not own (the server would answer 404 anyway).
+   */
+  organizers: Record<string, OrganizerSlot>;
+  /** Reads a trip's organizer (again: what is kept stays shown meanwhile). */
+  loadOrganizer(tripId: number): Promise<void>;
+  /**
+   * Organizer edits show at once and reach the server one after the other, after the trip's own edits in flight;
+   * a failed one is taken back and said in a toast. Items are named by `organizerKey`: an item added here keeps
+   * the same key once the server has given it its id.
+   */
+  updateOrganizer(tripId: number, patch: Partial<OrganizerFields>): Promise<boolean>;
+  /** Adds an item at once; returns its key (null: the organizer is not loaded). */
+  addBooking(tripId: number, b: Pick<BookingFields, 'title'> & Partial<BookingFields>): number | null;
+  updateBooking(tripId: number, key: number, patch: Partial<BookingFields>): Promise<boolean>;
+  addExpense(tripId: number, b: Pick<ExpenseFields, 'label' | 'amount'> & Partial<ExpenseFields>): number | null;
+  updateExpense(tripId: number, key: number, patch: Partial<ExpenseFields>): Promise<boolean>;
+  addTodo(tripId: number, label: string): number | null;
+  updateTodo(tripId: number, key: number, patch: Partial<Omit<Todo, 'id'>>): Promise<boolean>;
+  /** `keys`: the todos in their new order. */
+  reorderTodos(tripId: number, keys: number[]): Promise<boolean>;
+  /**
+   * Deletes go away at once but reach the server only when their undo toast (`undo`) goes, after `UNDO_MS`, or
+   * when another delete comes; `message` is the toast's text, already in the member's language.
+   */
+  deleteOrganizerItem(tripId: number, kind: OrganizerList, key: number, message: string): void;
+  /** the delete that can still be taken back */
+  undo: { message: string; n: number } | null;
+  undoDelete(): void;
+  /** Sends the delete waiting for its undo now (the page is closing). */
+  flushDelete(): void;
+  /** The key an item is shown under: the one it was added with here, else its id. */
+  organizerKey(id: number): number;
+
   /** Forgets everything loaded (signing out). */
   clear(): void;
 
@@ -75,7 +110,21 @@ export type AppState = {
   importTrips(items: AcceptItem[], userId?: number): Promise<number | null>;
 };
 
-type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps' | 'acceptImport'>;
+type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps' | 'acceptImport'
+  | 'organizer' | 'updateOrganizer' | 'addBooking' | 'updateBooking' | 'deleteBooking' | 'addExpense' | 'updateExpense' | 'deleteExpense'
+  | 'addTodo' | 'updateTodo' | 'deleteTodo' | 'reorderTodos'>;
+
+/** `organizer`: what is shown (`null` until the first answer); `failed`: it could not be read and nothing is kept. */
+export type OrganizerSlot = { organizer: Organizer | null; loading: boolean; failed: boolean };
+export type OrganizerList = 'bookings' | 'expenses' | 'todos';
+/** A trip's organizer, `null` before it is first asked for. */
+export const selectOrganizer = (tripId: number) => (s: AppState): OrganizerSlot | null => s.organizers[tripId] ?? null;
+/** How long a delete can be taken back (its toast stays this long). */
+export const UNDO_MS = 6000;
+/** An organizer read this recently is not read again. */
+const ORGANIZER_FRESH_MS = 30_000;
+/** An organizer request that must not be sent (its item was never created): dropped without a toast. */
+class Skipped extends Error {}
 
 /**
  * An album as the photo routes reach it: whose link (a trip's or a step's), and the link itself. `tripId`: the trip
@@ -120,6 +169,12 @@ const messageOf = (err: unknown) => (err instanceof Error ? err.message : String
  */
 type Queue = { base: Trip; pending: { apply(t: Trip): Trip }[]; inFlight: number; adding: number; tail: Promise<unknown> };
 
+/** The same for a trip's organizer: `base` is the last answer, `pending` the edits shown and not answered yet. */
+type OrgQueue = { base: Organizer; pending: OrgEntry[]; inFlight: number; tail: Promise<unknown> };
+type OrgEntry = { apply(o: Organizer): Organizer };
+type Item = { id: number };
+const upsert = <T extends Item>(list: T[], item: T): T[] => (list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item]);
+
 export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => number } = {}): StoreApi<AppState> {
   const d: Deps = { ...api, ...deps };
   const now = opts.now ?? Date.now;
@@ -137,6 +192,22 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
   let memberChanges = 0;
   /** bumped by `clear`: answers to requests sent before are dropped */
   let session = 0;
+  const orgQueues = new Map<number, OrgQueue>();
+  /** when each organizer was last read */
+  const orgReadAt = new Map<number, number>();
+  /** Bumped when an organizer edit is sent and answered: an organizer read across it is read again. */
+  let orgChanges = 0;
+  /** Items added here get a negative key until the server answers with their id; both name the same item after. */
+  let nextKey = -1;
+  const idOfKey = new Map<number, number>();
+  const keyOfId = new Map<number, number>();
+  const keyOf = (id: number) => keyOfId.get(id) ?? id;
+  const idOf = (key: number) => idOfKey.get(key) ?? key;
+  /** The id to send for an item: none yet means its creation failed, and the request is dropped. */
+  const sendId = (key: number) => { const id = idOf(key); if (id < 0) throw new Skipped(); return id; };
+  const isKey = (key: number) => (x: Item) => keyOf(x.id) === keyOf(key);
+  /** the delete held for its undo toast */
+  let held: { tripId: number; entry: OrgEntry; request(): Promise<void>; commit(o: Organizer): Organizer; timer: ReturnType<typeof setTimeout> } | null = null;
 
   return createStore<AppState>((set, get) => {
     const mine = () => get().tripsBy[MINE] as Trip[] | undefined;
@@ -243,6 +314,81 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
       }
     }
 
+    const patchOrg = (tripId: number, patch: Partial<OrganizerSlot>) => set((s) => ({
+      organizers: { ...s.organizers, [tripId]: { ...(s.organizers[tripId] ?? { organizer: null, loading: false, failed: false }), ...patch } },
+    }));
+    const showOrg = (tripId: number) => {
+      const q = orgQueues.get(tripId);
+      if (q) patchOrg(tripId, { organizer: q.pending.reduce((o, p) => p.apply(o), q.base) });
+    };
+    /** Shows an edit at once (null: the organizer is not loaded, nothing to edit). */
+    const stage = (tripId: number, apply: (o: Organizer) => Organizer): OrgEntry | null => {
+      const q = orgQueues.get(tripId);
+      if (!q) return null;
+      const entry = { apply };
+      q.pending.push(entry);
+      showOrg(tripId);
+      return entry;
+    };
+    const unstage = (tripId: number, entry: OrgEntry) => {
+      const q = orgQueues.get(tripId);
+      if (!q) return;
+      const at = q.pending.indexOf(entry);
+      if (at >= 0) q.pending.splice(at, 1);
+      showOrg(tripId);
+    };
+    /**
+     * Sends an organizer edit after the trip's earlier edits (organizer and trip alike). `commit` folds the answer
+     * into the kept organizer; it must give the same result if the answer is already there (a read may have it).
+     */
+    async function sendOrg<T>(tripId: number, entry: OrgEntry | null, request: () => Promise<T>, commit: (o: Organizer, answer: T) => Organizer): Promise<boolean> {
+      const q = orgQueues.get(tripId);
+      if (!q) return false;
+      const at = session;
+      orgChanges++;
+      q.inFlight++;
+      const run = Promise.all([q.tail, queues.get(tripId)?.tail]).then(request);
+      q.tail = run.catch(() => {});
+      let ok = false;
+      try {
+        const answer = await run;
+        if (at !== session) return false;
+        q.base = commit(q.base, answer);
+        ok = true;
+      } catch (err) {
+        if (at !== session) return false;
+        if (!(err instanceof Skipped)) get().notify(messageOf(err));
+      }
+      orgChanges++;
+      q.inFlight--;
+      if (entry) { const i = q.pending.indexOf(entry); if (i >= 0) q.pending.splice(i, 1); }
+      showOrg(tripId);
+      return ok;
+    }
+    /** An item added at once under a new key; the key names it for good once the server gives its id. */
+    function addItem<L extends OrganizerList, T extends Item>(tripId: number, list: L, draft: Omit<T, 'id'>, request: () => Promise<T>): number | null {
+      const key = nextKey--;
+      const entry = stage(tripId, (o) => ({ ...o, [list]: [...(o[list] as unknown as T[]), { ...draft, id: key }] }));
+      if (!entry) return null;
+      void sendOrg(tripId, entry, () => request().then((item) => { idOfKey.set(key, item.id); keyOfId.set(item.id, key); return item; }),
+        (o, item) => ({ ...o, [list]: upsert(o[list] as unknown as T[], item) }));
+      return key;
+    }
+    function updateItem<L extends OrganizerList, T extends Item>(tripId: number, list: L, key: number, patch: Partial<T>, request: (id: number) => Promise<T>): Promise<boolean> {
+      const entry = stage(tripId, (o) => ({ ...o, [list]: (o[list] as unknown as T[]).map((x) => (isKey(key)(x) ? { ...x, ...patch } : x)) }));
+      if (!entry) return Promise.resolve(false);
+      return sendOrg(tripId, entry, () => request(sendId(key)), (o, item) => ({ ...o, [list]: upsert(o[list] as unknown as T[], item) }));
+    }
+    /** The held delete goes to the server now. */
+    const release = () => {
+      const h = held;
+      if (!h) return;
+      held = null;
+      clearTimeout(h.timer);
+      set({ undo: null });
+      void sendOrg(h.tripId, h.entry, h.request, h.commit);
+    };
+
     return {
       error: null,
       notify: (message) => set({ error: message }),
@@ -342,11 +488,88 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
         }
       }),
 
+      organizers: {},
+      loadOrganizer: (tripId) => once(`organizer:${tripId}`, async () => {
+        const at = session;
+        // Only the owner changes it, from here: a copy read this recently is shown as is (tabs switched back and forth).
+        if (get().organizers[tripId]?.organizer && now() - (orgReadAt.get(tripId) ?? 0) < ORGANIZER_FRESH_MS) return;
+        patchOrg(tripId, { loading: true, failed: false });
+        try {
+          for (let tries = 0; ; tries++) {
+            // Edits on their way first: a read across them would be older than what is shown.
+            await orgQueues.get(tripId)?.tail;
+            const before = orgChanges;
+            const organizer = await d.organizer(tripId);
+            if (at !== session) return;
+            if (before !== orgChanges && tries < 2) continue;
+            const q = orgQueues.get(tripId);
+            orgReadAt.set(tripId, now());
+            if (q) q.base = organizer;
+            else orgQueues.set(tripId, { base: organizer, pending: [], inFlight: 0, tail: Promise.resolve() });
+            showOrg(tripId);
+            return;
+          }
+        } catch {
+          // Said in the tab itself, with a way to try again: no toast.
+          if (at === session) patchOrg(tripId, { failed: !get().organizers[tripId]?.organizer });
+        } finally {
+          if (at === session) patchOrg(tripId, { loading: false });
+        }
+      }),
+      updateOrganizer(tripId, patch) {
+        const entry = stage(tripId, (o) => ({ ...o, ...patch }));
+        if (!entry) return Promise.resolve(false);
+        return sendOrg(tripId, entry, () => d.updateOrganizer(tripId, patch),
+          (o, a) => ({ ...o, currency: a.currency, budgetPlanned: a.budgetPlanned, notePrivate: a.notePrivate }));
+      },
+      addBooking: (tripId, b) => addItem<'bookings', Booking>(tripId, 'bookings',
+        { stepId: null, type: 'other', url: null, startDate: null, endDate: null, price: null, paid: false, note: '', ...b }, () => d.addBooking(tripId, b)),
+      updateBooking: (tripId, key, patch) => updateItem<'bookings', Booking>(tripId, 'bookings', key, patch, (id) => d.updateBooking(id, patch)),
+      addExpense: (tripId, b) => addItem<'expenses', Expense>(tripId, 'expenses', { category: 'other', paid: false, ...b }, () => d.addExpense(tripId, b)),
+      updateExpense: (tripId, key, patch) => updateItem<'expenses', Expense>(tripId, 'expenses', key, patch, (id) => d.updateExpense(id, patch)),
+      addTodo: (tripId, label) => addItem<'todos', Todo>(tripId, 'todos', { label, done: false }, () => d.addTodo(tripId, label)),
+      updateTodo: (tripId, key, patch) => updateItem<'todos', Todo>(tripId, 'todos', key, patch, (id) => d.updateTodo(id, patch)),
+      reorderTodos(tripId, keys) {
+        const rank = (x: Item) => { const i = keys.indexOf(keyOf(x.id)); return i < 0 ? keys.length : i; };
+        const sorted = (todos: Todo[]) => [...todos].sort((a, b) => rank(a) - rank(b));
+        const entry = stage(tripId, (o) => ({ ...o, todos: sorted(o.todos) }));
+        if (!entry) return Promise.resolve(false);
+        // The server wants every todo of the trip, so those shown as deleted (held for undo) keep their place.
+        return sendOrg(tripId, entry, () => d.reorderTodos(tripId, sorted(orgQueues.get(tripId)!.base.todos).map((x) => sendId(keyOf(x.id)))),
+          (o, todos) => ({ ...o, todos }));
+      },
+      deleteOrganizerItem(tripId, kind, key, message) {
+        release();
+        const drop = (o: Organizer): Organizer => ({ ...o, [kind]: (o[kind] as Item[]).filter((x) => !isKey(key)(x)) });
+        const entry = stage(tripId, drop);
+        if (!entry) return;
+        const send = { bookings: d.deleteBooking, expenses: d.deleteExpense, todos: d.deleteTodo }[kind];
+        held = { tripId, entry, request: () => send(sendId(key)), commit: drop, timer: setTimeout(release, UNDO_MS) };
+        set((s) => ({ undo: { message, n: (s.undo?.n ?? 0) + 1 } }));
+      },
+      undo: null,
+      undoDelete() {
+        const h = held;
+        if (!h) return;
+        held = null;
+        clearTimeout(h.timer);
+        unstage(h.tripId, h.entry);
+        set({ undo: null });
+      },
+      flushDelete: release,
+      organizerKey: keyOf,
+
       clear() {
+        // A delete held for its undo is sent now: the member saw it go.
+        const h = held;
+        held = null;
+        if (h) { clearTimeout(h.timer); void Promise.resolve().then(h.request).catch(() => {}); }
         session++;
         changes++;
         inFlight.clear();
-        set({ albums: {}, tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, membersRefreshing: false, config: undefined, error: null });
+        orgQueues.clear();
+        orgReadAt.clear();
+        set({ albums: {}, tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, membersRefreshing: false, config: undefined, error: null, organizers: {}, undo: null });
       },
 
       saving: 0,
@@ -385,6 +608,10 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
           await queues.get(id)?.tail;
           await d.deleteTrip(id);
           ok = true;
+          // its organizer went with it on the server
+          orgQueues.delete(id);
+          if (held?.tripId === id) { clearTimeout(held.timer); held = null; set({ undo: null }); }
+          set((s) => { const { [id]: _gone, ...organizers } = s.organizers; return { organizers }; });
           return true;
         } catch (err) {
           const back = queues.get(id)?.base ?? trip;
@@ -405,8 +632,16 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
       },
       updateStep: async (tripId, stepId, patch) =>
         !!(await edit(tripId, mapSteps((steps) => steps.map((s) => (s.id === stepId ? { ...s, ...patch } : s))), () => d.updateStep(stepId, patch))),
-      deleteStep: async (tripId, stepId) =>
-        !!(await edit(tripId, mapSteps((steps) => steps.filter((s) => s.id !== stepId)), () => d.deleteStep(stepId))),
+      async deleteStep(tripId, stepId) {
+        const ok = !!(await edit(tripId, mapSteps((steps) => steps.filter((s) => s.id !== stepId)), () => d.deleteStep(stepId)));
+        // The server has unhooked the step's bookings from it: so does the organizer kept here.
+        const q = orgQueues.get(tripId);
+        if (ok && q) {
+          q.base = { ...q.base, bookings: q.base.bookings.map((b) => (b.stepId === stepId ? { ...b, stepId: null } : b)) };
+          showOrg(tripId);
+        }
+        return ok;
+      },
       reorderSteps: async (tripId, ids) => !!(await edit(
         tripId,
         mapSteps((steps) => [...steps].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))),

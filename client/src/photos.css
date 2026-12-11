@@ -20,13 +20,14 @@
 @keyframes badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.96); } }
 
 /* ---- steps / photos tabs ---- */
-.trip-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-top: 22px; padding: 3px; border-radius: 12px; background: var(--surface); }
+.trip-tabs { position: relative; display: grid; grid-template-columns: repeat(var(--tabs, 2), minmax(0, 1fr)); margin-top: 22px; padding: 3px; border-radius: 12px; background: var(--surface); }
+/* the sliding pill: one tab wide, moved to the chosen one (`--tabs`, `--at` set by TripPanel) */
 .trip-tabs::before {
-  content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 9px; background: var(--paper);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--line); transition: transform 0.26s cubic-bezier(0.34, 1.25, 0.64, 1);
+  content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--tabs, 2)); border-radius: 9px; background: var(--paper);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--line); transform: translateX(calc(var(--at, 0) * 100%)); transition: transform 0.26s cubic-bezier(0.34, 1.25, 0.64, 1);
 }
-.trip-tabs[data-view='photos']::before { transform: translateX(100%); }
-.trip-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-weight: 600; font-size: 14px; transition: color 0.15s; }
+.trip-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 7px 8px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; transition: color 0.15s; }
+.trip-tabs button svg { flex: none; }
 .trip-tabs button[aria-selected='true'] { color: var(--ink); }
 .trip-tabs button:hover { color: var(--ink); }
 .trip-tabs .count { background: var(--sunk); }
