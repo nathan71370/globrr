@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { interiorPoint, mainBox, ringArea, type Box } from './countryGeo.ts';
 
 export type Country = { code: string; nameFr: string; nameEn: string; sovereign: boolean; continent: string };
+/** A country with where to look at it: `point` [lng, lat] inside its main landmass, `box` around that landmass. */
+export type CountryInfo = Country & { point: [number, number]; box: Box };
 
 type Ring = [number, number][];
 type Polygon = { rings: Ring[]; minLng: number; maxLng: number; minLat: number; maxLat: number };
@@ -62,6 +65,21 @@ export function countryCodeOfName(name: unknown): string | null {
   }
   return byName.get(key) ?? null;
 }
+let infos: CountryInfo[] | null = null;
+/** Every country with its point and box, worked out on first use. */
+export function countryInfos(): CountryInfo[] {
+  if (infos) return infos;
+  const { list, shapes } = load();
+  infos = list.map((c, i) => {
+    const polygons = shapes[i].polygons.map((p) => p.rings);
+    const main = polygons.reduce((a, b) => (ringArea(b[0]) > ringArea(a[0]) ? b : a));
+    const [lng, lat] = interiorPoint(main);
+    return { ...c, point: [round(lng), round(lat)], box: mainBox(polygons) };
+  });
+  return infos;
+}
+const round = (v: number) => Math.round(v * 1e5) / 1e5;
+
 /** The dataset file as served to the client. */
 export const countriesGeojson = (): string => load().raw;
 

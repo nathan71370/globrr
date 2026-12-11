@@ -7,6 +7,10 @@ export type MemberSummary = { userId: number; pseudo: string; avatarUrl: string 
 export type Stats = { trips: number; countries: string[]; km: number };
 export type MemberEntry = MemberSummary & { stats: Stats; planned: number };
 export type AppConfig = { tilesUrl: string; glyphsUrl: string };
+/** A country a member wishes to visit (ISO code of the bundled list). Public between members. */
+export type Wish = { code: string; note: string; createdAt: number };
+/** GET /api/countries: a country of the bundled list, `point` [lng, lat] inside its main landmass, `box` [[w, s], [e, n]] around it (e may exceed 180). */
+export type CountryInfo = { code: string; nameFr: string; nameEn: string; sovereign: boolean; continent: string; point: [number, number]; box: [[number, number], [number, number]] };
 
 /** A place found by name. `label` is the context line (region, country). */
 export type Place = { name: string; label: string; lat: number; lng: number; countryCode: string | null };

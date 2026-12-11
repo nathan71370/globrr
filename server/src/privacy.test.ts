@@ -13,7 +13,7 @@ import { createLocalAuth } from './local.ts';
 type Answer = { status: number; body: any; text: string };
 /** One signed-in member talking to the app. */
 type Client = (method: string, path: string, body?: unknown) => Promise<Answer>;
-type Seeded = { trip: number; step: number; booking: number; expense: number; todo: number; secrets: string[] };
+type Seeded = { user: number; trip: number; step: number; booking: number; expense: number; todo: number; secrets: string[] };
 
 async function send(app: Hono, method: string, path: string, body: unknown, headers: Record<string, string> = {}): Promise<{ res: Response; answer: Answer }> {
   const h = { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) };
@@ -57,6 +57,9 @@ async function localClients(app: Hono): Promise<Record<number, Client>> {
 /** One member's trip with private values no other answer could contain by chance, plus the totals derived from them. */
 async function seedMember(call: Client, pseudo: string, n: string): Promise<Seeded> {
   const tag = `SECRET-${pseudo.toUpperCase()}`;
+  const user = (await call('GET', '/api/me')).body.me.userId;
+  // A wish (public, but only its owner may change it). The pass itself writes to FR: in the caller's own list.
+  await call('PUT', '/api/wishlist/JP', { note: `${pseudo} wants Kyoto` });
   const trip = (await call('POST', '/api/trips', { title: `${pseudo} public trip`, startDate: '2027-05-01', endDate: '2027-05-09', notePublic: 'public note' })).body.trip.id;
   const step = (await call('POST', `/api/trips/${trip}/steps`, { name: 'Lisbon', lat: 38.72, lng: -9.14, note: 'public step note' })).body.trip.steps[0].id;
   // Also a finished trip, so stats and members have something to count.
@@ -71,7 +74,7 @@ async function seedMember(call: Client, pseudo: string, n: string): Promise<Seed
   const organizer = (await call('GET', `/api/trips/${trip}/organizer`)).body.organizer;
   const t = totalsOf(organizer);
   const derived = [t.total, t.paid, t.toPay, Math.abs(t.remaining!), ...Object.values(t.byCategory).filter((v) => v > 0)].map(String);
-  return { trip, step, booking, expense, todo, secrets: [tag, 'XPF', 'stays.example.com', ...amounts, ...derived] };
+  return { user, trip, step, booking, expense, todo, secrets: [tag, 'XPF', 'stays.example.com', ...amounts, ...derived] };
 }
 
 /** Every /api/ route the app answers, as `METHOD path`. */
@@ -85,11 +88,12 @@ function apiRoutes(app: Hono): { method: string; path: string }[] {
 }
 
 /** The path with the owner's ids put in; throws on any parameter it does not know, so a new one is taught here. */
-function fill(path: string, s: Pick<Seeded, 'trip' | 'step' | 'booking' | 'expense' | 'todo'>): string {
-  const ids: Record<string, number> = { trips: s.trip, steps: s.step, bookings: s.booking, expenses: s.expense, todos: s.todo };
+function fill(path: string, s: Pick<Seeded, 'user' | 'trip' | 'step' | 'booking' | 'expense' | 'todo'>): string {
+  const ids: Record<string, number> = { users: s.user, trips: s.trip, steps: s.step, bookings: s.booking, expenses: s.expense, todos: s.todo };
   const out = path.replace(/\/([a-z]+)\/:(\w+)/g, (whole, seg: string, param: string) => {
     if (param === 'id' && seg in ids) return `/${seg}/${ids[seg]}`;
     if (seg === 'photos' && param === 'photoId') return `/${seg}/some-photo`;
+    if (seg === 'wishlist' && param === 'code') return `/${seg}/FR`;
     return whole;
   });
   if (out.includes(':')) throw new Error(`privacy.test.ts: teach fill() the parameters of ${path}`);
@@ -116,7 +120,9 @@ async function noLeak(app: Hono, clients: Record<number, Client>) {
   const camille = await seedMember(clients[1], 'Camille', '13');
   const bob = await seedMember(clients[2], 'Bob', '57');
   const organizerOf = async (userId: number, trip: number) => (await clients[userId]('GET', `/api/trips/${trip}/organizer`)).body;
-  const before = [await organizerOf(1, camille.trip), await organizerOf(2, bob.trip)];
+  const wishesOf = async (userId: number) => (await clients[userId]('GET', '/api/wishlist')).body.wishes.filter((w: { code: string }) => w.code === 'JP');
+  const before = [await organizerOf(1, camille.trip), await organizerOf(2, bob.trip), await wishesOf(1), await wishesOf(2)];
+  assert.equal(before[2][0].note, 'Camille wants Kyoto');
   // Sanity: the owner does see the values the test looks for.
   assert.ok(camille.secrets.every((v) => JSON.stringify(before[0]).includes(v) || /^\d+$/.test(v)));
   for (const [viewer, owner, data] of [[2, 1, camille], [1, 2, bob], [3, 1, camille], [3, 2, bob]] as const) {
@@ -125,19 +131,21 @@ async function noLeak(app: Hono, clients: Record<number, Client>) {
     for (const answer of answers)
       for (const v of data.secrets) assert.equal(answer.includes(v), false, `member ${viewer} sees "${v}" in ${answer.slice(0, 300)}`);
   }
-  assert.deepEqual([await organizerOf(1, camille.trip), await organizerOf(2, bob.trip)], before);
+  assert.deepEqual([await organizerOf(1, camille.trip), await organizerOf(2, bob.trip), await wishesOf(1), await wishesOf(2)], before);
 }
 
 test('fill() puts the ids in and refuses a parameter it does not know', () => {
-  const s = { trip: 1, step: 2, booking: 3, expense: 4, todo: 5 };
+  const s = { user: 7, trip: 1, step: 2, booking: 3, expense: 4, todo: 5 };
   assert.equal(fill('/api/trips/:id/photos/:photoId', s), '/api/trips/1/photos/some-photo');
+  assert.equal(fill('/api/users/:id/wishlist', s), '/api/users/7/wishlist');
+  assert.equal(fill('/api/wishlist/:code', s), '/api/wishlist/FR');
   assert.equal(fill('/api/todos/:id', s), '/api/todos/5');
   for (const path of ['/api/wishes/:id', '/api/trips/:tripId', '/api/:kind', '/api/trips/:id/:what']) assert.throws(() => fill(path, s), /teach fill/, path);
 });
 
 test('the route list covers the organizer and the photo parameter is known', () => {
   const routes = apiRoutes(rig().app).map((x) => `${x.method} ${x.path}`);
-  for (const want of ['GET /api/trips/:id/organizer', 'GET /api/trips', 'GET /api/members', 'GET /api/trips/:id/photos/:photoId', 'PATCH /api/bookings/:id', 'PUT /api/trips/:id/todos/order'])
+  for (const want of ['GET /api/trips/:id/organizer', 'GET /api/trips', 'GET /api/members', 'GET /api/trips/:id/photos/:photoId', 'PATCH /api/bookings/:id', 'PUT /api/trips/:id/todos/order', 'GET /api/users/:id/wishlist', 'PUT /api/wishlist/:code', 'DELETE /api/wishlist/:code'])
     assert.ok(routes.includes(want), want);
 });
 

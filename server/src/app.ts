@@ -14,6 +14,7 @@ import { registerOrganizer } from './organizer.ts';
 import { registerPhotos, type Albums } from './photos.ts';
 import { registerSocial } from './social.ts';
 import { registerTrips } from './trips.ts';
+import { registerWishlist } from './wishlist.ts';
 import type { Geocoder } from './types.ts';
 
 export const DEFAULT_TILES_URL = 'https://tiles.openfreemap.org/planet';
@@ -170,4 +171,4 @@ const CTX = new WeakMap<Hono, Ctx>();
 export const ctxOf = (app: Hono): Ctx => CTX.get(app)!;
 
 /** Route modules, added as features come. */
-const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerImport];
+const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerImport, registerWishlist];

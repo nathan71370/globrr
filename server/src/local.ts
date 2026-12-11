@@ -68,6 +68,9 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
       expires_at INTEGER NOT NULL,
       used_at INTEGER
     );
+    -- A deleted account takes its wishlist with it (the table belongs to db.ts; made here too in case this runs first).
+    CREATE TABLE IF NOT EXISTS wishlist (user_id INTEGER NOT NULL, country_code TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, PRIMARY KEY (user_id, country_code));
+    CREATE TRIGGER IF NOT EXISTS users_delete_wishlist AFTER DELETE ON users BEGIN DELETE FROM wishlist WHERE user_id = OLD.id; END;
   `);
   const userByPseudo = (pseudo: string) => db.prepare('SELECT * FROM users WHERE pseudo = ?').get(pseudo) as User | undefined;
   const userById = (id: number) => db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined;

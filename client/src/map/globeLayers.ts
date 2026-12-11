@@ -14,12 +14,13 @@ const ACCENT = '#f5b921';
 const ACCENT_INK = '#2a1f00';
 
 const INK = {
-  light: { ...PALETTE.light, route: '#0a0a0a', planned: '#666666', dot: '#ffffff', hatch: [10, 10, 10, 120], casing: '#ffffff', halo: '#ffffff' },
-  dark: { ...PALETTE.dark, route: '#ffffff', planned: '#a3a3a3', dot: '#000000', hatch: [255, 255, 255, 110], casing: '#000000', halo: '#000000' },
+  light: { ...PALETTE.light, route: '#0a0a0a', planned: '#666666', dot: '#ffffff', hatch: [10, 10, 10, 120], stipple: [10, 10, 10, 190], wash: 0.07, casing: '#ffffff', halo: '#ffffff' },
+  dark: { ...PALETTE.dark, route: '#ffffff', planned: '#a3a3a3', dot: '#000000', hatch: [255, 255, 255, 110], stipple: [255, 255, 255, 170], wash: 0.09, casing: '#000000', halo: '#000000' },
 } as const;
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 const HATCH = 'globrr-hatch';
+const STIPPLE = 'globrr-stipple';
 /** Layer ids the map listens to for clicks, top first. */
 export const DOT_LAYERS = ['sel-dots', 'trip-dots'];
 export const LINE_LAYERS = ['sel-line', 'sel-line-planned', 'trip-lines', 'trip-lines-planned'];
@@ -38,6 +39,17 @@ function hatch(rgba: readonly number[]): { width: number; height: number; data: 
   return { width: size, height: size, data };
 }
 
+/** Wished countries: a light pencil stipple, one dot every 8 px (drawn at twice the pixel density), lighter than the hatching. */
+function stipple(rgba: readonly number[]): { width: number; height: number; data: Uint8Array } {
+  const size = 16;
+  const data = new Uint8Array(size * size * 4);
+  // two dots per tile, offset on alternate rows, each 2×2 device pixels
+  for (const [cx, cy] of [[3, 3], [11, 11]]) {
+    for (let y = cy; y < cy + 2; y++) for (let x = cx; x < cx + 2; x++) data.set(rgba, (y * size + x) * 4);
+  }
+  return { width: size, height: size, data };
+}
+
 const width = (base: number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], 1, base, 6, base * 1.4];
 
 /** Globrr's own layers in a theme, bottom first. The `countries-` ones go under the base map's borders and labels. */
@@ -52,6 +64,12 @@ export function globrrLayers(theme: Theme): LayerSpecification[] {
   return [
     // Plain land, only shown when the tiles are unreachable (the background then turns to water).
     { id: 'countries-land', type: 'fill', source: 'countries', layout: { visibility: 'none' }, paint: { 'fill-color': c.land } },
+    // Wished countries: a faint wash under a pencil stipple, lighter than the hatching of visited ones.
+    { id: 'countries-wished-wash', type: 'fill', source: 'countries', filter: ['in', ['get', 'code'], ['literal', []]], paint: { 'fill-color': c.route, 'fill-opacity': c.wash } },
+    {
+      id: 'countries-wished', type: 'fill', source: 'countries', filter: ['in', ['get', 'code'], ['literal', []]],
+      paint: { 'fill-pattern': STIPPLE, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 1, 8, 0.4] },
+    },
     {
       id: 'countries-visited', type: 'fill', source: 'countries', filter: ['in', ['get', 'code'], ['literal', []]],
       paint: { 'fill-pattern': HATCH, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 1, 8, 0.45] },
@@ -90,9 +108,16 @@ export function globrrLayers(theme: Theme): LayerSpecification[] {
   ];
 }
 
+/** Wished countries, stippled; a country already visited keeps its hatching alone. */
+export function showWished(map: MapLibre, wished: string[], visited: string[]): void {
+  const shown = wished.filter((c) => !visited.includes(c));
+  for (const id of ['countries-wished-wash', 'countries-wished']) if (map.getLayer(id)) map.setFilter(id, ['in', ['get', 'code'], ['literal', shown]]);
+}
+
 /** Adds the countries and trips sources and layers to the current style. */
 export function installLayers(map: MapLibre, theme: Theme): void {
   if (!map.hasImage(HATCH)) map.addImage(HATCH, hatch(INK[theme].hatch), { pixelRatio: 2 });
+  if (!map.hasImage(STIPPLE)) map.addImage(STIPPLE, stipple(INK[theme].stipple), { pixelRatio: 2 });
   map.addSource('countries', { type: 'geojson', data: EMPTY });
   map.addSource('trip-lines', { type: 'geojson', data: EMPTY });
   map.addSource('trip-points', { type: 'geojson', data: EMPTY });
@@ -127,6 +152,7 @@ export function applyTheme(map: MapLibre, theme: Theme, base: StyleSpecification
   }
   if (base.sky) map.setSky(base.sky);
   if (map.hasImage(HATCH)) map.updateImage(HATCH, hatch(INK[theme].hatch));
+  if (map.hasImage(STIPPLE)) map.updateImage(STIPPLE, stipple(INK[theme].stipple));
 }
 
 /** Feeds the trips (and the countries they tint) to the layers added by `installLayers`. */

@@ -21,6 +21,8 @@ export type GlobeViewState = {
   focus: Focus;
   /** placing a step: a click on the globe reports the point instead of selecting */
   picking: boolean;
+  /** countries this owner wishes to visit (stippled, lighter than visited ones) */
+  wished: string[];
 };
 
 export type GlobeHandlers = {
@@ -29,23 +31,27 @@ export type GlobeHandlers = {
   onPick?(lat: number, lng: number): void;
 };
 
-export const globeView = createStore<GlobeViewState>(() => ({ active: false, owner: null, trips: null, selectedId: null, focus: null, picking: false }));
+export const globeView = createStore<GlobeViewState>(() => ({
+  active: false, owner: null, trips: null, selectedId: null, focus: null, picking: false,
+  wished: [],
+}));
+const NO_WISHES: string[] = [];
 export const useGlobeView = <T,>(selector: (s: GlobeViewState) => T): T => useStore(globeView, selector);
 
 /** The handlers of the screen showing the globe, read by the map's own event listeners. */
 export const globeHandlers: { current: GlobeHandlers | null } = { current: null };
 
-type Props = Omit<GlobeViewState, 'active' | 'picking'> & GlobeHandlers;
+type Props = Pick<GlobeViewState, 'owner' | 'trips' | 'selectedId' | 'focus'> & Partial<Pick<GlobeViewState, 'wished'>> & GlobeHandlers;
 
-/** Puts the globe behind the screen that renders it, showing these trips. Renders nothing itself. */
-export function GlobeView({ owner, trips, selectedId, focus, onSelectTrip, onSelectStep, onPick }: Props) {
+/** Puts the globe behind the screen that renders it, showing these trips (and wished countries). Renders nothing itself. */
+export function GlobeView({ owner, trips, selectedId, focus, wished = NO_WISHES, onSelectTrip, onSelectStep, onPick }: Props) {
   const handlers = useRef<GlobeHandlers>({ onSelectTrip, onSelectStep, onPick });
   handlers.current = { onSelectTrip, onSelectStep, onPick };
   const picking = !!onPick;
 
   useLayoutEffect(() => {
-    globeView.setState({ active: true, owner, trips, selectedId, focus, picking });
-  }, [owner, trips, selectedId, focus, picking]);
+    globeView.setState({ active: true, owner, trips, selectedId, focus, picking, wished });
+  }, [owner, trips, selectedId, focus, picking, wished]);
   useLayoutEffect(() => {
     const mine: GlobeHandlers = {
       onSelectTrip: (id) => handlers.current.onSelectTrip(id),

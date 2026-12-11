@@ -6,6 +6,7 @@ import './index.css';
 import './photos.css';
 import './import.css';
 import './organizer.css';
+import './wishlist.css';
 import { App } from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

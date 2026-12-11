@@ -22,6 +22,9 @@ describe('parse', () => {
     expect(parse('#/trip/')).toEqual({ name: 'home' });
     expect(parse('#/trip/abc/edit')).toEqual({ name: 'home' });
   });
+  test('the wishlist', () => {
+    expect(parse('#/wishlist')).toEqual({ name: 'wishlist' });
+  });
   test('members and settings', () => {
     expect(parse('#/members')).toEqual({ name: 'members' });
     expect(parse('#/settings')).toEqual({ name: 'settings' });

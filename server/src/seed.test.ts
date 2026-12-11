@@ -122,3 +122,20 @@ test('seed: the planned trip has an organizer (budget, bookings with a link and 
   assert.ok(t.remaining !== null && t.remaining > 0, 'the demo stays under budget');
   assert.ok(t.paid > 0 && t.toPay > 0);
 });
+
+test('seed: Camille and Bob wish for a few countries, Alice for none; every code is in the list', async () => {
+  const { countryByCode } = await import('./countries.ts');
+  const db = openDb(':memory:');
+  await seed(db, { mode: 'oidc', now: NOW });
+  const rows = db.prepare('SELECT user_id, country_code, note FROM wishlist ORDER BY user_id').all() as { user_id: number; country_code: string; note: string }[];
+  const of = (id: number) => rows.filter((r) => r.user_id === id).map((r) => r.country_code);
+  assert.ok(of(1).length >= 4 && of(2).length >= 3, JSON.stringify(rows));
+  assert.deepEqual(of(3), []);
+  for (const r of rows) assert.ok(countryByCode(r.country_code), r.country_code);
+  // a non-sovereign entity, so the "all countries" draw is seen to leave it out
+  assert.ok(of(1).some((c) => countryByCode(c)!.sovereign === false));
+  // single user: everything goes to them, without clashing
+  const solo = openDb(':memory:');
+  await seed(solo, { mode: 'none', now: NOW });
+  assert.ok(n(solo, 'wishlist') >= of(1).length);
+});

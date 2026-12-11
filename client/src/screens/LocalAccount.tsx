@@ -3,6 +3,7 @@ import { api, ApiError } from '../api.ts';
 import { inviteLink } from '../auth.ts';
 import { msgs, useT } from '../i18n.ts';
 import { appStore, useMe } from '../store.ts';
+import { wishStore } from '../wishes.ts';
 import type { MemberSummary } from '../types.ts';
 
 const M = msgs(
@@ -114,7 +115,7 @@ export function LocalAccount() {
           <button type="submit" className="btn" disabled={busy}>{busy ? t.saving : t.changePassword}</button>
         </form>
       </section>
-      <button type="button" className="btn btn-quiet" onClick={() => void appStore.getState().flushDelete().finally(() => api.logout()).finally(() => { appStore.getState().clear(); location.reload(); })}>{t.logout}</button>
+      <button type="button" className="btn btn-quiet" onClick={() => void appStore.getState().flushDelete().finally(() => api.logout()).finally(() => { appStore.getState().clear(); wishStore.getState().clear(); location.reload(); })}>{t.logout}</button>
     </>
   );
 }

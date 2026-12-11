@@ -78,6 +78,17 @@ export function openDb(path: string): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS todos_trip ON todos (trip_id, position);
   `);
+  // The wishlist (milestone 4), gained in place by an existing database. No foreign key to users: accounts live in
+  // the identity provider or in local.ts, whose deletion trigger takes the wishes with an account.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS wishlist (
+      user_id INTEGER NOT NULL,
+      country_code TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, country_code)
+    );
+  `);
   // Columns added after milestone 1: an existing database gains them in place.
   addColumn(db, 'trips', 'album_url', 'TEXT');
   addColumn(db, 'steps', 'album_url', 'TEXT');

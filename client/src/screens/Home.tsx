@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, usePhone } from '../components/Sheet.tsx';
 import { count, yearOf } from '../format.ts';
 import { stepName } from '../editing.ts';
@@ -12,6 +12,8 @@ import { NewTrip } from './NewTrip.tsx';
 import { TripEditor, type Placing } from './TripEditor.tsx';
 import { TripPanel } from './TripPanel.tsx';
 import { Avatar } from '../components/Avatar.tsx';
+import { MemberWishes } from '../components/MemberWishes.tsx';
+import { useWishes, wishedCodes, wishStore } from '../wishes.ts';
 
 const M = msgs(
   {
@@ -128,6 +130,10 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   const creating = !owner && route.name === 'new';
 
   useEffect(() => { void appStore.getState().loadTrips(owner?.userId); }, [owner?.userId]);
+  // Wished countries, stippled on the globe: mine, or the member's.
+  const wishes = useWishes((s) => (owner ? s.of[owner.userId] : s.mine));
+  const wished = useMemo(() => wishedCodes(wishes), [wishes]);
+  useEffect(() => { if (!owner) void wishStore.getState().loadMine(); }, [owner]);
   const shownId = useRef(selectedId);
   useEffect(() => {
     if (shownId.current === selectedId) return; // on arrival: already in `focus`
@@ -193,6 +199,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
             <TripList trips={trips} t={t} base={base} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
           </>
         )}
+        {owner && <MemberWishes userId={owner.userId} pseudo={owner.pseudo} />}
       </>
     );
   }
@@ -205,7 +212,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     <div className="home" data-placing={placing ? 'true' : undefined}>
       <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? (owner ? t.globeOf(owner.pseudo) : t.panel)}>{body}</Sheet>
       <GlobeView
-        owner={ownerId} trips={trips} selectedId={selectedId ?? hovered} focus={focus}
+        owner={ownerId} trips={trips} selectedId={selectedId ?? hovered} focus={focus} wished={wished}
         onPick={placing && editing ? pick : undefined}
         onSelectTrip={(id) => go(`${base}/trip/${id}`)}
         onSelectStep={(tripId, id) => {

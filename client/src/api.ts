@@ -7,7 +7,7 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AppConfig, Booking, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
+import type { AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl'>;
@@ -97,6 +97,12 @@ export const api = {
   updateTodo: async (id: number, b: Partial<Omit<Todo, 'id'>>): Promise<Todo> => (await call<{ todo: Todo }>('PATCH', `/api/todos/${id}`, b)).todo,
   deleteTodo: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/todos/${id}`, undefined, true); },
   reorderTodos: async (tripId: number, ids: number[]): Promise<Todo[]> => (await call<{ todos: Todo[] }>('PUT', `/api/trips/${tripId}/todos/order`, { ids })).todos,
+  // The wishlist: mine (edited), another member's (read-only), and the countries with where to look at them.
+  wishlist: async (): Promise<Wish[]> => (await call<{ wishes: Wish[] }>('GET', '/api/wishlist')).wishes,
+  userWishlist: async (userId: number): Promise<Wish[]> => (await call<{ wishes: Wish[] }>('GET', `/api/users/${userId}/wishlist`)).wishes,
+  putWish: async (code: string, note?: string): Promise<Wish> => (await call<{ wish: Wish }>('PUT', `/api/wishlist/${encodeURIComponent(code)}`, note === undefined ? {} : { note })).wish,
+  deleteWish: async (code: string): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/wishlist/${encodeURIComponent(code)}`); },
+  countryList: async (): Promise<CountryInfo[]> => (await call<{ countries: CountryInfo[] }>('GET', '/api/countries')).countries,
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
 /** One photo's image, through Globrr (same origin: the session cookie goes with it; the browser caches it). */

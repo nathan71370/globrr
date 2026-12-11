@@ -17,6 +17,7 @@ export function Stage() {
   const selectedId = useGlobeView((s) => s.selectedId);
   const focus = useGlobeView((s) => s.focus);
   const picking = useGlobeView((s) => s.picking);
+  const wished = useGlobeView((s) => s.wished);
   const config = useApp((s) => s.config);
   const theme = useTheme();
   const phone = usePhone();
@@ -35,6 +36,7 @@ export function Stage() {
       {wanted && config !== undefined && (
         <Globe
           active={active} owner={owner} trips={trips} selectedId={selectedId} focus={focus} picking={picking}
+          wished={wished}
           theme={theme} tilesUrl={config?.tilesUrl ?? null} glyphsUrl={config?.glyphsUrl} inset={inset}
         />
       )}

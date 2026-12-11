@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Map as MapLibre } from 'maplibre-gl';
 import { msgs, useT } from '../i18n.ts';
 import { appStore, useApp, type Owner } from '../store.ts';
+import { countryTints } from './layers.ts';
 import type { Trip } from '../types.ts';
 import { fitBox, tripBounds } from './camera.ts';
 import { createCameraMemory, planCamera, type CameraPlan } from './cameraMemory.ts';
 import { allSteps, createGlobe, pad, WORLD_CENTER, worldZoom, type GlobeMap, type Inset } from './createGlobe.ts';
-import { applyTheme, showCountries, showTilesDown, showTrips, type Theme } from './globeLayers.ts';
-import type { Focus } from './globeView.ts';
+import { applyTheme, showCountries, showTilesDown, showTrips, showWished, type Theme } from './globeLayers.ts';
+import type { Focus, GlobeViewState } from './globeView.ts';
 import { mapStyle } from './style.ts';
 
 const M = msgs(
@@ -31,7 +32,7 @@ type Props = {
   glyphsUrl?: string;
   /** Room taken over the map by other panels (the phone's bottom sheet), kept clear when flying. */
   inset?: Inset;
-};
+} & Pick<GlobeViewState, 'wished'>;
 
 const TILE_RETRY_MS = 20_000;
 const TILE_RETRY_MAX_MS = 5 * 60_000;
@@ -55,7 +56,7 @@ function frame(map: MapLibre, points: { lat: number; lng: number }[], inset: Ins
  * The trips on a MapLibre globe. Mounted once for the whole session (by Stage): the camera, the style and the
  * loaded tiles stay across screens, members, languages and themes.
  */
-export function Globe({ active, owner, trips, selectedId, focus, picking, theme, tilesUrl, glyphsUrl, inset }: Props) {
+export function Globe({ active, owner, trips, selectedId, focus, picking, theme, tilesUrl, glyphsUrl, inset, wished }: Props) {
   const t = useT(M);
   const box = useRef<HTMLDivElement>(null);
   const globe = useRef<GlobeMap | null>(null);
@@ -70,8 +71,8 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   const countries = useApp((s) => s.countries);
   const shown = trips ?? NO_TRIPS;
   // Latest props, read by the map's own listeners.
-  const live = useRef({ shown, selectedId, theme, tilesDown, picking, countries });
-  live.current = { shown, selectedId, theme, tilesDown, picking, countries };
+  const live = useRef({ shown, selectedId, theme, tilesDown, picking, countries, wished });
+  live.current = { shown, selectedId, theme, tilesDown, picking, countries, wished };
   /** what the map is drawn with (it lags behind the props while hidden) */
   const drawn = useRef({ theme, tilesUrl, glyphsUrl });
 
@@ -85,6 +86,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
         showTrips(g.map, l.shown, l.selectedId);
         showTilesDown(g.map, l.theme, l.tilesDown);
         if (l.countries) showCountries(g.map, l.countries);
+        showWished(g.map, l.wished, countryTints(l.shown).visited);
         setReady(true);
       },
       onTilesDown: setTilesDown,
@@ -136,6 +138,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
     if (!stale || !g) return;
     return g.whenDrawn(() => setStale(false));
   }, [stale, owner, shown]);
+  useEffect(() => { if (ready && active && globe.current) showWished(globe.current.map, wished, countryTints(shown).visited); }, [ready, active, wished, shown]);
   useEffect(() => { if (ready && active && globe.current) showTilesDown(globe.current.map, drawn.current.theme, tilesDown); }, [ready, active, theme, tilesDown]);
   useEffect(() => {
     const g = globe.current;

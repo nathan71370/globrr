@@ -1,5 +1,5 @@
 // Demo data: `npm run seed` fills an empty database with three invented members and eight trips; the dated planned
-// trip also gets the owner's private organizer (budget, bookings, expenses, todos, note).
+// trip also gets the owner's private organizer (budget, bookings, expenses, todos, note); Camille and Bob wish for a few countries.
 // Everything here is made up. Dates are relative to the day the seed runs, so one trip is always
 // ongoing and two are planned (one of them without dates).
 //
@@ -108,6 +108,20 @@ const TRIPS: Demo[] = [
   ] },
 ];
 
+/** Countries the members wish to visit (Alice has none: the empty state). Greenland is not sovereign. */
+const WISHES: { owner: 1 | 2; code: string; note?: string }[] = [
+  { owner: 1, code: 'IS', note: 'Northern lights, in winter' },
+  { owner: 1, code: 'PE', note: 'The Inca trail' },
+  { owner: 1, code: 'NZ' },
+  { owner: 1, code: 'GL', note: 'Icebergs in Ilulissat' },
+  { owner: 1, code: 'VN' },
+  { owner: 1, code: 'MA', note: 'Atlas mountains' },
+  { owner: 2, code: 'AR', note: 'Patagonia' },
+  { owner: 2, code: 'NO' },
+  { owner: 2, code: 'KE', note: 'A safari' },
+  { owner: 2, code: 'IS' },
+];
+
 const MEMBERS = [{ id: 1, pseudo: 'Camille', admin: 1 }, { id: 2, pseudo: 'Bob', admin: 0 }, { id: 3, pseudo: 'Alice', admin: 0 }];
 
 /** `YYYY-MM-DD` of the calendar day `days` from `now`, on the server's own calendar like the API. */
@@ -152,6 +166,8 @@ export async function seed(db: DatabaseSync, opts: { mode: AuthMode; now?: numbe
       const stepIds = t.stops.map((s, pos) => Number(insertStep.run(tripId, pos, s.name, s.lat, s.lng, countryAt(s.lat, s.lng), day(s.arrive), day(s.leave), s.note ?? '', s.album ?? null).lastInsertRowid));
       if (t.plan) insertPlan(db, tripId, t.plan, stepIds, day);
     });
+    const wish = db.prepare('INSERT OR IGNORE INTO wishlist (user_id, country_code, note, created_at) VALUES (?, ?, ?, ?)');
+    WISHES.forEach((w, i) => wish.run(mode === 'none' ? 1 : w.owner, w.code, w.note ?? '', now - (WISHES.length - i) * 60_000));
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');

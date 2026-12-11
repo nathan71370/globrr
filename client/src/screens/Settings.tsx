@@ -1,6 +1,7 @@
 import { LangSwitch } from '../components/LangSwitch.tsx';
 import { msgs, useT } from '../i18n.ts';
 import { appStore, useMe } from '../store.ts';
+import { wishStore } from '../wishes.ts';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { LocalAccount } from './LocalAccount.tsx';
 
@@ -34,7 +35,7 @@ export function Settings() {
         <a className="btn btn-small" href="#/import">{t.importGo}</a>
       </section>
       {me.authMode === 'local' && <LocalAccount />}
-      {me.logoutHref && <form method="post" action={me.logoutHref} onSubmit={() => appStore.getState().clear()}><button className="btn btn-quiet">{t.logout}</button></form>}
+      {me.logoutHref && <form method="post" action={me.logoutHref} onSubmit={() => { appStore.getState().clear(); wishStore.getState().clear(); }}><button className="btn btn-quiet">{t.logout}</button></form>}
     </div>
   );
 }

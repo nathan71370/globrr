@@ -1,0 +1,60 @@
+/* The wishlist (screens/Wishlist.tsx) and a member's wishes on their profile. A list to tick through, in neutral
+   black and white; the wished countries are stippled on the globe beside it. */
+
+.wishlist .panel-head { gap: 10px; }
+.wish-stats { min-height: 24px; }
+.wish-hint { color: var(--muted); font-size: 14px; text-wrap: pretty; }
+.wish-search { margin: 0 0 6px; }
+.wish-search .search-input { padding-right: 38px; }
+.wish-search-clear { position: absolute; top: 50%; right: 8px; display: grid; place-items: center; width: 26px; height: 26px; margin-top: -13px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.wish-search-clear:hover { background: var(--sunk); color: var(--ink); }
+.wish-empty { padding: 20px 0; font-size: 14px; }
+
+.wish-group { margin-top: 6px; }
+/* continent names stay on top of their list while it scrolls past */
+.wish-group-title {
+  position: sticky; top: -28px; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0 -24px; padding: 18px 24px 6px;
+  background: var(--paper); font: 700 15px/1.2 var(--display); letter-spacing: -0.01em;
+}
+.wish-mine .wish-group-title { position: static; }
+.wish-list { display: grid; margin: 0 -12px; }
+.wish-item { border-radius: 12px; }
+.wish-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; border-radius: 12px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.wish-row:hover { background: var(--surface); }
+.wish-box { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.wish-tick {
+  display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--line); border-radius: 50%; color: transparent;
+  transition: background-color 0.16s, border-color 0.16s, color 0.16s;
+}
+.wish-tick svg { transform: scale(0.4); transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.wish-row:hover .wish-tick { border-color: var(--muted); }
+.wish-box:checked + .wish-tick { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.wish-box:checked + .wish-tick svg { transform: none; }
+.wish-box:focus-visible + .wish-tick { outline: 2px solid var(--action); outline-offset: 2px; }
+.wish-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wish-item[data-wished] .wish-name { font-weight: 600; }
+.wish-visited { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+/* a wish's note, under its name, typed in place */
+.wish-note {
+  display: block; width: calc(100% - 46px); margin: -6px 0 6px 46px; padding: 3px 8px; border: 1px dashed transparent; border-radius: 8px;
+  background: transparent; color: var(--muted); font-size: 13.5px; transition: border-color 0.12s, background-color 0.12s, color 0.12s;
+}
+.wish-note::placeholder { color: var(--muted); opacity: 0.7; }
+.wish-note:hover { border-color: var(--line); }
+.wish-note:focus { outline: none; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); }
+.wish-mine .wish-list { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+
+/* ---- a member's wishes, on their profile ---- */
+.member-wishes { margin-top: 26px; }
+.member-wishes-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font: 700 18px/1.2 var(--display); letter-spacing: -0.01em; }
+.wish-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.wish-tag { display: grid; max-width: 100%; padding: 6px 12px; border-radius: 12px; background: var(--surface); font-size: 14px; font-weight: 600; }
+.wish-tag-note { overflow: hidden; color: var(--muted); font-size: 12.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.wish-none { font-size: 14px; }
+
+@media (max-width: 760px) {
+  .wish-group-title { top: -2px; margin: 0 -18px; padding: 14px 18px 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wish-tick, .wish-tick svg { transition: none; }
+}
