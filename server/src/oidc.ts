@@ -10,8 +10,8 @@ import { parseDevMembers, type Member, type MembersResolver } from './members.ts
  * (`sub`). Ids are given once, at the first sign-in, and never change:
  *
  * - a `sub` that is a canonical positive integer below FIRST_ALLOCATED_ID ("1", "42"; not "007") keeps
- *   that integer, unless it already belongs to someone from another issuer. Installations that were
- *   keyed by a provider's numeric ids thus keep every library where it is;
+ *   that integer, unless it already belongs to someone from another issuer, so data keyed by a
+ *   provider's numeric ids stays attached to the same person;
  * - any other `sub` gets a fresh id at or above FIRST_ALLOCATED_ID, above every id already mapped and
  *   every id found in the data.
  *

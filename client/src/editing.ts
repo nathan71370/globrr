@@ -23,8 +23,15 @@ export const stepName = (index: number, lang: Lang): string => `${lang === 'fr' 
 export const dateInput = (value: string): string | null => value || null;
 
 const MAX_NAME = 120;
-/** A found place's name as a step name: trimmed and cut to the server's 120 characters (never mid-character). */
-export const placeName = (name: string): string => Array.from(name.trim()).slice(0, MAX_NAME).join('').trim();
+/** A found place's name as a step name: trimmed and cut to the server's 120 UTF-16 units (never through a surrogate pair). */
+export function placeName(name: string): string {
+  let out = '';
+  for (const ch of name.trim()) {
+    if (out.length + ch.length > MAX_NAME) break;
+    out += ch;
+  }
+  return out.trim();
+}
 
 /** Whether a day (`YYYY-MM-DD`, or none) is inside the allowed days. */
 export function checkDay(day: string | null, min: string | undefined, max: string | undefined): 'ok' | 'early' | 'late' {

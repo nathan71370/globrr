@@ -16,12 +16,22 @@ test('dataset', () => {
 test('countryAt', () => {
   assert.equal(countryAt(35.68, 139.76), 'JP');     // Tokyo
   assert.equal(countryAt(48.85, 2.35), 'FR');       // Paris
-  assert.equal(countryAt(-21.11, 55.53), 'FR');     // Réunion folds into France
+  assert.equal(countryAt(-21.11, 55.53), 'FR');     // Reunion folds into France
   assert.equal(countryAt(64.18, -51.72), 'GL');     // Nuuk
   assert.equal(countryAt(38.69, -9.22), 'PT');      // Lisbon waterfront, on the coast
   assert.equal(countryAt(43.7384, 7.4246), 'MC');   // Monaco
   assert.equal(countryAt(0, -30), null);            // mid-Atlantic
   assert.equal(countryAt(91, 0), null);             // out of range does not throw
+});
+
+test('countryAt: Fiji on both sides of the antimeridian', () => {
+  assert.equal(countryAt(-17.8, 178.0), 'FJ');
+  assert.equal(countryAt(-16.8, -179.9), 'FJ');
+});
+
+test('countryAt: a hole is not part of the country around it', () => {
+  assert.equal(countryAt(-29.31, 27.48), 'LS');   // Maseru, inside South Africa's outline but in Lesotho
+  assert.equal(countryAt(-29.12, 26.21), 'ZA');   // Bloemfontein
 });
 
 test('GET /api/countries.geojson', async () => {

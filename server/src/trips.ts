@@ -62,6 +62,22 @@ const NAME = m('Le nom doit faire entre 1 et 120 caractères.', 'The name must b
 function checkRange(start: string | null, end: string | null) {
   if (start && end && end < start) bad(m('La fin ne peut pas précéder le début.', 'The end cannot be before the start.'));
 }
+function checkStay(arrive: string | null, leave: string | null) {
+  if (arrive && leave && leave < arrive) bad(m('Le départ ne peut pas précéder l’arrivée.', 'Leaving cannot be before arriving.'));
+}
+
+/** Runs `fn` as one transaction: all its writes land together or none do. */
+function atomically<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
 
 export function registerTrips(app: Hono, ctx: Ctx): void {
   const { db, now } = ctx;
@@ -133,10 +149,13 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const arrive = has(b, 'arriveDate') ? date(b.arriveDate) : null;
     const leave = has(b, 'leaveDate') ? date(b.leaveDate) : null;
     const n = has(b, 'note') ? note(b.note) : '';
-    const pos = (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM steps WHERE trip_id = ?').get(tid) as Row).p;
-    db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(tid, pos, name, lat, lng, countryAt(lat, lng), arrive, leave, n);
-    touch(tid);
+    checkStay(arrive, leave);
+    atomically(db, () => {
+      const pos = (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM steps WHERE trip_id = ?').get(tid) as Row).p;
+      db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(tid, pos, name, lat, lng, countryAt(lat, lng), arrive, leave, n);
+      touch(tid);
+    });
     return c.json({ trip: tripJson(tid) }, 201);
   }));
 
@@ -154,18 +173,23 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const arrive = has(b, 'arriveDate') ? date(b.arriveDate) : cur.arrive_date;
     const leave = has(b, 'leaveDate') ? date(b.leaveDate) : cur.leave_date;
     const n = has(b, 'note') ? note(b.note) : cur.note;
+    checkStay(arrive, leave);
     const moved = lat !== cur.lat || lng !== cur.lng;
-    db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ? WHERE id = ?')
-      .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, sid);
-    touch(cur.trip_id);
+    atomically(db, () => {
+      db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ? WHERE id = ?')
+        .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, sid);
+      touch(cur.trip_id);
+    });
     return c.json({ trip: tripJson(cur.trip_id) });
   }));
 
   app.delete('/api/steps/:id', (c) => {
     const cur = ownStep(c, id(c.req.param('id')));
     if (!cur) return notFound(c);
-    db.prepare('DELETE FROM steps WHERE id = ?').run(cur.id);
-    touch(cur.trip_id);
+    atomically(db, () => {
+      db.prepare('DELETE FROM steps WHERE id = ?').run(cur.id);
+      touch(cur.trip_id);
+    });
     return c.json({ trip: tripJson(cur.trip_id) });
   });
 
@@ -177,8 +201,10 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const want = Array.isArray(ids) && ids.every((x) => Number.isInteger(x)) ? [...(ids as number[])].sort((a, b) => a - b) : null;
     if (!want || want.length !== have.length || want.some((x, i) => x !== have[i])) bad(m('La liste doit contenir exactement les étapes du voyage.', 'The list must contain exactly the trip steps.'));
     const up = db.prepare('UPDATE steps SET position = ? WHERE id = ?');
-    (ids as number[]).forEach((sid, i) => up.run(i, sid));
-    touch(tid);
+    atomically(db, () => {
+      (ids as number[]).forEach((sid, i) => up.run(i, sid));
+      touch(tid);
+    });
     return c.json({ trip: tripJson(tid) });
   }));
 }

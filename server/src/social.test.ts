@@ -24,17 +24,23 @@ test('members: provider down', async () => {
 });
 test('members: viewer first, then most countries, then pseudo', async () => {
   const r = rig();
-  const visit = async (id: number, pseudo: string, lat: number, lng: number) => {
+  r.setMembers([{ userId: 1, pseudo: 'Camille' }, { userId: 2, pseudo: 'Bob' }, { userId: 3, pseudo: 'Alice' }, { userId: 4, pseudo: 'Dan' }]);
+  const visit = async (id: number, pseudo: string, places: [number, number][]) => {
     r.as(id, pseudo);
     const t = (await r.post('/api/trips', { title: 'T', startDate: '2026-01-01', endDate: '2026-01-02' })).body;
-    const tripId = t.trip?.id ?? t.id;
-    await r.post(`/api/trips/${tripId}/steps`, { name: 'S', lat, lng });
+    for (const [lat, lng] of places) await r.post(`/api/trips/${t.trip.id}/steps`, { name: 'S', lat, lng });
   };
-  await visit(2, 'Bob', 48.85, 2.35);
-  await visit(3, 'Alice', 48.85, 2.35);
-  await visit(1, 'Camille', 35.68, 139.76);
+  const paris: [number, number] = [48.85, 2.35];
+  const tokyo: [number, number] = [35.68, 139.76];
+  const lisbon: [number, number] = [38.72, -9.14];
+  await visit(2, 'Bob', [paris]);
+  await visit(3, 'Alice', [paris]);
+  await visit(4, 'Dan', [paris]);
+  await visit(1, 'Camille', [tokyo, lisbon]);
   r.as(3, 'Alice');
   const { members } = (await r.get('/api/members')).body;
-  assert.deepEqual(members.map((m: any) => m.pseudo), ['Alice', 'Bob', 'Camille']);
+  // Alice is the viewer (first); Camille has two countries, Bob and Dan one each (pseudo order).
+  assert.deepEqual(members.map((m: any) => m.pseudo), ['Alice', 'Camille', 'Bob', 'Dan']);
+  assert.deepEqual(members[1].stats.countries.sort(), ['JP', 'PT']);
   assert.deepEqual(members[0].stats.countries, ['FR']);
 });

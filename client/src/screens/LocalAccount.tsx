@@ -36,7 +36,7 @@ const M = msgs(
 
 type Link = { url: string; label: string };
 
-/** Un lien fraîchement créé, à copier et à envoyer soi-même. */
+/** A freshly created link, to copy and send yourself. */
 function LinkBox({ link }: { link: Link }) {
   const t = tr(M);
   const [copied, setCopied] = useState(false);
@@ -54,7 +54,7 @@ function LinkBox({ link }: { link: Link }) {
   );
 }
 
-/** Réglages du compte quand Globrr tient lui-même les comptes : mot de passe, invitations, déconnexion. */
+/** Account settings when Globrr keeps the accounts itself: password, invitations, sign-out. */
 export function LocalAccount() {
   const t = tr(M);
   const me = useMe();

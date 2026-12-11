@@ -13,7 +13,7 @@ export type Rig = {
   app: Hono;
   ctx: Ctx;
   db: DatabaseSync;
-  /** change d'utilisateur connecté */
+  /** switches the signed-in user */
   as(userId: number, pseudo?: string): void;
   setAuth(state: AuthState | null): void;
   setMembers(m: Member[] | null): void;
@@ -26,7 +26,7 @@ export type Rig = {
   del(path: string): Promise<Res>;
 };
 
-/** Monte l'application sur une base en mémoire ; horloge, hasard et services externes pilotés par le test. */
+/** Mounts the app on an in-memory database; clock, randomness and external services driven by the test. */
 export function rig(overrides: Partial<AppOptions> = {}): Rig {
   const db = openDb(':memory:');
   let viewer = { userId: 1, pseudo: 'Camille', isAdmin: false };
@@ -53,7 +53,7 @@ export function rig(overrides: Partial<AppOptions> = {}): Rig {
     });
     const text = await res.text();
     let parsed: any = text;
-    try { parsed = JSON.parse(text); } catch { /* pas du JSON */ }
+    try { parsed = JSON.parse(text); } catch { /* not JSON */ }
     return { status: res.status, body: parsed, headers: res.headers };
   };
   return {

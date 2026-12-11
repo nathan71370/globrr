@@ -7,7 +7,7 @@ import { App } from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
 
-// Le service worker ne tourne qu'en production : en dev il gênerait le rechargement à chaud.
+// The service worker only runs in production: in dev it would get in the way of hot reload.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }

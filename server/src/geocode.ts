@@ -65,7 +65,9 @@ export function registerGeocode(app: Hono, ctx: Ctx): void {
     if (!allowed(viewerOf(c).userId)) return fail(c, 429, 'trop_de_requetes', m('Trop de recherches, réessaie dans une minute.', 'Too many searches, try again in a minute.'));
     try {
       return c.json({ places: await ctx.geocoder(q, langOf(c)) });
-    } catch {
+    } catch (err) {
+      // Upstream trouble only: the status or error message, never the query or the member.
+      console.error(`geocoder: ${err instanceof Error ? err.message : 'failed'}`);
       return fail(c, 503, 'geocoder', m('La recherche de lieux ne répond pas.', 'Place search is not responding.'));
     }
   });

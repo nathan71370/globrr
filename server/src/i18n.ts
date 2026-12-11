@@ -1,5 +1,5 @@
-// Les textes que le serveur envoie à l'écran existent en français et en anglais.
-// Le client annonce la langue choisie dans l'en-tête Accept-Language ; sans lui, c'est le français.
+// The texts the server sends to the screen exist in French and English.
+// The client announces the chosen language in the Accept-Language header; without it, French.
 import type { Context } from 'hono';
 
 export type Lang = 'fr' | 'en';
@@ -9,9 +9,9 @@ export const m = (fr: string, en: string): Msg => ({ fr, en });
 export const langOf = (c: Context): Lang => (/^\s*en\b/i.test(c.req.header('accept-language') ?? '') ? 'en' : 'fr');
 export const say = (msg: Msg | string, lang: Lang): string => (typeof msg === 'string' ? msg : msg[lang]);
 
-/** Pour garder un message en base dans les deux langues. */
+/** Keeps a message in the database in both languages. */
 export const pack = (msg: Msg): string => JSON.stringify(msg);
-/** Relit un message gardé en base ; un texte d'avant les deux langues est rendu tel quel. */
+/** Reads back a stored message; a text from before the two languages is returned as is. */
 export function unpack(stored: string | null, lang: Lang): string | null {
   if (!stored || !stored.startsWith('{')) return stored;
   try {

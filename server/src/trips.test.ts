@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rig } from './apptest.ts';
 
@@ -73,4 +73,35 @@ test('step PATCH/DELETE and bad ids', async () => {
   assert.equal((await r.patch('/api/steps/abc', { name: 'Y' })).status, 404);
   assert.equal((await r.del('/api/trips/abc')).status, 404);
   assert.equal((await r.del(`/api/steps/${sid}`)).body.trip.steps.length, 0);
+});
+test('a step cannot leave before it arrives, on create or on update', async () => {
+  const r = rig();
+  const id = (await r.post('/api/trips', { title: 'A' })).body.trip.id;
+  const early = await r.post(`/api/trips/${id}/steps`, { name: 'X', lat: 1, lng: 1, arriveDate: '2026-05-10', leaveDate: '2026-05-09' });
+  assert.equal(early.status, 400);
+  assert.equal(early.body.message, 'Le départ ne peut pas précéder l’arrivée.');
+  const en = await r.app.request(`/api/trips/${id}/steps`, { method: 'POST', headers: { 'content-type': 'application/json', 'accept-language': 'en' }, body: JSON.stringify({ name: 'X', lat: 1, lng: 1, arriveDate: '2026-05-10', leaveDate: '2026-05-09' }) });
+  assert.equal((await en.json()).message, 'Leaving cannot be before arriving.');
+  const ok = (await r.post(`/api/trips/${id}/steps`, { name: 'X', lat: 1, lng: 1, arriveDate: '2026-05-10', leaveDate: '2026-05-10' })).body.trip;
+  assert.equal(ok.steps.length, 1);
+  const sid = ok.steps[0].id;
+  assert.equal((await r.patch(`/api/steps/${sid}`, { leaveDate: '2026-05-01' })).status, 400);
+  assert.equal((await r.patch(`/api/steps/${sid}`, { arriveDate: '2026-05-11' })).status, 400);
+  assert.equal((await r.patch(`/api/steps/${sid}`, { arriveDate: null })).status, 200);
+});
+test('reorder is all or nothing', async () => {
+  const r = rig();
+  const id = (await r.post('/api/trips', { title: 'A' })).body.trip.id;
+  await r.post(`/api/trips/${id}/steps`, { name: 'A', lat: 1, lng: 1 });
+  await r.post(`/api/trips/${id}/steps`, { name: 'B', lat: 2, lng: 2 });
+  const steps = (await r.post(`/api/trips/${id}/steps`, { name: 'C', lat: 3, lng: 3 })).body.trip.steps;
+  const [a, b, c] = steps.map((s: any) => s.id);
+  // New order [c, a, b]: the second write (a to position 1) fails, so the first (c to 0) must be rolled back.
+  r.db.exec(`CREATE TRIGGER boom BEFORE UPDATE OF position ON steps WHEN NEW.position = 1 BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+  const quiet = mock.method(console, 'error', () => {});
+  const res = await r.put(`/api/trips/${id}/steps/order`, { ids: [c, a, b] }).catch(() => null);
+  quiet.mock.restore();
+  assert.ok(res === null || res.status >= 500);
+  r.db.exec('DROP TRIGGER boom');
+  assert.deepEqual((await r.get('/api/trips')).body.trips[0].steps.map((s: any) => s.id), [a, b, c]);
 });

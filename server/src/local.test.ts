@@ -10,7 +10,7 @@ import { createLocalAuth, soloAuth } from './local.ts';
 const T0 = Date.parse('2026-12-04T10:00:00Z');
 const MIN = 60_000, DAY = 86_400_000;
 
-/** Un navigateur de test : garde le cookie de session d'une requête à l'autre. */
+/** A test browser: keeps the session cookie from one request to the next. */
 function browser(app: ReturnType<typeof createApp>) {
   let cookie: string | null = null;
   const call = async (method: string, path: string, body?: unknown) => {
@@ -25,7 +25,7 @@ function browser(app: ReturnType<typeof createApp>) {
     }
     const text = await res.text();
     let parsed: any = text;
-    try { parsed = JSON.parse(text); } catch { /* pas du JSON */ }
+    try { parsed = JSON.parse(text); } catch { /* not JSON */ }
     return { status: res.status, body: parsed, setCookie: set };
   };
   return { get: (p: string) => call('GET', p), post: (p: string, b: unknown = {}) => call('POST', p, b) };
@@ -40,7 +40,7 @@ function setup(overrides: Partial<AppOptions> = {}) {
   return { db, app, advance: (ms: number) => { clock += ms; }, open: () => browser(app) };
 }
 
-/** Crée l'admin puis un membre invité ; rend leurs navigateurs. */
+/** Creates the admin then an invited member; returns their browsers. */
 async function group(s: ReturnType<typeof setup>) {
   const admin = s.open();
   await admin.post('/api/auth/signup', { pseudo: 'Camille', password: 'correct horse' });
@@ -50,7 +50,7 @@ async function group(s: ReturnType<typeof setup>) {
   return { admin, friend };
 }
 
-test('base vide : l’état demande la création du premier compte, qui devient admin et reste connecté', async () => {
+test('empty database: the state asks for the first account, which becomes admin and stays signed in', async () => {
   const s = setup();
   const b = s.open();
   assert.deepEqual((await b.get('/api/auth/state')).body, { mode: 'local', setup: true });
@@ -67,7 +67,7 @@ test('base vide : l’état demande la création du premier compte, qui devient 
   assert.deepEqual((await b.get('/api/auth/state')).body, { mode: 'local', setup: false });
 });
 
-test('une fois le premier compte créé, on ne s’inscrit plus sans invitation', async () => {
+test('once the first account exists, nobody signs up without an invitation', async () => {
   const s = setup();
   await s.open().post('/api/auth/signup', { pseudo: 'Camille', password: 'correct horse' });
   const res = await s.open().post('/api/auth/signup', { pseudo: 'Intrus', password: 'correct horse' });
@@ -75,7 +75,7 @@ test('une fois le premier compte créé, on ne s’inscrit plus sans invitation'
   assert.equal(res.body.error, 'invitation_requise');
 });
 
-test('une invitation ouvre un compte simple membre, une seule fois', async () => {
+test('an invitation opens a plain member account, only once', async () => {
   const s = setup();
   const admin = s.open();
   await admin.post('/api/auth/signup', { pseudo: 'Camille', password: 'correct horse' });
@@ -91,7 +91,7 @@ test('une invitation ouvre un compte simple membre, une seule fois', async () =>
   assert.deepEqual((await s.open().get(`/api/auth/state?invite=${invite}`)).body.invite, { valid: false, pseudo: null });
 });
 
-test('une invitation expire au bout de 7 jours', async () => {
+test('an invitation expires after 7 days', async () => {
   const s = setup();
   const admin = s.open();
   await admin.post('/api/auth/signup', { pseudo: 'Camille', password: 'correct horse' });
@@ -100,14 +100,14 @@ test('une invitation expire au bout de 7 jours', async () => {
   assert.equal((await s.open().post('/api/auth/signup', { pseudo: 'Sacha', password: 'battery staple', invite })).status, 403);
 });
 
-test('seul un admin crée des invitations', async () => {
+test('only an admin creates invitations', async () => {
   const s = setup();
   const { friend } = await group(s);
   assert.equal((await friend.post('/api/auth/invites')).status, 403);
   assert.equal((await s.open().post('/api/auth/invites')).status, 401);
 });
 
-test('pseudo et mot de passe sont contrôlés à l’inscription', async () => {
+test('username and password are checked at sign-up', async () => {
   const s = setup();
   const b = s.open();
   assert.equal((await b.post('/api/auth/signup', { pseudo: 'C', password: 'correct horse' })).body.error, 'pseudo_invalide');
@@ -116,11 +116,11 @@ test('pseudo et mot de passe sont contrôlés à l’inscription', async () => {
   const invite = (await admin.post('/api/auth/invites')).body.token as string;
   const dup = await s.open().post('/api/auth/signup', { pseudo: 'camille', password: 'battery staple', invite });
   assert.equal(dup.status, 409);
-  // l'invitation n'est pas consommée par un essai raté
+  // a failed attempt does not consume the invitation
   assert.equal((await s.open().post('/api/auth/signup', { pseudo: 'Alex', password: 'battery staple', invite })).status, 200);
 });
 
-test('connexion : bon mot de passe accepté sans regarder la casse du pseudo, mauvais refusé, déconnexion effective', async () => {
+test('sign-in: right password accepted regardless of username case, wrong one refused, sign-out effective', async () => {
   const s = setup();
   await group(s);
   const b = s.open();
@@ -133,7 +133,7 @@ test('connexion : bon mot de passe accepté sans regarder la casse du pseudo, ma
   assert.equal((await b.get('/api/me')).status, 401);
 });
 
-test('5 échecs de suite bloquent le pseudo 15 minutes, même avec le bon mot de passe', async () => {
+test('5 failures in a row lock the username for 15 minutes, even with the right password', async () => {
   const s = setup();
   await group(s);
   const b = s.open();
@@ -143,7 +143,7 @@ test('5 échecs de suite bloquent le pseudo 15 minutes, même avec le bon mot de
   assert.equal((await b.post('/api/auth/login', { pseudo: 'Sacha', password: 'battery staple' })).status, 200);
 });
 
-test('la session s’éteint au bout de 60 jours', async () => {
+test('the session ends after 60 days', async () => {
   const s = setup();
   const { friend } = await group(s);
   s.advance(59 * DAY);
@@ -152,7 +152,7 @@ test('la session s’éteint au bout de 60 jours', async () => {
   assert.equal((await friend.get('/api/me')).status, 401);
 });
 
-test('mot de passe oublié : le lien de l’admin fixe un nouveau mot de passe et ferme les anciennes sessions', async () => {
+test('forgotten password: the admin’s link sets a new password and closes the old sessions', async () => {
   const s = setup();
   const { admin, friend } = await group(s);
   const reset = (await admin.post('/api/auth/invites', { userId: 2 })).body.token as string;
@@ -166,7 +166,7 @@ test('mot de passe oublié : le lien de l’admin fixe un nouveau mot de passe e
   assert.equal((await admin.post('/api/auth/invites', { userId: 99 })).status, 404);
 });
 
-test('changer son mot de passe demande l’actuel et ferme les autres sessions', async () => {
+test('changing your password asks for the current one and closes the other sessions', async () => {
   const s = setup();
   const { friend } = await group(s);
   const other = s.open();
@@ -178,7 +178,7 @@ test('changer son mot de passe demande l’actuel et ferme les autres sessions',
   assert.equal((await other.get('/api/me')).status, 401);
 });
 
-test('rien de secret n’est gardé en clair dans la base', async () => {
+test('nothing secret is kept in clear text in the database', async () => {
   const s = setup();
   const admin = s.open();
   const signup = await admin.post('/api/auth/signup', { pseudo: 'Camille', password: 'correct horse' });
@@ -188,7 +188,7 @@ test('rien de secret n’est gardé en clair dans la base', async () => {
   for (const secret of ['correct horse', session, invite]) assert.ok(!dump.includes(secret), `${secret} en clair`);
 });
 
-test('les membres sont tous les comptes', async () => {
+test('the members are all the accounts', async () => {
   const s = setup();
   const { admin } = await group(s);
   // Members without a trip are hidden, except oneself.
@@ -197,7 +197,7 @@ test('les membres sont tous les comptes', async () => {
   assert.deepEqual(members.map((m: any) => [m.userId, m.pseudo]), [[1, 'Camille'], [2, 'Sacha']]);
 });
 
-test('en mode local la page se charge sans session, l’API non', async () => {
+test('in local mode the page loads without a session, the API does not', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'globrr-local-'));
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Globrr</title>');
   const s = setup({ staticDir: dir });
@@ -208,13 +208,13 @@ test('en mode local la page se charge sans session, l’API non', async () => {
   assert.equal(api.body.loginUrl, null);
 });
 
-test('le cookie est marqué Secure quand le site est servi en https', async () => {
+test('the cookie is marked Secure when the site is served over https', async () => {
   const s = setup({ publicOrigin: 'https://globe.example.com' });
   const res = await s.open().post('/api/auth/signup', { pseudo: 'Camille', password: 'correct horse' });
   assert.match(res.setCookie!, /Secure/);
 });
 
-test('mode sans compte : un seul utilisateur, admin, toujours connecté', async () => {
+test('no-account mode: a single user, admin, always signed in', async () => {
   const db = openDb(':memory:');
   const solo = soloAuth('Moi');
   const app = createApp({ db, auth: solo.resolver, members: solo.members, authMode: 'none' });

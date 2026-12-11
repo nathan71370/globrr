@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rig } from './apptest.ts';
 
-test('health répond sans session', async () => {
+test('health answers without a session', async () => {
   const r = rig();
   r.setAuth({ status: 'signedOut' });
   const res = await r.get('/api/health');
@@ -10,13 +10,13 @@ test('health répond sans session', async () => {
   assert.deepEqual(res.body, { ok: true });
 });
 
-test('/api/me exige une session', async () => {
+test('/api/me requires a session', async () => {
   const r = rig();
   r.setAuth({ status: 'signedOut' });
   assert.equal((await r.get('/api/me')).status, 401);
 });
 
-test('/api/me décrit le membre', async () => {
+test('/api/me describes the member', async () => {
   const r = rig();
   const res = await r.get('/api/me');
   assert.equal(res.status, 200);

@@ -39,13 +39,17 @@ describe('dateInput', () => {
 });
 
 describe('placeName', () => {
-  test('a found place’s name fits the 120-character limit', () => {
+  test('a found place’s name fits the 120-unit limit the server counts', () => {
     expect(placeName('  Lisbon ')).toBe('Lisbon');
     expect(placeName('x'.repeat(200))).toHaveLength(120);
-    // never cut a character in half
+    // 119 units then a pair that would make 121: the pair is dropped whole, never cut in half
     const long = 'é'.repeat(119) + '😀😀';
-    expect(Array.from(placeName(long))).toHaveLength(120);
-    expect(placeName(long).endsWith('😀')).toBe(true);
+    expect(placeName(long)).toBe('é'.repeat(119));
+    expect(placeName(long).length).toBeLessThanOrEqual(120);
+    // a pair that fits exactly stays
+    expect(placeName('é'.repeat(118) + '😀😀')).toBe('é'.repeat(118) + '😀');
+    // astral characters count two units each
+    expect(placeName('😀'.repeat(100)).length).toBe(120);
   });
 });
 

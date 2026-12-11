@@ -27,7 +27,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      // La langue choisie : le serveur y écrit ses messages.
+      // The chosen language: the server writes its messages in it.
       headers: { 'accept-language': getLang(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -36,7 +36,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   const data = await res.json().catch(() => null);
   if (res.status === 401 && data?.loginUrl) {
-    // session expirée : on repasse par la connexion
+    // session expired: go back through sign-in
     location.href = signInUrl(data.loginUrl, location);
   }
   if (!res.ok) throw new ApiError(res.status, data?.error ?? 'erreur', data?.message ?? tr(M).error(res.status));

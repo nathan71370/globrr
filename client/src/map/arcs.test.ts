@@ -69,3 +69,14 @@ test('a route lying on the antimeridian stays on it without a bogus cut', () => 
     expect(lines[0].every(([lng]) => Math.abs(lng) > 179.999)).toBe(true);
   }
 });
+
+test('an endpoint exactly on the antimeridian leaves no one-point line', () => {
+  for (const [a, b] of [[[0, 0], [180, 0]], [[180, 0], [0, 0]], [[-170, 10], [180, 20]], [[180, 20], [-170, 10]], [[170, 10], [-180, 20]]] as [number, number][][]) {
+    const lines = greatCircle(a, b);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(new Set(line.map(([x, y]) => `${x},${y}`)).size).toBeGreaterThanOrEqual(2);
+    }
+    noJump(lines);
+  }
+});

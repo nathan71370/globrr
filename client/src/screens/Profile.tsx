@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { msgs, tr } from '../i18n.ts';
-import { replace } from '../nav.ts';
+import { replace, useRoute } from '../nav.ts';
 import { useMe } from '../store.ts';
 import { Home } from './Home.tsx';
 import { useMembers } from './Members.tsx';
@@ -21,8 +21,11 @@ export function Profile({ userId }: { userId: number }) {
   const t = tr(M);
   const me = useMe();
   const { members, reload } = useMembers();
+  const route = useRoute();
   const own = userId === me.userId;
-  useEffect(() => { if (own) replace('#/'); }, [own]);
+  // One's own profile is the home globe; a trip opened under it keeps its id.
+  const home = route.name === 'memberTrip' ? `#/trip/${route.id}` : '#/';
+  useEffect(() => { if (own) replace(home); }, [own, home]);
 
   if (own) return null;
   if (members === 'error') return <div className="empty full"><p>{t.down}</p><button type="button" className="btn" onClick={reload}>{t.retry}</button></div>;

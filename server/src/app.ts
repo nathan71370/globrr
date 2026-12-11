@@ -27,10 +27,10 @@ export interface AppOptions {
   authRoutes?: (request: Request) => Promise<Response | null>;
   /** where accounts come from: an OpenID Connect provider, Globrr itself, or nobody (a single user) */
   authMode?: AuthMode;
-  /** les comptes tenus par Globrr, quand `authMode` vaut `local` */
+  /** the accounts kept by Globrr, when `authMode` is `local` */
   local?: LocalAuth;
   now?: () => number;
-  /** nombre dans [0, 1[ */
+  /** number in [0, 1) */
   random?: () => number;
   /** place search for the trip editor; absent: no search */
   geocoder?: Geocoder;
@@ -38,7 +38,7 @@ export interface AppOptions {
   tilesUrl?: string;
 }
 
-/** Ce que reçoivent les modules de routes. */
+/** What the route modules receive. */
 export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random'>> & Pick<AppOptions, 'geocoder'> & {
   /** app members by id; `null` if the identity service does not answer */
   group(c: Context): Promise<Map<number, Member> | null>;
@@ -65,7 +65,7 @@ export function createApp(opts: AppOptions): Hono {
   const app = new Hono();
   app.get('/api/health', (c) => c.json({ ok: true }));
 
-  /** Sert des fichiers de `staticDir` en imposant leur politique de cache. */
+  /** Serves files from `staticDir`, imposing their cache policy. */
   const files = (o: { path?: string }, pick: (path: string) => string | null): MiddlewareHandler => {
     const serve = serveStatic({ root: staticDir!, ...o });
     return async (c, next) => {
@@ -77,13 +77,13 @@ export function createApp(opts: AppOptions): Hono {
     };
   };
   const isPage = (path: string) => path === '/' || path.endsWith('.html') || !/\.[a-z0-9]+$/i.test(path);
-  // Fichiers de la PWA : lisibles sans session, sinon l'installation échoue sur la redirection de connexion.
+  // PWA files: readable without a session, otherwise installation fails on the sign-in redirect.
   if (staticDir) {
     for (const path of ['/manifest.webmanifest', '/sw.js', '/offline.html']) app.use(path, files({}, () => 'no-cache'));
     app.use('/icons/*', serveStatic({ root: staticDir }));
   }
 
-  // Comptes locaux : la page se charge sans session et affiche elle-même la connexion ; seule l'API est gardée.
+  // Local accounts: the page loads without a session and shows the sign-in itself; only the API is guarded.
   if (local) {
     local.publicRoutes(app, { secure: (c) => (publicOrigin ?? '').startsWith('https://') || c.req.header('x-forwarded-proto') === 'https' });
   } else {
@@ -132,7 +132,7 @@ export function createApp(opts: AppOptions): Hono {
 }
 
 const CTX = new WeakMap<Hono, Ctx>();
-/** Le contexte d'une application montée : pour les tâches de fond et les tests. */
+/** The context of a mounted app: for background tasks and tests. */
 export const ctxOf = (app: Hono): Ctx => CTX.get(app)!;
 
 /** Route modules, added as features come. */

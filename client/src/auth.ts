@@ -1,4 +1,4 @@
-/** Ce que répond `/api/auth/state`. `setup` : aucun compte n'existe encore. */
+/** What `/api/auth/state` answers. `setup`: no account exists yet. */
 export type AuthInfo = { mode: 'oidc' | 'local' | 'none'; setup?: boolean; invite?: { valid: boolean; pseudo: string | null } };
 export type AuthView = 'setup' | 'login' | 'join' | 'reset' | 'deadLink';
 

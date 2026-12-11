@@ -37,7 +37,7 @@ const text = (t: typeof M.fr): Record<AuthView, { title: string; lead: string; a
   deadLink: { title: t.loginTitle, lead: '', action: t.login, busy: t.loggingIn },
 });
 
-/** Connexion, premier compte, arrivée par invitation ou nouveau mot de passe : quand Globrr tient lui-même les comptes. */
+/** Sign-in, first account, arrival by invitation or new password: when Globrr keeps the accounts itself. */
 export function SignIn() {
   const t = tr(M);
   const invite = inviteFromHash(location.hash);
@@ -65,7 +65,7 @@ export function SignIn() {
     try {
       if (view === 'login' || view === 'deadLink') await api.login(pseudo, password);
       else await api.signup({ pseudo: asksPseudo ? pseudo : undefined, password, invite: view === 'setup' ? undefined : invite });
-      // Le lien a servi : on repart de l’accueil, connecté.
+      // The link has been used: start again from home, signed in.
       history.replaceState(null, '', '/#/');
       location.reload();
     } catch (err) {

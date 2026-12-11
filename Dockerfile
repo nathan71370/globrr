@@ -1,24 +1,24 @@
 # syntax=docker/dockerfile:1
-# Une seule image : le serveur Hono sert l'API et le build Vite.
+# A single image: the Hono server serves the API and the Vite build.
 
 FROM node:24-bookworm-slim AS base
 WORKDIR /app
 
-# ---- deps (dev incluses, nécessaires au build) ----
+# ---- deps (dev included, needed for the build) ----
 FROM base AS deps
 COPY package.json package-lock.json ./
 COPY client/package.json client/
 COPY server/package.json server/
 RUN npm ci
 
-# ---- build client + serveur ----
+# ---- build client + server ----
 FROM base AS builder
-# npm workspaces remonte toutes les dépendances dans node_modules racine.
+# npm workspaces hoists all dependencies into the root node_modules.
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-# ---- deps de prod uniquement ----
+# ---- production deps only ----
 FROM base AS prod-deps
 COPY package.json package-lock.json ./
 COPY client/package.json client/

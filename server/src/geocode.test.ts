@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rig } from './apptest.ts';
 import { photonGeocoder } from './geocode.ts';
@@ -16,7 +16,8 @@ test('route: bounds, limit, failure', async () => {
   assert.equal((await r.get('/api/geocode?q=a')).status, 400);
   assert.deepEqual((await r.get('/api/geocode?q=kyoto')).body, { places: [] });
   fail = true;
-  assert.equal((await r.get('/api/geocode?q=osaka')).status, 503);
+  const quiet = mock.method(console, 'error', () => {});
+  try { assert.equal((await r.get('/api/geocode?q=osaka')).status, 503); } finally { quiet.mock.restore(); }
   fail = false;
   for (let i = 0; i < 30; i++) await r.get('/api/geocode?q=kyoto');
   assert.equal((await r.get('/api/geocode?q=kyoto')).status, 429);
@@ -74,4 +75,26 @@ test('route: no geocoder answers 503; language comes from accept-language', asyn
   await r.get('/api/geocode?q=kyoto');
   assert.deepEqual(langs, ['en', 'fr']);
   assert.equal((await r.get('/api/geocode?q=' + 'x'.repeat(101))).status, 400);
+});
+test('route: an upstream failure is logged server-side without the query or the member', async () => {
+  const logged: string[] = [];
+  const spy = mock.method(console, 'error', (...a: unknown[]) => { logged.push(a.join(' ')); });
+  try {
+    const r = rig({ geocoder: async () => { throw new Error('photon answered 502'); } });
+    assert.equal((await r.get('/api/geocode?q=secretplace')).status, 503);
+    assert.equal(logged.length, 1);
+    assert.match(logged[0], /photon answered 502/);
+    assert.doesNotMatch(logged[0], /secretplace|Camille/);
+  } finally { spy.mock.restore(); }
+});
+test('route: the rate limit is per member', async () => {
+  const r = rig({ geocoder: async () => [] });
+  for (let i = 0; i < 30; i++) assert.equal((await r.get('/api/geocode?q=kyoto')).status, 200);
+  assert.equal((await r.get('/api/geocode?q=kyoto')).status, 429);
+  r.as(2, 'Bob');
+  assert.equal((await r.get('/api/geocode?q=kyoto')).status, 200);
+  r.as(1);
+  assert.equal((await r.get('/api/geocode?q=kyoto')).status, 429);
+  r.advance(61_000);
+  assert.equal((await r.get('/api/geocode?q=kyoto')).status, 200);
 });

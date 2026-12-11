@@ -6,13 +6,13 @@ import type { AuthResolver, Viewer } from './auth.ts';
 import { langOf, m, say, type Msg } from './i18n.ts';
 import type { MembersResolver } from './members.ts';
 
-/** Comptes tenus par Globrr lui-même (`AUTH_MODE=local`) : pseudo, mot de passe, invitations. */
+/** Accounts kept by Globrr itself (`AUTH_MODE=local`): username, password, invitations. */
 export interface LocalAuth {
   resolver: AuthResolver;
   members: MembersResolver;
-  /** inscription, connexion, déconnexion : à monter avant la garde */
+  /** sign-up, sign-in, sign-out: mount before the guard */
   publicRoutes(app: Hono, o: { secure(c: Context): boolean }): void;
-  /** invitations et changement de mot de passe : à monter après la garde */
+  /** invitations and password change: mount after the guard */
   privateRoutes(app: Hono, viewerOf: (c: Context) => Viewer): void;
 }
 
@@ -29,7 +29,7 @@ const token = (bytes: number) => randomBytes(bytes).toString('base64url');
 function derive(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => scrypt(password.normalize('NFKC'), salt, 64, (err, key) => (err ? reject(err) : resolve(key))));
 }
-async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   return `scrypt$${salt.toString('base64')}$${(await derive(password, salt)).toString('base64')}`;
 }
@@ -39,7 +39,7 @@ async function checkPassword(password: string, stored: string): Promise<boolean>
   const got = await derive(password, Buffer.from(salt ?? '', 'base64'));
   return expected.length === got.length && timingSafeEqual(expected, got);
 }
-/** Vérifié quand le pseudo n'existe pas, pour répondre aussi lentement que s'il existait. */
+/** Checked when the username does not exist, to answer as slowly as if it did. */
 const DUMMY = `scrypt$${Buffer.alloc(16).toString('base64')}$${Buffer.alloc(64).toString('base64')}`;
 
 type User = { id: number; pseudo: string; password_hash: string; is_admin: number };
@@ -54,13 +54,13 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
       is_admin INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL
     );
-    -- Le jeton du cookie n'est gardé que haché.
+    -- The cookie token is only kept hashed.
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       expires_at INTEGER NOT NULL
     );
-    -- for_user nul : invitation à créer un compte ; sinon lien pour que ce membre change son mot de passe.
+    -- for_user null: an invitation to create an account; otherwise a link for that member to change their password.
     CREATE TABLE IF NOT EXISTS invites (
       token_hash TEXT PRIMARY KEY,
       for_user INTEGER REFERENCES users(id) ON DELETE CASCADE,
@@ -83,7 +83,7 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
     return db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?').get(sha(raw), now()) as User | undefined;
   };
 
-  /** Échecs de connexion par pseudo, en mémoire : un redémarrage les oublie. */
+  /** Failed sign-ins per username, in memory: a restart forgets them. */
   const failures = new Map<string, { count: number; until: number }>();
 
   const fail = (c: Context, status: 400 | 401 | 403 | 404 | 409 | 429, error: string, message: Msg) => c.json({ error, message: say(message, langOf(c)) }, status);
@@ -125,7 +125,7 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
         return c.json(state);
       });
 
-      // Premier compte (admin), compte invité, ou nouveau mot de passe par le lien d'un admin.
+      // First account (admin), invited account, or a new password through an admin's link.
       app.post('/api/auth/signup', async (c) => {
         const b = await json(c);
         if (!passwordOk(b.password)) return fail(c, 400, 'mot_de_passe_court', SHORT);
@@ -144,7 +144,7 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
         if (!invite && countUsers() > 0) return fail(c, 403, 'invitation_requise', INVITE);
         if (userByPseudo(pseudo)) return fail(c, 409, 'pseudo_pris', TAKEN);
         const hash = await hashPassword(b.password);
-        // Le hachage a rendu la main : on revérifie tout avant d'écrire, d'un seul tenant.
+        // Hashing yielded: re-check everything before writing, in one go.
         const first = countUsers() === 0;
         if (!first && !liveInvite(b.invite)) return fail(c, 403, 'invitation_requise', INVITE);
         if (userByPseudo(pseudo)) return fail(c, 409, 'pseudo_pris', TAKEN);
@@ -189,7 +189,7 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
         const accounts = rows.map((r) => ({ userId: r.id, pseudo: r.pseudo })).sort((a, b) => a.pseudo.localeCompare(b.pseudo, 'fr'));
         return c.json({ accounts });
       });
-      // Sans userId : invitation à rejoindre. Avec : lien pour que ce membre choisisse un nouveau mot de passe.
+      // Without userId: an invitation to join. With it: a link for that member to choose a new password.
       app.post('/api/auth/invites', async (c) => {
         const me = viewerOf(c);
         if (!me.isAdmin) return fail(c, 403, 'admin_requis', m('Seul un admin peut inviter.', 'Only an admin can invite.'));
@@ -219,7 +219,7 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
   };
 }
 
-/** `AUTH_MODE=none` : pas de connexion, un seul utilisateur. À ne jamais exposer hors d'un réseau privé. */
+/** `AUTH_MODE=none`: no sign-in, a single user. Never expose outside a private network. */
 export function soloAuth(pseudo: string): { resolver: AuthResolver; members: MembersResolver } {
   const viewer: Viewer = { userId: 1, pseudo, isAdmin: true };
   return { resolver: async () => ({ status: 'ok', viewer }), members: async () => [{ userId: 1, pseudo }] };

@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rig } from './apptest.ts';
 
-test('/api/members répond 503 quand le service d’identité est en panne', async () => {
+test('/api/members answers 503 when the identity service is down', async () => {
   const r = rig();
   r.setMembers(null);
   assert.equal((await r.get('/api/members')).status, 503);
 });
 
-test('la page est servie sans cache, les fichiers hachés en cache long', async () => {
+test('the page is served without cache, hashed files with a long cache', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'globrr-static-'));
   mkdirSync(join(dir, 'assets'));
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Globrr</title>');
@@ -24,7 +24,7 @@ test('la page est servie sans cache, les fichiers hachés en cache long', async 
   assert.equal((await r.get('/sw.js')).headers.get('cache-control'), 'no-cache');
 });
 
-test('les fichiers de la PWA se lisent sans session, pas la page', async () => {
+test('the PWA files read without a session, the page does not', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'globrr-static-'));
   writeFileSync(join(dir, 'index.html'), '<!doctype html>');
   writeFileSync(join(dir, 'manifest.webmanifest'), '{}');

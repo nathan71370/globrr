@@ -2,7 +2,7 @@ import { getLang, setLang, type Lang } from '../i18n.ts';
 
 const NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' };
 
-/** Le choix de la langue : chaque langue s'écrit dans sa propre langue. */
+/** The language choice: each language is written in its own language. */
 export function LangSwitch() {
   const lang = getLang();
   return (

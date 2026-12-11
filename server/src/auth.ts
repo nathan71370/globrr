@@ -45,7 +45,7 @@ export const loginPath = (next = '/'): string => (next === '/' ? '/auth/login' :
 
 export interface GuardOptions {
   resolve: AuthResolver;
-  /** les pages passent sans session (le client affiche la connexion) ; l'API reste gardée */
+  /** pages pass without a session (the client shows the sign-in); the API stays guarded */
   pagesPublic?: boolean;
 }
 

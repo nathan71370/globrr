@@ -45,7 +45,7 @@ img { display: block; max-width: 100%; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .muted { color: var(--muted); }
 
-/* ---- coquille ---- */
+/* ---- shell ---- */
 .shell { display: grid; grid-template-columns: var(--nav-w) minmax(0, 1fr); height: 100%; }
 .nav { display: flex; flex-direction: column; gap: 24px; padding: 24px 12px 16px; border-right: 1px solid var(--line); }
 .wordmark { padding: 0 12px; font: 800 26px/1 var(--display); letter-spacing: -0.03em; font-stretch: 85%; }
@@ -62,7 +62,7 @@ a.nav-me:hover, a.nav-me[aria-current='page'] { color: var(--ink); background: v
 .top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 20px; }
 .top h1 { font: 800 clamp(26px, 3.2vw, 36px)/1.05 var(--display); letter-spacing: -0.03em; font-stretch: 85%; }
 
-/* ---- clair / sombre ---- */
+/* ---- light / dark ---- */
 .theme-toggle { margin-left: auto; align-self: center; display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); }
 .theme-toggle:hover { border-color: var(--ink); }
 .top-tools { position: relative; margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; }
@@ -75,7 +75,7 @@ a.nav-me:hover, a.nav-me[aria-current='page'] { color: var(--ink); background: v
 .theme-toggle[data-theme-now='dark'] .theme-disc { transform: scale(1.7); }
 .theme-toggle[data-theme-now='dark'] .theme-bite { cx: 16px; cy: 8px; }
 .theme-toggle[data-theme-now='dark'] .theme-rays { transform: scale(0.3) rotate(60deg); opacity: 0; }
-/* Pendant le changement, la nouvelle couleur s'étend en cercle depuis le bouton (voir theme.ts). */
+/* During the switch, the new colour spreads in a circle from the button (see theme.ts). */
 .theme-switching::view-transition-old(root), .theme-switching::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 .theme-switching::view-transition-new(root) { z-index: 1; }
 @media (prefers-reduced-motion: reduce) {
@@ -92,7 +92,7 @@ a.nav-me:hover, a.nav-me[aria-current='page'] { color: var(--ink); background: v
 .link:hover { text-decoration-color: currentColor; }
 .danger { color: var(--danger); }
 
-/* ---- divers ---- */
+/* ---- misc ---- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border: 0; border-radius: 10px; background: var(--ink); color: var(--paper); font-weight: 600; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn-quiet { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
@@ -102,7 +102,7 @@ a.nav-me:hover, a.nav-me[aria-current='page'] { color: var(--ink); background: v
 .block { padding: 20px; border-radius: 16px; background: var(--surface); }
 .note { padding: 12px 14px; border-radius: 10px; background: var(--sunk); font-size: 14px; }
 
-/* ---- mobile : barre d'onglets en bas ---- */
+/* ---- mobile: tab bar at the bottom ---- */
 @media (max-width: 760px) {
   .shell { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
   .nav { order: 2; flex-direction: row; gap: 0; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); background: var(--paper); }
@@ -139,7 +139,7 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .member-title .avatar { width: 40px; height: 40px; font-size: 17px; flex: none; }
 .member-title h1 { min-width: 0; overflow-wrap: anywhere; }
 
-/* ---- connexion (comptes tenus par Globrr) ---- */
+/* ---- sign-in (accounts kept by Globrr) ---- */
 .signin { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; padding: 16px; }
 .signin .theme-toggle { justify-self: end; }
 .signin-card { width: min(100%, 380px); place-self: center; padding-bottom: 12vh; }
@@ -154,7 +154,7 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .account-members li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
 .account-form { width: min(100%, 420px); }
 
-/* ---- langue ---- */
+/* ---- language ---- */
 .lang-switch { display: flex; gap: 6px; }
 .signin-tools { display: flex; gap: 10px; align-items: center; justify-self: end; }
 .signin-tools .theme-toggle { margin-left: 0; }

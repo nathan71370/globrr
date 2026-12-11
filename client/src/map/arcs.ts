@@ -29,7 +29,7 @@ export function greatCircle(a: LngLat, b: LngLat, segmentKm = 150): LngLat[][] {
   let to = vb;
   let weights = (t: number): [number, number] => [Math.sin((1 - t) * omega) / sin, Math.sin(t * omega) / sin];
   if (sin < 1e-9) {
-    // Go through the pole-side perpendicular: rotate around an axis orthogonal to `va`.
+    // Pick any direction perpendicular to `va` (crossing it with a fixed axis) and swing from `va` to it.
     const axis: [number, number, number] = Math.abs(va[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
     const perp = normalize(cross(va, axis));
     from = va;
@@ -64,7 +64,8 @@ export function greatCircle(a: LngLat, b: LngLat, segmentKm = 150): LngLat[][] {
     }
     lines.at(-1)!.push(cur);
   }
-  return lines;
+  // An endpoint exactly on ±180 can leave a piece made of one repeated point: drop it.
+  return lines.filter((line) => line.some(([lng, lat]) => lng !== line[0][0] || lat !== line[0][1]));
 }
 
 function cross(p: [number, number, number], q: [number, number, number]): [number, number, number] {

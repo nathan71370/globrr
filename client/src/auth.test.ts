@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { authView, inviteFromHash, inviteLink, signInUrl } from './auth.ts';
 
-test('le lien d’invitation porte son jeton dans l’adresse, et on le relit', () => {
+test('the invitation link carries its token in the address, and it reads back', () => {
   const link = inviteLink('https://globe.example.com', 'abc-DEF_123');
   expect(link).toBe('https://globe.example.com/#/rejoindre/abc-DEF_123');
   expect(inviteFromHash(new URL(link).hash)).toBe('abc-DEF_123');
@@ -9,13 +9,13 @@ test('le lien d’invitation porte son jeton dans l’adresse, et on le relit', 
   expect(inviteFromHash('#/rejoindre/')).toBeNull();
 });
 
-test('l’écran affiché dépend de l’état du serveur et du lien', () => {
+test('the screen shown depends on the server state and the link', () => {
   expect(authView({ mode: 'local', setup: true })).toBe('setup');
   expect(authView({ mode: 'local', setup: false })).toBe('login');
   expect(authView({ mode: 'local', setup: false, invite: { valid: true, pseudo: null } })).toBe('join');
   expect(authView({ mode: 'local', setup: false, invite: { valid: true, pseudo: 'Sacha' } })).toBe('reset');
   expect(authView({ mode: 'local', setup: false, invite: { valid: false, pseudo: null } })).toBe('deadLink');
-  // base vide : le premier compte passe avant tout lien
+  // empty database: the first account comes before any link
   expect(authView({ mode: 'local', setup: true, invite: { valid: false, pseudo: null } })).toBe('setup');
 });
 

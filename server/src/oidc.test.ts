@@ -204,7 +204,12 @@ test('oidc: DEV_USER and DEV_MEMBERS stand in for the provider outside productio
   const dev = mount(boom, { devUser: '1:Camille:admin', devMembers: '1:Camille,2:Bob', nodeEnv: 'development' });
   const { me } = await (await dev.app.request('/api/me')).json();
   assert.deepEqual([me.userId, me.pseudo, me.isAdmin], [1, 'Camille', true]);
-  assert.deepEqual((await (await dev.app.request('/api/members')).json()).members.map((m: { pseudo: string }) => m.pseudo), ['Camille']);
+  const listed = async () => (await (await dev.app.request('/api/members')).json()).members.map((m: { pseudo: string }) => m.pseudo);
+  // Members without a trip stay hidden, so the DEV_MEMBERS list shows only once Bob has one.
+  assert.deepEqual(await listed(), ['Camille']);
+  const t = Date.now();
+  dev.db.prepare('INSERT INTO trips (user_id, title, created_at, updated_at) VALUES (2, ?, ?, ?)').run('Someday', t, t);
+  assert.deepEqual(await listed(), ['Camille', 'Bob']);
   const prod = mount(() => ({ status: 'signedOut', setCookies: [] }), { devUser: '1:Camille:admin', devMembers: '1:Camille,2:Bob', nodeEnv: 'production' });
   assert.equal((await prod.app.request('/api/me')).status, 401);
 });

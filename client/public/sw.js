@@ -1,7 +1,7 @@
-// Service worker de Globrr.
-// Prudent par construction : seuls les fichiers hashés (immuables) et les icônes
-// sont mis en cache. Tout le reste (pages, API) part toujours sur le réseau ;
-// une page hors-ligne sert de secours aux navigations qui échouent.
+// Globrr service worker.
+// Cautious by design: only hashed (immutable) files and icons
+// are cached. Everything else (pages, API) always goes to the network;
+// an offline page is the fallback for navigations that fail.
 const CACHE = 'globrr-v1';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/icons/icon-192.png', '/icons/icon-512.png'];

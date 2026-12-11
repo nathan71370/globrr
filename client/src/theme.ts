@@ -1,5 +1,5 @@
-// Thème clair ou sombre. Sans choix du membre, on suit l'appareil ; son choix est gardé sur cet appareil.
-// Le même calcul est fait dans index.html avant le premier affichage, pour éviter un éclair de la mauvaise couleur.
+// Light or dark theme. Without a choice by the member, follow the device; the choice is kept on this device.
+// The same computation runs in index.html before the first paint, to avoid a flash of the wrong colour.
 import { useEffect, useState } from 'react';
 
 export type Theme = 'light' | 'dark';
@@ -10,7 +10,7 @@ export function resolveTheme(stored: string | null, systemDark: boolean): Theme 
   return stored === 'light' || stored === 'dark' ? stored : systemDark ? 'dark' : 'light';
 }
 
-/** Rayon du cercle qui, parti de (x, y), recouvre toute la fenêtre. */
+/** Radius of the circle that, growing from (x, y), covers the whole window. */
 export const revealRadius = (x: number, y: number, w: number, h: number): number => Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
 
 const stored = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
@@ -19,17 +19,17 @@ const current = (): Theme => (document.documentElement.dataset.theme === 'dark' 
 
 function apply(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
-  // La barre du navigateur ou du téléphone prend la couleur du fond.
+  // The browser or phone bar takes the background colour.
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', PAPER[theme]));
   window.dispatchEvent(new Event('globrr-theme'));
 }
 
 /**
- * Change de thème. La nouvelle couleur s'étend en cercle depuis le bouton,
- * sauf si le navigateur ne sait pas le faire ou si le membre a demandé moins d'animations.
+ * Switches theme. The new colour spreads in a circle from the button,
+ * unless the browser cannot do it or the member asked for less motion.
  */
 export function switchTheme(theme: Theme, from?: { x: number; y: number }): void {
-  try { localStorage.setItem(KEY, theme); } catch { /* navigation privée : le choix tient jusqu'au rechargement */ }
+  try { localStorage.setItem(KEY, theme); } catch { /* private browsing: the choice lasts until reload */ }
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!document.startViewTransition || calm || !from) { apply(theme); return; }
   const r = revealRadius(from.x, from.y, window.innerWidth, window.innerHeight);
@@ -45,7 +45,7 @@ export function switchTheme(theme: Theme, from?: { x: number; y: number }): void
   t.finished.finally(() => root.classList.remove('theme-switching'));
 }
 
-/** Le thème affiché, tenu à jour ; suit l'appareil tant que le membre n'a rien choisi. */
+/** The displayed theme, kept up to date; follows the device as long as the member has chosen nothing. */
 export function useTheme(): Theme {
   const [theme, setTheme] = useState<Theme>(current);
   useEffect(() => {

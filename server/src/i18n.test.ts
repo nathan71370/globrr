@@ -5,7 +5,7 @@ import { pack, unpack } from './i18n.ts';
 
 const en = { 'accept-language': 'en' };
 
-test('les messages d’erreur suivent la langue demandée, français par défaut', async () => {
+test('error messages follow the requested language, French by default', async () => {
   const r = rig();
   r.setMembers(null);
   const get = (headers?: Record<string, string>) => r.app.request('/api/members', { headers }).then((x) => x.json());
@@ -15,7 +15,7 @@ test('les messages d’erreur suivent la langue demandée, français par défaut
   assert.equal((await get({ 'accept-language': 'de' })).message, 'La liste des membres est indisponible pour le moment.');
 });
 
-test('une erreur gardée en base se relit dans les deux langues, un ancien texte reste tel quel', () => {
+test('an error stored in the database reads back in both languages, an old plain text stays as is', () => {
   const stored = pack({ fr: 'Le service ne répond pas.', en: 'The service is not responding.' });
   assert.equal(unpack(stored, 'fr'), 'Le service ne répond pas.');
   assert.equal(unpack(stored, 'en'), 'The service is not responding.');

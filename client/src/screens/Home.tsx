@@ -13,7 +13,7 @@ import { statsOf } from '../../../server/src/stats.ts';
 import { NewTrip } from './NewTrip.tsx';
 import { TripEditor, type Placing } from './TripEditor.tsx';
 import { TripPanel } from './TripPanel.tsx';
-import { Avatar } from './Members.tsx';
+import { Avatar } from '../components/Avatar.tsx';
 
 const M = msgs(
   {
@@ -115,7 +115,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   const base = owner ? `#/u/${owner.userId}` : '#';
   // Never another person's trips (still in the store from the previous screen) under this name.
   const trips = useApp((s) => (s.tripsOf === ownerId ? s.trips : null));
-  const failed = useApp((s) => s.tripsFailed);
+  const failed = useApp((s) => s.tripsOf === ownerId && s.tripsFailed);
   const [tiles, setTiles] = useState<string | null | undefined>(undefined); // undefined: still asking
   const [hovered, setHovered] = useState<number | null>(null);
   const [step, setStep] = useState<{ tripId: number; id: number } | null>(null);

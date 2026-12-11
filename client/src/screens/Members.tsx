@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
+import { Avatar } from '../components/Avatar.tsx';
 import { msgs, tr } from '../i18n.ts';
 import { useMe } from '../store.ts';
-import type { MemberEntry, MemberSummary } from '../types.ts';
+import type { MemberEntry } from '../types.ts';
 
 const M = msgs(
   {
@@ -18,9 +19,6 @@ const M = msgs(
     planned: (n) => `${n} planned`, you: 'you', list: 'Members',
   },
 );
-
-export const Avatar = ({ m }: { m: Pick<MemberSummary, 'pseudo' | 'avatarUrl'> }) =>
-  m.avatarUrl ? <img className="avatar" src={m.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{m.pseudo.slice(0, 1).toUpperCase()}</span>;
 
 /** The members who have at least one trip, plus the viewer. `null` while loading, `'error'` when the list is unavailable. */
 export function useMembers(): { members: MemberEntry[] | null | 'error'; reload(): void } {

@@ -23,7 +23,7 @@
         document.documentElement.dataset.theme = t;
         var metas = document.querySelectorAll('meta[name="theme-color"]');
         for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', t === 'dark' ? '#000000' : '#ffffff');
-        // Langue (même calcul que src/i18n.ts) : le choix gardé, sinon celle de l'appareil, sinon l'anglais.
+        // Language (same computation as src/i18n.ts): the saved choice, else the device's, else English.
         var l = null;
         try { l = localStorage.getItem('globrr-lang'); } catch (e) {}
         if (l !== 'fr' && l !== 'en') l = (navigator.language || '').toLowerCase().indexOf('fr') === 0 ? 'fr' : 'en';
