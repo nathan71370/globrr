@@ -1,0 +1,34 @@
+import { useEffect } from 'react';
+import { msgs, tr } from '../i18n.ts';
+import { replace } from '../nav.ts';
+import { useMe } from '../store.ts';
+import { Home } from './Home.tsx';
+import { useMembers } from './Members.tsx';
+
+const M = msgs(
+  {
+    loading: 'Chargement du profil', down: 'La liste des membres est indisponible pour le moment.', retry: 'Réessayer',
+    notFound: 'Ce membre n’existe pas, ou n’a pas encore de voyage.', toMembers: 'Voir les membres',
+  },
+  {
+    loading: 'Loading the profile', down: 'The member list is unavailable right now.', retry: 'Try again',
+    notFound: 'This member does not exist, or has no trips yet.', toMembers: 'See the members',
+  },
+);
+
+/** Another member's globe, read-only. Unknown members get a "not found" state; one's own entry goes to the home globe. */
+export function Profile({ userId }: { userId: number }) {
+  const t = tr(M);
+  const me = useMe();
+  const { members, reload } = useMembers();
+  const own = userId === me.userId;
+  useEffect(() => { if (own) replace('#/'); }, [own]);
+
+  if (own) return null;
+  if (members === 'error') return <div className="empty full"><p>{t.down}</p><button type="button" className="btn" onClick={reload}>{t.retry}</button></div>;
+  if (!members) return <div className="empty full" aria-busy="true"><p className="muted">{t.loading}</p></div>;
+  const member = members.find((m) => m.userId === userId);
+  if (!member) return <div className="empty full"><p>{t.notFound}</p><a className="btn" href="#/members">{t.toMembers}</a></div>;
+  // Keyed: switching members starts from a fresh screen and a fresh camera.
+  return <Home key={userId} owner={member} />;
+}

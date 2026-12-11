@@ -8,11 +8,12 @@ import { Globe, type Focus } from '../map/Globe.tsx';
 import { go, useRoute } from '../nav.ts';
 import { appStore, useApp, useMe } from '../store.ts';
 import { useTheme } from '../theme.ts';
-import type { Step, Trip } from '../types.ts';
+import type { MemberSummary, Step, Trip } from '../types.ts';
 import { statsOf } from '../../../server/src/stats.ts';
 import { NewTrip } from './NewTrip.tsx';
 import { TripEditor, type Placing } from './TripEditor.tsx';
 import { TripPanel } from './TripPanel.tsx';
+import { Avatar } from './Members.tsx';
 
 const M = msgs(
   {
@@ -23,6 +24,7 @@ const M = msgs(
     pickNew: (n: number, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va l’étape ${n}.`,
     pickMove: (name: string, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va « ${name} ».`,
     cancel: 'Annuler',
+    members: 'Membres', globeOf: (pseudo: string) => `Globe de ${pseudo}`, emptyOf: (pseudo: string) => `${pseudo} n’a pas encore de voyage.`,
   },
   {
     title: 'My globe', panel: 'Trips', loading: 'Loading trips', failed: 'The trips could not be loaded.', retry: 'Try again',
@@ -32,6 +34,7 @@ const M = msgs(
     pickNew: (n, touch) => `${touch ? 'Tap' : 'Click on'} the globe where step ${n} goes.`,
     pickMove: (name, touch) => `${touch ? 'Tap' : 'Click on'} the globe where “${name}” goes.`,
     cancel: 'Cancel',
+    members: 'Members', globeOf: (pseudo) => `${pseudo}’s globe`, emptyOf: (pseudo) => `${pseudo} has no trips yet.`,
   },
 );
 type T = typeof M.fr;
@@ -62,14 +65,14 @@ function Stats({ trips, t }: { trips: Trip[]; t: T }) {
   );
 }
 
-function TripList({ trips, t, activeId, onHover }: { trips: Trip[]; t: T; activeId: number | null; onHover(id: number | null): void }) {
+function TripList({ trips, t, base, activeId, onHover }: { trips: Trip[]; t: T; base: string; activeId: number | null; onHover(id: number | null): void }) {
   return (
     <ul className="trips" onMouseLeave={() => onHover(null)}>
       {trips.map((trip) => {
         const planned = trip.state === 'planned';
         return (
           <li key={trip.id}>
-            <a className="trip-row" href={`#/trip/${trip.id}`} data-planned={planned} aria-current={trip.id === activeId ? 'true' : undefined} onMouseEnter={() => onHover(trip.id)} onFocus={() => onHover(trip.id)} onBlur={() => onHover(null)}>
+            <a className="trip-row" href={`${base}/trip/${trip.id}`} data-planned={planned} aria-current={trip.id === activeId ? 'true' : undefined} onMouseEnter={() => onHover(trip.id)} onFocus={() => onHover(trip.id)} onBlur={() => onHover(null)}>
               <Marker planned={planned} />
               <span className="trip-name">{trip.title}</span>
               <span className="trip-year">{planned || !trip.startDate ? t.planned : yearOf(trip.startDate)}</span>
@@ -98,14 +101,20 @@ function PlaceHint({ text, onCancel }: { text: string; onCancel(): void }) {
   );
 }
 
-/** The Globe tab: one's trips drawn on the globe, the list (or the chosen trip, or its editor) in the panel beside it. */
-export function Home() {
+/**
+ * The Globe tab: one's trips drawn on the globe, the list (or the chosen trip, or its editor) in the panel beside it.
+ * With `owner`, another member's globe instead: the same layout, read-only (no editor, no `+ Trip`, no `Edit`).
+ */
+export function Home({ owner }: { owner?: MemberSummary }) {
   const t = tr(M);
   const me = useMe();
   const route = useRoute();
   const theme = useTheme();
   const phone = usePhone();
-  const trips = useApp((s) => s.trips);
+  const ownerId = owner?.userId ?? null;
+  const base = owner ? `#/u/${owner.userId}` : '#';
+  // Never another person's trips (still in the store from the previous screen) under this name.
+  const trips = useApp((s) => (s.tripsOf === ownerId ? s.trips : null));
   const failed = useApp((s) => s.tripsFailed);
   const [tiles, setTiles] = useState<string | null | undefined>(undefined); // undefined: still asking
   const [hovered, setHovered] = useState<number | null>(null);
@@ -116,12 +125,12 @@ export function Home() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [renameId, setRenameId] = useState<number | null>(null);
 
-  const selectedId = route.name === 'trip' || route.name === 'edit' ? route.id : null;
+  const selectedId = route.name === 'trip' || route.name === 'edit' || route.name === 'memberTrip' ? route.id : null;
   const selected = trips?.find((x) => x.id === selectedId) ?? null;
-  const editing = route.name === 'edit' && selected !== null && selected.userId === me.userId ? selected : null;
-  const creating = route.name === 'new';
+  const editing = !owner && route.name === 'edit' && selected !== null && selected.userId === me.userId ? selected : null;
+  const creating = !owner && route.name === 'new';
 
-  useEffect(() => { appStore.getState().loadTrips(); }, []);
+  useEffect(() => { appStore.getState().loadTrips(owner?.userId); }, [owner?.userId]);
   useEffect(() => { loadTilesUrl().then(setTiles); }, []);
   // The route says which trip is open; the globe flies to it whenever it changes.
   useEffect(() => {
@@ -157,25 +166,32 @@ export function Home() {
     body = editing
       ? <TripEditor trip={editing} placing={placing} onPlacing={setPlacing} onShowTrip={() => setFocus({ tripId: editing.id })} openId={openId} onOpen={openStep} renameId={renameId} onRenamed={() => setRenameId(null)} />
       : selected
-        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onEdit={selected.userId === me.userId ? () => go(`#/trip/${selected.id}/edit`) : undefined} />
-        : <div className="panel-empty"><p>{t.notFound}</p><a className="link" href="#/">{t.title}</a></div>;
+        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} backHref={owner ? base : '#/'} onEdit={!owner && selected.userId === me.userId ? () => go(`#/trip/${selected.id}/edit`) : undefined} />
+        : <div className="panel-empty"><p>{t.notFound}</p><a className="link" href={owner ? base : '#/'}>{owner ? t.globeOf(owner.pseudo) : t.title}</a></div>;
   } else {
     body = (
       <>
-        <header className="panel-head">
-          <h1>{t.title}</h1>
-          <a className="btn btn-small" href="#/new"><span aria-hidden="true">+</span> {t.newTrip}</a>
-        </header>
+        {owner ? (
+          <header className="panel-head panel-head-member">
+            <a className="back" href="#/members"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t.members}</a>
+            <div className="member-title"><Avatar m={owner} /><h1>{owner.pseudo}</h1></div>
+          </header>
+        ) : (
+          <header className="panel-head">
+            <h1>{t.title}</h1>
+            <a className="btn btn-small" href="#/new"><span aria-hidden="true">+</span> {t.newTrip}</a>
+          </header>
+        )}
         {failed && !trips ? (
-          <div className="panel-empty"><p>{t.failed}</p><button type="button" className="btn btn-quiet" onClick={() => appStore.getState().loadTrips()}>{t.retry}</button></div>
+          <div className="panel-empty"><p>{t.failed}</p><button type="button" className="btn btn-quiet" onClick={() => appStore.getState().loadTrips(owner?.userId)}>{t.retry}</button></div>
         ) : !trips ? (
           <p className="muted panel-loading" aria-busy="true">{t.loading}</p>
         ) : trips.length === 0 ? (
-          <div className="panel-empty"><p>{t.empty}</p><p className="muted">{t.hint}</p></div>
+          <div className="panel-empty">{owner ? <p>{t.emptyOf(owner.pseudo)}</p> : <><p>{t.empty}</p><p className="muted">{t.hint}</p></>}</div>
         ) : (
           <>
             <Stats trips={trips} t={t} />
-            <TripList trips={trips} t={t} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
+            <TripList trips={trips} t={t} base={base} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
           </>
         )}
       </>
@@ -188,15 +204,15 @@ export function Home() {
 
   return (
     <div className="home" data-placing={placing ? 'true' : undefined}>
-      <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? t.panel}>{body}</Sheet>
+      <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? (owner ? t.globeOf(owner.pseudo) : t.panel)}>{body}</Sheet>
       {tiles !== undefined ? (
         <Globe
           trips={trips ?? []} selectedId={selectedId ?? hovered} theme={theme} tilesUrl={tiles} focus={focus} inset={inset}
           onPick={placing && editing ? pick : undefined}
-          onSelectTrip={(id) => go(`#/trip/${id}`)}
+          onSelectTrip={(id) => go(`${base}/trip/${id}`)}
           onSelectStep={(tripId, id) => {
             const s = trips?.find((x) => x.id === tripId)?.steps.find((x) => x.id === id);
-            if (tripId !== selectedId) { setStep({ tripId, id }); go(`#/trip/${tripId}`); } // the route change flies to the whole trip
+            if (tripId !== selectedId) { setStep({ tripId, id }); go(`${base}/trip/${tripId}`); } // the route change flies to the whole trip
             else if (s && editing) openStep(s);
             else if (s) showStep(tripId, s);
           }}

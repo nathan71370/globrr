@@ -21,7 +21,7 @@ const M = msgs(
 const routeKm = (steps: Step[]) => steps.reduce((km, s, i) => (i ? km + haversineKm(steps[i - 1], s) : km), 0);
 
 /** One trip: its header, public note and ordered steps. Read-only; `onEdit` only for one's own trips. */
-export function TripPanel({ trip, stepId, onStep, onEdit }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void }) {
+export function TripPanel({ trip, stepId, onStep, onEdit, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; backHref?: string }) {
   const t = tr(M);
   const list = useRef<HTMLOListElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
@@ -44,7 +44,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit }: { trip: Trip; stepId
   return (
     <article className="trip" aria-labelledby="trip-title">
       <div className="trip-bar">
-        <a className="back" href="#/"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t.back}</a>
+        <a className="back" href={backHref}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t.back}</a>
         {onEdit && <button ref={edit} type="button" className="btn btn-quiet btn-small" onClick={onEdit}>{t.edit}</button>}
       </div>
       <header className="trip-head">

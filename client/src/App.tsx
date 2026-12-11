@@ -6,6 +6,7 @@ import { LangSwitch } from './components/LangSwitch.tsx';
 import { Notices } from './components/Notices.tsx';
 import { ThemeToggle } from './components/ThemeToggle.tsx';
 import { Home } from './screens/Home.tsx';
+import { Profile } from './screens/Profile.tsx';
 import { Members } from './screens/Members.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
@@ -35,16 +36,18 @@ type T = typeof M.fr;
 type Tab = { key: string; label: string; href: string; routes: Route['name'][] };
 const tabs = (t: T): Tab[] => [
   { key: 'globe', label: t.globe, href: '#/', routes: ['home', 'trip', 'edit', 'new'] },
-  { key: 'members', label: t.members, href: '#/members', routes: ['members'] },
+  { key: 'members', label: t.members, href: '#/members', routes: ['members', 'member', 'memberTrip'] },
 ];
 
-const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, settings: t.settings });
+const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, member: t.members, memberTrip: t.members, settings: t.settings });
 /** Screens drawn on the full-bleed globe: no page title, the tools float over the map. */
-const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip' || r.name === 'edit' || r.name === 'new';
+const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip' || r.name === 'edit' || r.name === 'new' || r.name === 'member' || r.name === 'memberTrip';
 
 function Screen({ route }: { route: Route }) {
   switch (route.name) {
     case 'members': return <Members />;
+    case 'member':
+    case 'memberTrip': return <Profile userId={route.userId} />;
     case 'settings': return <Settings />;
     default: return <Home />;
   }

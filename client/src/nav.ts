@@ -6,12 +6,14 @@ export type Route =
   | { name: 'edit'; id: number }
   | { name: 'new' }
   | { name: 'members' }
+  | { name: 'member'; userId: number }
+  | { name: 'memberTrip'; userId: number; id: number }
   | { name: 'settings' };
 
 const num = (s: string | undefined): number | null => (s && /^\d+$/.test(s) ? Number(s) : null);
 
 export function parse(hash: string): Route {
-  const [, a, b, c] = hash.replace(/^#/, '').split('/');
+  const [, a, b, c, d] = hash.replace(/^#/, '').split('/');
   switch (a) {
     case 'trip': {
       const id = num(b);
@@ -19,6 +21,12 @@ export function parse(hash: string): Route {
       return c === 'edit' ? { name: 'edit', id } : { name: 'trip', id };
     }
     case 'new': return { name: 'new' };
+    case 'u': {
+      const userId = num(b);
+      if (userId === null) return { name: 'members' };
+      const id = c === 'trip' ? num(d) : null;
+      return id === null ? { name: 'member', userId } : { name: 'memberTrip', userId, id };
+    }
     case 'members': return { name: 'members' };
     case 'settings': return { name: 'settings' };
     default: return { name: 'home' };

@@ -26,4 +26,14 @@ describe('parse', () => {
     expect(parse('#/members')).toEqual({ name: 'members' });
     expect(parse('#/settings')).toEqual({ name: 'settings' });
   });
+  test('a member profile and one of their trips', () => {
+    expect(parse('#/u/2')).toEqual({ name: 'member', userId: 2 });
+    expect(parse('#/u/2/trip/7')).toEqual({ name: 'memberTrip', userId: 2, id: 7 });
+    expect(parse('#/u/2/trip/x')).toEqual({ name: 'member', userId: 2 });
+    expect(parse('#/u/2/other')).toEqual({ name: 'member', userId: 2 });
+  });
+  test('a malformed member id falls back to the members list', () => {
+    expect(parse('#/u/abc')).toEqual({ name: 'members' });
+    expect(parse('#/u/')).toEqual({ name: 'members' });
+  });
 });
