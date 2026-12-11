@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 import type { DatabaseSync } from 'node:sqlite';
 import { body, fail, type Ctx } from './app.ts';
 import { viewerOf } from './auth.ts';
+import { normalizeAlbumUrl } from './albums/detect.ts';
 import { countryAt } from './countries.ts';
 import { isDate, todayOf, tripState } from './dates.ts';
 import { m } from './i18n.ts';
@@ -11,10 +12,10 @@ type Row = Record<string, any>;
 const MAX_NAME = 120;
 const MAX_NOTE = 5000;
 
-const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note });
+const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note, albumUrl: r.album_url ?? null });
 const tripOf = (r: Row, steps: Step[], today: string): Trip => ({
   id: r.id, userId: r.user_id, title: r.title, startDate: r.start_date, endDate: r.end_date,
-  state: tripState(r.start_date, r.end_date, today), notePublic: r.note_public, steps,
+  state: tripState(r.start_date, r.end_date, today), notePublic: r.note_public, albumUrl: r.album_url ?? null, steps,
 });
 
 function loadTrips(db: DatabaseSync, rows: Row[], today: string): Trip[] {
@@ -49,6 +50,11 @@ function date(v: unknown): string | null {
   if (v === null) return null;
   if (!isDate(v)) bad(m('Date invalide.', 'Invalid date.'));
   return v as string;
+}
+function album(v: unknown): string | null {
+  const url = normalizeAlbumUrl(v);
+  if (url === undefined) bad(m('Le lien d’album doit être une adresse https:// de 500 caractères au plus.', 'The album link must be an https:// address of at most 500 characters.'));
+  return url as string | null;
 }
 function coord(v: unknown, max: number, label: ReturnType<typeof m>): number {
   if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > max) bad(label);
@@ -112,9 +118,10 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const endDate = has(b, 'endDate') ? date(b.endDate) : null;
     checkRange(startDate, endDate);
     const notePublic = has(b, 'notePublic') ? note(b.notePublic) : '';
+    const albumUrl = has(b, 'albumUrl') ? album(b.albumUrl) : null;
     const t = now();
-    const r = db.prepare('INSERT INTO trips (user_id, title, start_date, end_date, note_public, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(viewerOf(c).userId, title, startDate, endDate, notePublic, t, t);
+    const r = db.prepare('INSERT INTO trips (user_id, title, start_date, end_date, note_public, album_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(viewerOf(c).userId, title, startDate, endDate, notePublic, albumUrl, t, t);
     return c.json({ trip: tripJson(Number(r.lastInsertRowid)) }, 201);
   }));
 
@@ -128,7 +135,8 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const endDate = has(b, 'endDate') ? date(b.endDate) : cur.end_date;
     checkRange(startDate, endDate);
     const notePublic = has(b, 'notePublic') ? note(b.notePublic) : cur.note_public;
-    db.prepare('UPDATE trips SET title = ?, start_date = ?, end_date = ?, note_public = ?, updated_at = ? WHERE id = ?').run(title, startDate, endDate, notePublic, now(), tid);
+    const albumUrl = has(b, 'albumUrl') ? album(b.albumUrl) : cur.album_url;
+    db.prepare('UPDATE trips SET title = ?, start_date = ?, end_date = ?, note_public = ?, album_url = ?, updated_at = ? WHERE id = ?').run(title, startDate, endDate, notePublic, albumUrl, now(), tid);
     return c.json({ trip: tripJson(tid) });
   }));
 
@@ -149,11 +157,12 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const arrive = has(b, 'arriveDate') ? date(b.arriveDate) : null;
     const leave = has(b, 'leaveDate') ? date(b.leaveDate) : null;
     const n = has(b, 'note') ? note(b.note) : '';
+    const albumUrl = has(b, 'albumUrl') ? album(b.albumUrl) : null;
     checkStay(arrive, leave);
     atomically(db, () => {
       const pos = (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM steps WHERE trip_id = ?').get(tid) as Row).p;
-      db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(tid, pos, name, lat, lng, countryAt(lat, lng), arrive, leave, n);
+      db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note, album_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(tid, pos, name, lat, lng, countryAt(lat, lng), arrive, leave, n, albumUrl);
       touch(tid);
     });
     return c.json({ trip: tripJson(tid) }, 201);
@@ -173,11 +182,12 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const arrive = has(b, 'arriveDate') ? date(b.arriveDate) : cur.arrive_date;
     const leave = has(b, 'leaveDate') ? date(b.leaveDate) : cur.leave_date;
     const n = has(b, 'note') ? note(b.note) : cur.note;
+    const albumUrl = has(b, 'albumUrl') ? album(b.albumUrl) : cur.album_url;
     checkStay(arrive, leave);
     const moved = lat !== cur.lat || lng !== cur.lng;
     atomically(db, () => {
-      db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ? WHERE id = ?')
-        .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, sid);
+      db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ?, album_url = ? WHERE id = ?')
+        .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, albumUrl, sid);
       touch(cur.trip_id);
     });
     return c.json({ trip: tripJson(cur.trip_id) });

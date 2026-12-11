@@ -23,7 +23,7 @@ describe('app store', () => {
 });
 
 describe('trips', () => {
-  const trip = (id: number, userId = 1) => ({ id, userId, title: `T${id}`, startDate: null, endDate: null, state: 'planned' as const, notePublic: '', steps: [] });
+  const trip = (id: number, userId = 1) => ({ id, userId, title: `T${id}`, startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [] });
 
   test('loadTrips fills the list', async () => {
     const s = createAppStore({ trips: async () => [trip(1), trip(2)] });
@@ -62,7 +62,7 @@ describe('trips', () => {
 
 describe('cache (stale while revalidate)', () => {
   type Tr = import('./types.ts').Trip;
-  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', steps: [], ...over });
+  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', albumUrl: null, steps: [], ...over });
   const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
   const member = (userId: number) => ({ userId, pseudo: `M${userId}`, avatarUrl: null, stats: { trips: 1, countries: [], km: 0 }, planned: 0 });
 
@@ -277,8 +277,8 @@ describe('cache (stale while revalidate)', () => {
 
 describe('editing trips', () => {
   type Tr = import('./types.ts').Trip;
-  const step = (id: number, name = `S${id}`) => ({ id, name, lat: 0, lng: id, countryCode: null, arriveDate: null, leaveDate: null, note: '' });
-  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', steps: [], ...over });
+  const step = (id: number, name = `S${id}`) => ({ id, name, lat: 0, lng: id, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null });
+  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', albumUrl: null, steps: [], ...over });
   const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
   const loaded = async (trips: Tr[], deps: Parameters<typeof createAppStore>[0] = {}) => {
     const s = createAppStore({ trips: async () => trips, ...deps });

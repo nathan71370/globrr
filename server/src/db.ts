@@ -36,5 +36,13 @@ export function openDb(path: string): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS steps_trip ON steps (trip_id, position);
   `);
+  // Columns added after milestone 1: an existing database gains them in place.
+  addColumn(db, 'trips', 'album_url', 'TEXT');
+  addColumn(db, 'steps', 'album_url', 'TEXT');
   return db;
+}
+
+function addColumn(db: DatabaseSync, table: 'trips' | 'steps', column: string, type: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }

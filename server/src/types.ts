@@ -12,5 +12,5 @@ export type AppConfig = { tilesUrl: string; glyphsUrl: string };
 export type Place = { name: string; label: string; lat: number; lng: number; countryCode: string | null };
 export type Geocoder = (q: string, lang: 'fr' | 'en') => Promise<Place[]>;
 
-export type Step = { id: number; name: string; lat: number; lng: number; countryCode: string | null; arriveDate: string | null; leaveDate: string | null; note: string };
-export type Trip = { id: number; userId: number; title: string; startDate: string | null; endDate: string | null; state: TripState; notePublic: string; steps: Step[] };
+export type Step = { id: number; name: string; lat: number; lng: number; countryCode: string | null; arriveDate: string | null; leaveDate: string | null; note: string; albumUrl: string | null };
+export type Trip = { id: number; userId: number; title: string; startDate: string | null; endDate: string | null; state: TripState; notePublic: string; albumUrl: string | null; steps: Step[] };

@@ -1,6 +1,11 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { rig } from './apptest.ts';
+import { openDb } from './db.ts';
 
 test('create, list, state and order', async () => {
   const r = rig();
@@ -104,4 +109,48 @@ test('reorder is all or nothing', async () => {
   assert.ok(res === null || res.status >= 500);
   r.db.exec('DROP TRIGGER boom');
   assert.deepEqual((await r.get('/api/trips')).body.trips[0].steps.map((s: any) => s.id), [a, b, c]);
+});
+
+test('album link round-trips and upgrades an old database', async () => {
+  const r = rig();
+  const t = (await r.post('/api/trips', { title: 'Japan', albumUrl: 'https://photos.example.com/share/' + 'a'.repeat(40) })).body.trip;
+  assert.equal(t.albumUrl, 'https://photos.example.com/share/' + 'a'.repeat(40));
+  assert.equal((await r.patch(`/api/trips/${t.id}`, { albumUrl: 'ftp://x' })).status, 400);
+  assert.equal((await r.patch(`/api/trips/${t.id}`, { albumUrl: null })).body.trip.albumUrl, null);
+  const s = (await r.post(`/api/trips/${t.id}/steps`, { name: 'Tokyo', lat: 35.68, lng: 139.76, albumUrl: 'https://www.icloud.com/sharedalbum/#B0x' })).body.trip.steps[0];
+  assert.equal(s.albumUrl, 'https://www.icloud.com/sharedalbum/#B0x');
+  r.as(2, 'Bob');
+  assert.equal((await r.get('/api/trips?user=1')).body.trips[0].steps[0].albumUrl, 'https://www.icloud.com/sharedalbum/#B0x');   // public between members
+});
+test('album link: step patch, validation, a milestone-1 database upgrades in place', async () => {
+  const r = rig();
+  const tid = (await r.post('/api/trips', { title: 'Japan' })).body.trip.id;
+  assert.equal((await r.post(`/api/trips/${tid}/steps`, { name: 'Tokyo', lat: 35.68, lng: 139.76, albumUrl: 'javascript:alert(1)' })).status, 400);
+  const sid = (await r.post(`/api/trips/${tid}/steps`, { name: 'Tokyo', lat: 35.68, lng: 139.76 })).body.trip.steps[0].id;
+  assert.equal((await r.patch(`/api/steps/${sid}`, { albumUrl: 'https://example.com/album' })).body.trip.steps[0].albumUrl, 'https://example.com/album');
+  assert.equal((await r.patch(`/api/steps/${sid}`, { name: 'Tokyo' })).body.trip.steps[0].albumUrl, 'https://example.com/album');   // untouched when absent
+  assert.equal((await r.patch(`/api/steps/${sid}`, { albumUrl: 'http://example.com/album' })).status, 400);
+  assert.equal((await r.patch(`/api/steps/${sid}`, { albumUrl: '' })).body.trip.steps[0].albumUrl, null);
+
+  const dir = mkdtempSync(join(tmpdir(), 'globrr-'));
+  try {
+    const file = join(dir, 'old.db');
+    const old = new DatabaseSync(file);
+    old.exec(`
+      CREATE TABLE trips (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, title TEXT NOT NULL, start_date TEXT, end_date TEXT,
+        note_public TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+      CREATE TABLE steps (id INTEGER PRIMARY KEY AUTOINCREMENT, trip_id INTEGER NOT NULL REFERENCES trips (id) ON DELETE CASCADE, position INTEGER NOT NULL,
+        name TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, country_code TEXT, arrive_date TEXT, leave_date TEXT, note TEXT NOT NULL DEFAULT '');
+      INSERT INTO trips (user_id, title, created_at, updated_at) VALUES (1, 'Peru', 1, 1);
+      INSERT INTO steps (trip_id, position, name, lat, lng) VALUES (1, 0, 'Lima', -12.05, -77.04);
+    `);
+    old.close();
+    const db = openDb(file);
+    assert.deepEqual({ ...(db.prepare('SELECT title, album_url FROM trips').get() as object) }, { title: 'Peru', album_url: null });
+    assert.deepEqual({ ...(db.prepare('SELECT name, album_url FROM steps').get() as object) }, { name: 'Lima', album_url: null });
+    db.close();
+    openDb(file).close();   // a second opening finds the columns and adds nothing
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
