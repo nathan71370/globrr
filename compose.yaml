@@ -25,6 +25,8 @@ services:
       MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
       # Place search (Photon server).
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
+      # Time zone of the container: decides which day "today" is for ongoing trips.
+      TZ: "${TZ:-UTC}"
     volumes:
       - globrr-data:/data
 

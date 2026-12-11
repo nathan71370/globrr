@@ -1,0 +1,72 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from './db.ts';
+import { seed } from './seed.ts';
+import { createApp } from './app.ts';
+import { createLocalAuth } from './local.ts';
+import { tripsOf } from './trips.ts';
+import { todayOf } from './dates.ts';
+import { countryAt } from './countries.ts';
+
+const NOW = Date.parse('2026-12-11T12:00:00');
+const n = (db: ReturnType<typeof openDb>, table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+
+test('seed (oidc): three members, eight trips with their steps, every step with its country', async () => {
+  const db = openDb(':memory:');
+  assert.equal(await seed(db, { mode: 'oidc', now: NOW }), 8);
+  assert.equal(n(db, 'trips'), 8);
+  assert.equal(n(db, 'steps') > 25, true);
+  assert.deepEqual((db.prepare('SELECT DISTINCT user_id FROM trips ORDER BY user_id').all() as { user_id: number }[]).map((r) => r.user_id), [1, 2, 3]);
+  const steps = db.prepare('SELECT name, lat, lng, country_code, arrive_date, leave_date FROM steps').all() as { name: string; lat: number; lng: number; country_code: string | null; arrive_date: string | null; leave_date: string | null }[];
+  for (const s of steps) {
+    assert.ok(s.country_code, `${s.name} has a country`);
+    assert.equal(s.country_code, countryAt(s.lat, s.lng));
+    if (s.arrive_date && s.leave_date) assert.ok(s.leave_date >= s.arrive_date);
+  }
+  assert.equal(steps.find((s) => s.name === 'Nadi')?.country_code, 'FJ');
+
+  const today = todayOf(NOW);
+  const all = [1, 2, 3].flatMap((id) => tripsOf(db, id, today));
+  const count = (state: string) => all.filter((t) => t.state === state).length;
+  assert.deepEqual([count('done'), count('ongoing'), count('planned')], [5, 1, 2]);
+  assert.equal(all.filter((t) => t.state === 'planned' && t.startDate === null).length, 1);
+  assert.ok(all.some((t) => t.state === 'done' && t.steps.some((s) => s.name === 'Tokyo') && t.steps.some((s) => s.name === 'San Francisco')), 'a trip crosses the Pacific');
+  assert.ok(all.every((t) => t.steps.length >= 3));
+});
+
+test('seed (local): creates the three accounts', async () => {
+  const db = openDb(':memory:');
+  await seed(db, { mode: 'local', now: NOW });
+  const users = db.prepare('SELECT pseudo, is_admin FROM users ORDER BY id').all() as { pseudo: string; is_admin: number }[];
+  assert.deepEqual(users.map((u) => [u.pseudo, u.is_admin]), [['Camille', 1], ['Bob', 0], ['Alice', 0]]);
+  // They can sign in with the demo password.
+  const local = createLocalAuth({ db });
+  const app = createApp({ db, authMode: 'local', local, auth: local.resolver, members: local.members });
+  const res = await app.request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pseudo: 'camille', password: 'globrr-demo' }) });
+  assert.equal(res.status, 200);
+});
+
+test('seed (none): every trip belongs to the single user', async () => {
+  const db = openDb(':memory:');
+  await seed(db, { mode: 'none', now: NOW });
+  assert.deepEqual((db.prepare('SELECT DISTINCT user_id FROM trips').all() as { user_id: number }[]).map((r) => r.user_id), [1]);
+  assert.equal(n(db, 'trips'), 8);
+});
+
+test('a second run refuses and changes nothing', async () => {
+  for (const mode of ['oidc', 'local', 'none'] as const) {
+    const db = openDb(':memory:');
+    await seed(db, { mode, now: NOW });
+    const [trips, steps] = [n(db, 'trips'), n(db, 'steps')];
+    await assert.rejects(seed(db, { mode, now: NOW }), /not empty/);
+    assert.deepEqual([n(db, 'trips'), n(db, 'steps')], [trips, steps]);
+  }
+});
+
+test('a database that already has accounts is refused in local mode', async () => {
+  const db = openDb(':memory:');
+  createLocalAuth({ db });
+  db.prepare("INSERT INTO users (pseudo, password_hash, is_admin, created_at) VALUES ('Me', 'x', 1, 0)").run();
+  await assert.rejects(seed(db, { mode: 'local', now: NOW }), /not empty/);
+  assert.equal(n(db, 'trips'), 0);
+});

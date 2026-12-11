@@ -18,6 +18,7 @@ services:
       PUBLIC_ORIGIN: "https://${GLOBRR_HOST:?Set GLOBRR_HOST, the host name of Globrr}"
       MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
+      TZ: "${TZ:-UTC}"
     volumes:
       - globrr-data:/data
     networks:

@@ -9,6 +9,7 @@
     "start": "node dist/index.js",
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "seed": "node --experimental-strip-types src/seed.ts",
     "countries": "node --experimental-strip-types scripts/build-countries.ts"
   },
   "dependencies": {
