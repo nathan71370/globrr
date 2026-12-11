@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { albumBadge, appendPage, firstPage, hasMore, justify, keyAction, ratioOf, refreshPage, stepIndex, swipeAction, takenLabel } from './photos.ts';
+import { albumBadge, appendPage, firstPage, hasMore, justify, viewerTotal, keyAction, ratioOf, refreshPage, stepIndex, swipeAction, takenLabel } from './photos.ts';
 import type { Photo, PhotosResponse } from './types.ts';
 
 const norm = (s: string | null) => s?.replace(/[  ]/g, ' ');
@@ -70,9 +70,17 @@ describe('paging', () => {
     expect(refreshPage(kept, res(1, ['a', 'x'])).photos?.map((p) => p.id)).toEqual(['a', 'x']);
     expect(refreshPage(kept, res(1, ['a', 'b'], { total: 301 })).loaded).toBe(1);
   });
-  test('a refresh that fails keeps the photos shown', () => {
+  test('a refresh that cannot reach the album keeps the photos shown', () => {
     const kept = firstPage(res(1, ['a', 'b']));
     expect(refreshPage(kept, res(1, [], { photos: null, error: 'unreachable' }))).toBe(kept);
+  });
+  test('an album now gone, protected or blocked replaces the photos shown', () => {
+    const kept = firstPage(res(1, ['a', 'b']));
+    for (const error of ['gone', 'protected', 'blocked'] as const) {
+      const a = refreshPage(kept, res(1, [], { photos: null, error }));
+      expect(a.photos).toBeNull();
+      expect(a.error).toBe(error);
+    }
   });
   test('without photos kept, a failing listing shows its error', () => {
     expect(refreshPage(null, res(1, [], { photos: null, error: 'gone' })).error).toBe('gone');
@@ -138,5 +146,18 @@ describe('justified rows', () => {
   });
   test('nothing without width', () => {
     expect(justify([1, 2], 0, 100, 4)).toEqual([]);
+  });
+});
+
+describe('viewer total (videos left out, as in the viewer)', () => {
+  test('all loaded: the images loaded', () => {
+    const a = firstPage(res(1, ['a', 'b', 'c'], { total: 3, pages: 1 }));
+    a.photos![1] = { ...a.photos![1], video: true };
+    expect(viewerTotal(a)).toBe(2);
+  });
+  test('more to come: the album total less the videos seen so far', () => {
+    const a = firstPage(res(1, ['a', 'b', 'c'], { total: 300, pages: 3 }));
+    a.photos![1] = { ...a.photos![1], video: true };
+    expect(viewerTotal(a)).toBe(299);
   });
 });

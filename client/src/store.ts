@@ -71,16 +71,23 @@ export type AppState = {
 
 type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps'>;
 
-/** An album as the photo routes reach it: whose link (a trip's or a step's), and the link itself. */
-export type AlbumSource = { kind: AlbumKind; id: number; url: string };
+/**
+ * An album as the photo routes reach it: whose link (a trip's or a step's), and the link itself. `tripId`: the trip
+ * it belongs to, whose edits in flight (a link just changed) are waited for before reading.
+ */
+export type AlbumSource = { kind: AlbumKind; id: number; url: string; tripId?: number };
 /**
  * `album`: what is shown (`null` until the first answer); `loading`: a first page is being read (a first
  * read, or a fresh copy behind the one shown); `failed`: Globrr itself could not be reached and nothing is kept;
  * `more`: the next page is being read.
  */
-export type AlbumSlot = { album: Album | null; loading: boolean; failed: boolean; more: boolean };
+export type AlbumSlot = { album: Album | null; loading: boolean; failed: boolean; more: boolean; at: number };
 /** Per link and per trip or step: a changed link is another album; the images are asked for under the same trip or step. */
-const EMPTY_SLOT: AlbumSlot = { album: null, loading: false, failed: false, more: false };
+const EMPTY_SLOT: AlbumSlot = { album: null, loading: false, failed: false, more: false, at: 0 };
+/** An album read this recently is shown as is, not read again. */
+const ALBUM_FRESH_MS = 60_000;
+/** Answers for another link (the old one, read before an edit was saved) are dropped, and the album read again this many times. */
+const ALBUM_RETRIES = 2;
 const albumKey = (s: AlbumSource) => `${s.kind}/${s.id} ${s.url}`;
 /** An album's slot, `null` before it is first asked for. */
 export const selectAlbum = (source: AlbumSource) => (s: AppState): AlbumSlot | null => s.albums[albumKey(source)] ?? null;
@@ -107,8 +114,9 @@ const messageOf = (err: unknown) => (err instanceof Error ? err.message : String
  */
 type Queue = { base: Trip; pending: { apply(t: Trip): Trip }[]; inFlight: number; adding: number; tail: Promise<unknown> };
 
-export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
+export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => number } = {}): StoreApi<AppState> {
   const d: Deps = { ...api, ...deps };
+  const now = opts.now ?? Date.now;
   const queues = new Map<number, Queue>();
   /** trips whose deletion is on its way: a list read meanwhile must not bring them back */
   const deleting = new Set<number>();
@@ -275,11 +283,19 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       loadAlbum: (source) => once(`album:${albumKey(source)}`, async () => {
         const at = session;
         const key = albumKey(source);
+        const kept = get().albums[key];
+        if (kept?.album && now() - kept.at < ALBUM_FRESH_MS) return;
         patchAlbum(key, { loading: true, failed: false });
         try {
-          const r = await d.photos(source.kind, source.id, 1);
-          if (at !== session) return;
-          patchAlbum(key, { album: refreshPage(get().albums[key]?.album ?? null, r), failed: false });
+          for (let tries = 0; tries <= ALBUM_RETRIES; tries++) {
+            // A link just edited: the server knows it only once the trip's edits sent before are saved.
+            if (source.tripId !== undefined) await queues.get(source.tripId)?.tail;
+            const r = await d.photos(source.kind, source.id, 1);
+            if (at !== session) return;
+            if (r.openUrl !== source.url) continue;
+            patchAlbum(key, { album: refreshPage(get().albums[key]?.album ?? null, r), failed: false, at: now() });
+            return;
+          }
         } catch {
           // Said in the photos section itself (the trip around it is fine): no toast.
           if (at === session) patchAlbum(key, { failed: !get().albums[key]?.album });
@@ -296,8 +312,8 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
         try {
           const r = await d.photos(source.kind, source.id, kept.loaded + 1);
           if (at !== session) return;
-          const now = get().albums[key]?.album;
-          if (now) patchAlbum(key, { album: appendPage(now, r) });
+          const shown = get().albums[key]?.album;
+          if (shown && r.openUrl === source.url) patchAlbum(key, { album: appendPage(shown, r) });
         } catch (err) {
           if (at === session) get().notify(messageOf(err));
         } finally {

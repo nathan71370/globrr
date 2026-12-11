@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import { msgs, useT } from '../i18n.ts';
 import { albumBadge } from '../photos.ts';
+import { appStore } from '../store.ts';
 import { GridIcon, LinkIcon, OpenIcon } from './AlbumIcons.tsx';
 import { useDraft, useFlushOnLeave } from './Fields.tsx';
 
@@ -11,11 +12,13 @@ const M = msgs(
     label: 'Lien de l’album', pub: 'visible par les autres membres', placeholder: 'https://…',
     immich: 'Immich', icloud: 'iCloud', google: 'Google Photos', link: 'Lien',
     shown: 'photos affichées ici', opens: 'ouvre l’album', invalid: 'Colle un lien qui commence par https://',
+    dropped: 'Le lien de l’album n’a pas été enregistré : il doit commencer par https://.',
   },
   {
     label: 'Album link', pub: 'visible to other members', placeholder: 'https://…',
     immich: 'Immich', icloud: 'iCloud', google: 'Google Photos', link: 'Link',
     shown: 'photos shown here', opens: 'opens the album', invalid: 'Paste a link that starts with https://',
+    dropped: 'The album link was not saved: it must start with https://.',
   },
 );
 
@@ -34,7 +37,9 @@ export function AlbumField({ value, onSave }: { value: string | null; onSave(v: 
   const sent = useRef<string | null | undefined>(undefined);
   useFlushOnLeave(() => {
     const v = toSave(draft);
-    if (v !== undefined && v !== value && v !== sent.current) onSave(v);
+    // left with something that is not a link (Done, Back): say it was not kept rather than drop it silently
+    if (v === undefined) appStore.getState().notify(t.dropped);
+    else if (v !== value && v !== sent.current) onSave(v);
   });
   const commit = () => {
     setLeft(true);

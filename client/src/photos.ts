@@ -45,13 +45,22 @@ export function appendPage(a: Album, r: PhotosResponse): Album {
  */
 export function refreshPage(kept: Album | null, r: PhotosResponse): Album {
   if (!kept) return firstPage(r);
-  if (!r.photos) return kept.photos && r.provider === kept.provider ? kept : firstPage(r);
+  // Not reachable for now: what was shown a moment ago stays. Gone, protected or blocked: say so.
+  if (!r.photos) return kept.photos && r.provider === kept.provider && r.error === 'unreachable' ? kept : firstPage(r);
   const same = kept.photos !== null && kept.provider === r.provider && kept.total === r.total && kept.pages === r.pages
     && r.photos.every((p, i) => kept.photos![i]?.id === p.id);
   return same ? { ...kept, title: r.title, openUrl: r.openUrl, error: null } : firstPage(r);
 }
 
 export const hasMore = (a: Album): boolean => a.photos !== null && a.loaded < a.pages;
+
+/** How many images the viewer goes through (videos open the album): those loaded, or the album's total less the videos seen so far while more pages remain. */
+export function viewerTotal(a: Album): number {
+  const photos = a.photos ?? [];
+  const videos = photos.filter((p) => p.video).length;
+  const images = photos.length - videos;
+  return hasMore(a) ? Math.max(images, a.total - videos) : images;
+}
 
 /** Width over height for a tile: square when unknown, and never thinner than 1:2 nor wider than 3:1. */
 export function ratioOf(p: Photo): number {

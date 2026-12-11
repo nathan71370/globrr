@@ -7,7 +7,7 @@ import { OpenIcon, PictureIcon, Play } from '../components/AlbumIcons.tsx';
 import { Lightbox } from '../components/Lightbox.tsx';
 import { count } from '../format.ts';
 import { msgs, useT } from '../i18n.ts';
-import { albumBadge, hasMore, justify, ratioOf, showsPhotos, type Album, type Provider } from '../photos.ts';
+import { albumBadge, hasMore, justify, ratioOf, showsPhotos, viewerTotal, type Album, type Provider } from '../photos.ts';
 import { appStore, selectAlbum, useApp, type AlbumSource } from '../store.ts';
 import type { AlbumError, Photo } from '../types.ts';
 
@@ -22,7 +22,7 @@ const M = msgs(
     failed: 'Les photos n’ont pas pu être chargées.', retry: 'Réessayer',
     empty: 'Cet album ne contient encore aucune photo.',
     more: (n: number) => (n > 1 ? `Voir ${n} photos de plus` : 'Voir une photo de plus'), loadingMore: 'Chargement…',
-    photo: (n: number) => `Photo ${n}`, video: (n: number) => `Vidéo ${n}, s’ouvre dans l’album`,
+    photo: (n: number, total: number) => `Photo ${n} sur ${total}`, video: 'Vidéo, s’ouvre dans l’album',
     google: 'Google Photos', link: 'Album', on: (where: string) => `Les photos sont sur ${where}.`,
     stepPhotos: (name: string) => `Photos de ${name}`, rest: (n: number) => `Encore ${n} photos`,
   },
@@ -36,7 +36,7 @@ const M = msgs(
     failed: 'The photos could not be loaded.', retry: 'Try again',
     empty: 'This album has no photos yet.',
     more: (n) => (n === 1 ? 'Show one more photo' : `Show ${n} more photos`), loadingMore: 'Loading…',
-    photo: (n) => `Photo ${n}`, video: (n) => `Video ${n}, opens in the album`,
+    photo: (n, total) => `Photo ${n} of ${total}`, video: 'Video, opens in the album',
     google: 'Google Photos', link: 'Album', on: (where) => `The photos are on ${where}.`,
     stepPhotos: (name) => `Photos of ${name}`, rest: (n) => `${n} more photos`,
   },
@@ -52,8 +52,8 @@ export function OpenAlbum({ url, className = 'btn btn-quiet btn-small' }: { url:
 }
 
 /** An album's slot in the store, asked for (again) when shown. */
-function useAlbum(kind: AlbumKind, id: number, url: string) {
-  const source = useMemo<AlbumSource>(() => ({ kind, id, url }), [kind, id, url]);
+function useAlbum(kind: AlbumKind, id: number, url: string, tripId: number) {
+  const source = useMemo<AlbumSource>(() => ({ kind, id, url, tripId }), [kind, id, url, tripId]);
   const slot = useApp(selectAlbum(source));
   useEffect(() => { void appStore.getState().loadAlbum(source); }, [source]);
   const more = useCallback(() => void appStore.getState().loadMorePhotos(source), [source]);
@@ -72,21 +72,30 @@ function useImages(album: Album | null) {
 /** A thumbnail in a box of the photo's shape: nothing moves when it arrives; a broken one is a quiet tile. */
 function Thumb({ kind, id, photo }: { kind: AlbumKind; id: number; photo: Photo }) {
   const [state, setState] = useState<'loading' | 'ok' | 'broken'>('loading');
+  // a failed image is asked for once more a little later (a busy album, a hiccup); after that it stays a quiet tile
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (state !== 'broken' || retry > 0) return;
+    const k = setTimeout(() => { setRetry(1); setState('loading'); }, RETRY_MS);
+    return () => clearTimeout(k);
+  }, [state, retry]);
+  const src = photoUrl(kind, id, photo.id, 'thumb') + (retry ? '&retry=1' : '');
   return (
     <span className="thumb" data-state={state}>
       {state === 'broken' ? <PictureIcon /> : (
-        <img src={photoUrl(kind, id, photo.id, 'thumb')} alt="" loading="lazy" decoding="async" draggable={false}
+        <img key={retry} src={src} alt="" loading="lazy" decoding="async" draggable={false}
           onLoad={() => setState('ok')} onError={() => setState('broken')} />
       )}
       {photo.video && <span className="play"><Play /></span>}
     </span>
   );
 }
+const RETRY_MS = 4000;
 
 const GAP = 3;
 
 /** Justified rows sized from each photo's shape and the panel's width: every box is placed before its image arrives. */
-function PhotoGrid({ photos, tile }: { photos: Photo[]; tile(p: Photo, k: number): ReactNode }) {
+function PhotoGrid({ photos, tile }: { photos: Photo[]; tile(p: Photo): ReactNode }) {
   const el = useRef<HTMLUListElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -102,10 +111,8 @@ function PhotoGrid({ photos, tile }: { photos: Photo[]; tile(p: Photo, k: number
   return (
     <ul ref={el} className="photo-grid">
       {rows.flatMap((row) => row.widths.map((w) => {
-        const p = photos[k];
-        const item = <li key={p.id} style={{ width: Math.floor(w * 100) / 100, height: Math.round(row.height) }}>{tile(p, k)}</li>;
-        k++;
-        return item;
+        const p = photos[k++];
+        return <li key={p.id} style={{ width: Math.floor(w * 100) / 100, height: Math.round(row.height) }}>{tile(p)}</li>;
       }))}
     </ul>
   );
@@ -154,14 +161,14 @@ function MoreButton({ t, left, busy, onMore }: { t: T; left: number; busy: boole
 }
 
 /** The Photos tab of a trip: header, the grid of the whole album, the viewer. */
-export function TripPhotos({ kind, id, url, title }: { kind: AlbumKind; id: number; url: string; title: string }) {
+export function TripPhotos({ kind, id, url, title, tripId }: { kind: AlbumKind; id: number; url: string; title: string; tripId: number }) {
   const t = useT(M);
-  const { source, slot, more } = useAlbum(kind, id, url);
+  const { source, slot, more } = useAlbum(kind, id, url, tripId);
   const album = slot?.album ?? null;
   const { images, at } = useImages(album);
   const [viewing, setViewing] = useState<number | null>(null);
   const provider = albumBadge(url);
-  const videos = album?.photos?.filter((p) => p.video).length ?? 0;
+  const total = album ? viewerTotal(album) : 0;
 
   let body;
   if (!album && slot?.failed) body = <Trouble t={t} error="failed" onRetry={() => void appStore.getState().loadAlbum(source)} />;
@@ -171,10 +178,10 @@ export function TripPhotos({ kind, id, url, title }: { kind: AlbumKind; id: numb
   else {
     body = (
       <>
-        <PhotoGrid photos={album.photos} tile={(p, k) => (
+        <PhotoGrid photos={album.photos} tile={(p) => (
           p.video
-            ? <a className="tile" href={url} target="_blank" rel="noopener noreferrer" aria-label={t.video(k + 1)}><Thumb kind={kind} id={id} photo={p} /></a>
-            : <button type="button" className="tile" aria-label={t.photo(k + 1)} onClick={() => setViewing(at.get(p.id) ?? 0)}><Thumb kind={kind} id={id} photo={p} /></button>
+            ? <a className="tile" href={url} target="_blank" rel="noopener noreferrer" aria-label={t.video}><Thumb kind={kind} id={id} photo={p} /></a>
+            : <button type="button" className="tile" aria-label={t.photo((at.get(p.id) ?? 0) + 1, total)} onClick={() => setViewing(at.get(p.id) ?? 0)}><Thumb kind={kind} id={id} photo={p} /></button>
         )} />
         {hasMore(album) && <MoreButton t={t} left={album.total - album.photos.length} busy={!!slot?.more} onMore={more} />}
       </>
@@ -186,14 +193,13 @@ export function TripPhotos({ kind, id, url, title }: { kind: AlbumKind; id: numb
       <header className="photos-head">
         <p className="photos-title">
           <span>{album?.title ?? t.photos}</span>
-          {album?.photos && album.total > 0 && <span className="count">{count(album.total)}</span>}
         </p>
         <OpenAlbum url={url} />
       </header>
       {body}
       {viewing !== null && album && (
         <Lightbox kind={kind} id={id} images={images} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)}
-          title={album.title ?? title} openUrl={url} total={hasMore(album) ? album.total - videos : undefined} onNearEnd={hasMore(album) ? more : undefined} />
+          title={album.title ?? title} openUrl={url} total={total} onNearEnd={hasMore(album) ? more : undefined} />
       )}
     </section>
   );
@@ -223,22 +229,23 @@ export function AlbumLink({ url, provider }: { url: string; provider: Provider }
 const STRIP = 4;
 
 /** Under a step with its own album: its first photos, opening the same viewer on that album. */
-export function StepPhotos({ stepId, name, url }: { stepId: number; name: string; url: string }) {
+export function StepPhotos({ stepId, tripId, name, url }: { stepId: number; tripId: number; name: string; url: string }) {
   const provider = albumBadge(url);
   if (provider === null || provider === 'invalid') return null;
   if (!showsPhotos(provider)) return <div className="step-photos"><OpenAlbum url={url} className="step-album" /></div>;
-  return <StepStrip stepId={stepId} name={name} url={url} />;
+  return <StepStrip stepId={stepId} tripId={tripId} name={name} url={url} />;
 }
 
-function StepStrip({ stepId, name, url }: { stepId: number; name: string; url: string }) {
+function StepStrip({ stepId, tripId, name, url }: { stepId: number; tripId: number; name: string; url: string }) {
   const t = useT(M);
-  const { slot, more } = useAlbum('steps', stepId, url);
+  const { slot, more } = useAlbum('steps', stepId, url, tripId);
   const album = slot?.album ?? null;
   const { images, at } = useImages(album);
   const [viewing, setViewing] = useState<number | null>(null);
   const photos = album?.photos ?? [];
   const shown = photos.slice(0, STRIP);
   const rest = album ? album.total - shown.length : 0;
+  const total = album ? viewerTotal(album) : 0;
 
   if (!album && !slot?.failed) {
     return <div className="step-photos" aria-busy="true"><ul className="strip" aria-hidden="true">{[0, 1, 2].map((k) => <li key={k} className="skeleton" style={{ '--k': k } as React.CSSProperties} />)}</ul></div>;
@@ -250,23 +257,25 @@ function StepStrip({ stepId, name, url }: { stepId: number; name: string; url: s
   return (
     <div className="step-photos">
       <ul className="strip" aria-label={t.stepPhotos(name)}>
-        {shown.map((p, k) => (
+        {shown.map((p) => (
           <li key={p.id}>
             {p.video
-              ? <a className="tile" href={url} target="_blank" rel="noopener noreferrer" aria-label={t.video(k + 1)}><Thumb kind="steps" id={stepId} photo={p} /></a>
-              : <button type="button" className="tile" aria-label={t.photo(k + 1)} onClick={() => setViewing(at.get(p.id) ?? 0)}><Thumb kind="steps" id={stepId} photo={p} /></button>}
+              ? <a className="tile" href={url} target="_blank" rel="noopener noreferrer" aria-label={t.video}><Thumb kind="steps" id={stepId} photo={p} /></a>
+              : <button type="button" className="tile" aria-label={t.photo((at.get(p.id) ?? 0) + 1, total)} onClick={() => setViewing(at.get(p.id) ?? 0)}><Thumb kind="steps" id={stepId} photo={p} /></button>}
           </li>
         ))}
         {rest > 0 && (
           <li>
-            <button type="button" className="tile strip-rest" aria-label={t.rest(rest)} onClick={() => setViewing(Math.min(images.length - 1, shown.filter((p) => !p.video).length))}>+{count(rest)}</button>
+            {images.length > 0
+              ? <button type="button" className="tile strip-rest" aria-label={t.rest(rest)} onClick={() => setViewing(Math.min(images.length - 1, shown.filter((p) => !p.video).length))}>+{count(rest)}</button>
+              : <a className="tile strip-rest" href={url} target="_blank" rel="noopener noreferrer" aria-label={t.rest(rest)}>+{count(rest)}</a>}
           </li>
         )}
       </ul>
       <OpenAlbum url={url} className="step-album" />
       {viewing !== null && (
         <Lightbox kind="steps" id={stepId} images={images} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)}
-          title={album.title ?? name} openUrl={url} total={hasMore(album) ? album.total : undefined}
+          title={album.title ?? name} openUrl={url} total={total}
           onNearEnd={hasMore(album) ? more : undefined} />
       )}
     </div>

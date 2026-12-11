@@ -41,7 +41,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, backHref = '#
   const tabs = useRef<HTMLDivElement>(null);
   // Another trip opens on its steps; its album is read at once, so the tab can say how many photos there are.
   useEffect(() => { setView('steps'); }, [trip.id]);
-  useEffect(() => { if (gallery) void appStore.getState().loadAlbum({ kind: 'trips', id: trip.id, url: gallery }); }, [trip.id, gallery]);
+  useEffect(() => { if (gallery) void appStore.getState().loadAlbum({ kind: 'trips', id: trip.id, url: gallery, tripId: trip.id }); }, [trip.id, gallery]);
   const choose = (v: View, focus = false) => {
     setView(v);
     if (v === 'photos') onRaise?.();
@@ -98,7 +98,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, backHref = '#
       )}
       {shown === 'photos' && gallery ? (
         <div id="trip-view" role="tabpanel" aria-labelledby="tab-photos" className="trip-view">
-          <TripPhotos kind="trips" id={trip.id} url={gallery} title={trip.title} />
+          <TripPhotos kind="trips" id={trip.id} url={gallery} title={trip.title} tripId={trip.id} />
         </div>
       ) : (
         <section className="trip-route" aria-label={t.route} {...(gallery ? { id: 'trip-view', role: 'tabpanel', 'aria-labelledby': 'tab-steps' } : {})}>
@@ -114,7 +114,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, backHref = '#
                       {when && <span className="route-when">{when}</span>}
                     </button>
                     {s.note.trim() && <p className="route-note">{s.note}</p>}
-                    {s.albumUrl && <StepPhotos stepId={s.id} name={s.name} url={s.albumUrl} />}
+                    {s.albumUrl && <StepPhotos stepId={s.id} tripId={trip.id} name={s.name} url={s.albumUrl} />}
                   </li>
                 );
               })}

@@ -457,6 +457,46 @@ describe('album photos', () => {
   });
   const slot = (s: ReturnType<typeof createAppStore>, source = src) => selectAlbum(source)(s.getState());
 
+  test('a link just edited is read only once the edit is saved, never answered with the old link', async () => {
+    const oldUrl = 'https://p.example/share/oldoldoldoldoldoldoldold';
+    const trip = { id: 1, userId: 1, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: oldUrl, steps: [] };
+    let saved = oldUrl;
+    const patch = deferred<typeof trip>();
+    const asked: string[] = [];
+    const s = createAppStore({
+      trips: async () => [trip],
+      updateTrip: async (_id, p) => { const t = await patch.promise; saved = p.albumUrl ?? ''; return { ...t, albumUrl: saved }; },
+      photos: async () => { asked.push(saved); return page(1, ['a'], { openUrl: saved }); },
+    });
+    await s.getState().loadTrips();
+    void s.getState().updateTrip(1, { albumUrl: src.url });
+    const loading = s.getState().loadAlbum({ ...src, tripId: 1 });
+    await Promise.resolve();
+    expect(asked).toEqual([]); // waits for the edit
+    patch.resolve(trip);
+    await loading;
+    expect(asked).toEqual([src.url]);
+    expect(slot(s)?.album?.openUrl).toBe(src.url);
+  });
+  test('an answer for another link than the one asked is dropped', async () => {
+    const s = createAppStore({ photos: async (_k, _i, n) => page(n, ['a'], { openUrl: 'https://p.example/share/somethingelsesomethingelse' }) });
+    await s.getState().loadAlbum(src);
+    expect(slot(s)?.album ?? null).toBeNull();
+    expect(slot(s)?.loading).toBe(false);
+  });
+  test('an album read less than a minute ago is not read again', async () => {
+    let t = 0;
+    let calls = 0;
+    const s = createAppStore({ photos: async () => { calls++; return page(1, ['a']); } }, { now: () => t });
+    await s.getState().loadAlbum(src);
+    t = 30_000;
+    await s.getState().loadAlbum(src);
+    expect(calls).toBe(1);
+    t = 61_000;
+    await s.getState().loadAlbum(src);
+    expect(calls).toBe(2);
+  });
+
   test('the first page is kept under the album, then the next one is added', async () => {
     const asked: string[] = [];
     const s = createAppStore({ photos: async (kind, id, n) => { asked.push(`${kind}/${id}?${n}`); return n === 1 ? page(1, ['a', 'b']) : page(2, ['c']); } });
@@ -471,7 +511,8 @@ describe('album photos', () => {
   test('shown again, the kept photos stay while a fresh copy is read (no refetch of the same request twice)', async () => {
     let calls = 0;
     const next = deferred<PhotosResponse>();
-    const s = createAppStore({ photos: (_k, _i, n) => (++calls === 1 ? Promise.resolve(page(n, ['a', 'b'])) : next.promise) });
+    let t = 0;
+    const s = createAppStore({ photos: (_k, _i, n) => (++calls === 1 ? Promise.resolve(page(n, ['a', 'b'])) : next.promise) }, { now: () => (t += 120_000) });
     await s.getState().loadAlbum(src);
     const again = s.getState().loadAlbum(src);
     void s.getState().loadAlbum(src);
