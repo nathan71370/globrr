@@ -44,6 +44,24 @@ function load() {
 
 export const countries = (): Country[] => load().list;
 export const countryByCode = (code: string): Country | undefined => load().byCode.get(code);
+/** Country names used by Immich (GeoNames) that the dataset spells differently. */
+const NAME_ALIASES: Record<string, string> = {
+  'united states': 'US', 'czechia': 'CZ', 'the netherlands': 'NL', 'türkiye': 'TR', 'turkiye': 'TR', 'bahamas': 'BS', 'gambia': 'GM',
+  'timor leste': 'TL', 'timor-leste': 'TL', 'cabo verde': 'CV', 'macao': 'MO', 'micronesia': 'FM', 'dr congo': 'CD', 'vatican': 'VA',
+  'palestinian territory': 'PS', "côte d'ivoire": 'CI', 'eswatini': 'SZ', 'north macedonia': 'MK',
+};
+let byName: Map<string, string> | null = null;
+/** The ISO code of a country given by its English name, or null when the name is unknown. */
+export function countryCodeOfName(name: unknown): string | null {
+  if (typeof name !== 'string') return null;
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  if (!byName) {
+    byName = new Map(load().list.map((c) => [c.nameEn.toLowerCase(), c.code]));
+    for (const [k, code] of Object.entries(NAME_ALIASES)) if (load().byCode.has(code)) byName.set(k, code);
+  }
+  return byName.get(key) ?? null;
+}
 /** The dataset file as served to the client. */
 export const countriesGeojson = (): string => load().raw;
 

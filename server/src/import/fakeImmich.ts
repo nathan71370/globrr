@@ -6,7 +6,7 @@ export const ORIGIN = 'https://immich.example.com';
 export const API_KEY = 'TestKey0123456789abcdefghijklmnopqrstuvwxyzAB';
 
 /** One asset: UTC time of capture (no zone, as Immich sends it), offset of the local time in hours, place. */
-export type FakeAsset = { at: string; offset?: number; lat: number | null; lng: number | null; city?: string | null; country?: string | null; trashed?: boolean };
+export type FakeAsset = { at: string; offset?: number | null; lat: number | null; lng: number | null; city?: string | null; country?: string | null; trashed?: boolean };
 
 export type FakeOptions = {
   assets: FakeAsset[];
@@ -22,6 +22,8 @@ export type FakeOptions = {
   address?: string;
   /** a body for 401 answers (to check it is not passed on) */
   refusalBody?: unknown;
+  /** each timeline answer waits this long (to see requests overlap) */
+  delayMs?: number;
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -32,6 +34,8 @@ const localMonth = (a: FakeAsset) => new Date(Date.parse(`${a.at}Z`) + (a.offset
 
 export function fakeImmich(opts: FakeOptions) {
   const calls: { url: string; key: string | null }[] = [];
+  let inFlight = 0;
+  let peak = 0;
   /** Assets not in the trash, by month of local time (worked out once per list of assets). */
   let grouped: { of: FakeAsset[]; months: Map<string, { a: FakeAsset; i: number }[]> } | null = null;
   const byMonth = () => {
@@ -70,6 +74,12 @@ export function fakeImmich(opts: FakeOptions) {
     if (opts.refuse === 403) return json({ message: 'Missing required permission: asset.read', error: 'Forbidden', statusCode: 403 }, 403);
     if (opts.refuse === '403html') return html(403);
     const months = byMonth();
+    if (opts.delayMs) {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((ok) => setTimeout(ok, opts.delayMs));
+      inFlight--;
+    }
     if (u.pathname === '/api/timeline/buckets') {
       const order = u.searchParams.get('order') === 'asc' ? 1 : -1;
       return json([...months].sort(([x], [y]) => order * x.localeCompare(y)).map(([m, list]) => ({ timeBucket: `${m}-01`, count: list.length })));
@@ -81,7 +91,7 @@ export function fakeImmich(opts: FakeOptions) {
       return json({
         id: col((_, i) => uuid(i + 1)), ownerId: col(() => uuid(999)), ratio: col(() => 1.333), isFavorite: col(() => false), visibility: col(() => 'timeline'),
         isTrashed: col(() => false), isImage: col(() => true), thumbhash: col(() => null), createdAt: col((a) => a.at), fileCreatedAt: col((a) => a.at),
-        localOffsetHours: col((a) => a.offset ?? 0), duration: col(() => null), projectionType: col(() => null), livePhotoVideoId: col(() => null),
+        localOffsetHours: col((a) => (a.offset === undefined ? 0 : a.offset)), duration: col(() => null), projectionType: col(() => null), livePhotoVideoId: col(() => null),
         city: col((a) => a.city ?? null), country: col((a) => a.country ?? null),
         ...(coords ? { latitude: col((a) => a.lat), longitude: col((a) => a.lng) } : {}),
       });
@@ -93,5 +103,5 @@ export function fakeImmich(opts: FakeOptions) {
     lookup: async () => [opts.address ?? '93.184.216.34'],
     fetch: (url, init) => answer(String(url), init ?? {}),
   });
-  return { fetch, calls };
+  return { fetch, calls, maxInFlight: () => peak };
 }

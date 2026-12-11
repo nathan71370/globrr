@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countries, countryAt, countryByCode } from './countries.ts';
+import { countries, countryAt, countryByCode, countryCodeOfName } from './countries.ts';
 import { rig } from './apptest.ts';
 
 test('dataset', () => {
@@ -43,4 +43,13 @@ test('GET /api/countries.geojson', async () => {
   assert.deepEqual(Object.keys(res.body.features[0].properties).sort(), ['code', 'continent', 'nameEn', 'nameFr', 'sovereign']);
   r.setAuth({ status: 'signedOut' });
   assert.notEqual((await r.get('/api/countries.geojson')).status, 200);
+});
+
+test('countryCodeOfName: the English names Immich gives (GeoNames), with their usual variants', () => {
+  for (const [name, code] of [['Switzerland', 'CH'], ['switzerland', 'CH'], ['Japan', 'JP'], ['United States', 'US'], ['United States of America', 'US'], ['Czechia', 'CZ'], ['The Netherlands', 'NL'], ['Türkiye', 'TR'], ['Bahamas', 'BS'], ['Gambia', 'GM'], ['Timor Leste', 'TL'], ['Cabo Verde', 'CV'], ['Macao', 'MO'], ['Micronesia', 'FM'], ['DR Congo', 'CD'], ['Vatican', 'VA'], ['Palestinian Territory', 'PS'], [' United Kingdom ', 'GB']] as const)
+    assert.equal(countryCodeOfName(name), code, name);
+  for (const name of ['Atlantis', '', null, 42]) assert.equal(countryCodeOfName(name), null, String(name));
+});
+test('the bundled outlines are simplified: Geneva falls in France, which is why Immich’s own country is preferred', () => {
+  assert.equal(countryAt(46.2044, 6.1432), 'FR');
 });

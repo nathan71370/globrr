@@ -312,7 +312,7 @@ function ScanForm({ t, failed, errorCode, homes, setHomes, onStarted }: {
     setApiKey('');
     try {
       await sending;
-      onStarted({ status: 'running', done: 0, total: null, error: null, message: null, proposals: [] });
+      onStarted({ status: 'running', done: 0, total: null, error: null, message: null, skippedMonths: 0, proposals: [] });
     } catch (err) {
       setRefused(err instanceof ApiError ? err.message : String(err));
       setBusy(false);

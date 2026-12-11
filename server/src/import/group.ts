@@ -3,8 +3,10 @@
 import { haversineKm, type LatLng } from '../geo.ts';
 
 export type PhotoPoint = {
-  /** epoch ms of the local time of capture when known (read with UTC getters, it gives the local calendar day) */
+  /** local wall time of capture as epoch ms (read with UTC getters, it gives the local calendar day): for day labels only */
   t: number;
+  /** the real instant of capture (epoch ms): photos are ordered and gaps measured with it */
+  utc: number;
   lat: number;
   lng: number;
   city: string | null;
@@ -35,6 +37,9 @@ const OLDEST = Date.UTC(1990, 0, 1);
 /** A trip shorter than this many days and with fewer photos than MINOR_PHOTOS is proposed unchecked. */
 const MINOR_DAYS = 2;
 const MINOR_PHOTOS = 10;
+/** Calendar days from `start` to `end`, both counted. */
+const calendarDays = (start: string, end: string) => Math.round((Date.parse(end) - Date.parse(start)) / DAY_MS) + 1;
+const minorOf = (days: number, photos: number) => days < MINOR_DAYS && photos < MINOR_PHOTOS;
 
 const dayOf = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -42,7 +47,7 @@ const rad = (deg: number) => (deg * Math.PI) / 180;
 const wrapLng = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
 
 function usable(p: PhotoPoint, latest: number): boolean {
-  return Number.isFinite(p.t) && p.t >= OLDEST && p.t <= latest
+  return Number.isFinite(p.t) && Number.isFinite(p.utc) && p.t >= OLDEST && p.t <= latest
     && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180
     // 0,0 is where a missing position lands.
     && !(Math.abs(p.lat) < 0.01 && Math.abs(p.lng) < 0.01);
@@ -68,17 +73,30 @@ function mostFrequent(values: (string | null)[]): string | null {
   return best;
 }
 
+/** First and last local calendar day of photos taken in time order (local days need not be in order across time zones). */
+function span(points: PhotoPoint[]): [string, string] {
+  let first = dayOf(points[0].t);
+  let last = first;
+  for (const p of points) {
+    const d = dayOf(p.t);
+    if (d < first) first = d;
+    if (d > last) last = d;
+  }
+  return [first, last];
+}
+
 function stepOf(points: PhotoPoint[]): StepProposal {
   // Longitudes are taken as offsets from the first one, so a group across the antimeridian stays together.
   const ref = points[0].lng;
+  const [arrive, leave] = span(points);
   const lng = wrapLng(ref + median(points.map((p) => wrapLng(p.lng - ref))));
   return {
     lat: median(points.map((p) => p.lat)),
     lng,
     city: mostFrequent(points.map((p) => p.city)),
     country: mostFrequent(points.map((p) => p.country)),
-    arrive: dayOf(points[0].t),
-    leave: dayOf(points[points.length - 1].t),
+    arrive,
+    leave,
     photos: points.length,
   };
 }
@@ -89,9 +107,11 @@ function joinSteps(a: StepProposal, b: StepProposal): StepProposal {
   return { ...main, arrive: a.arrive, leave: b.leave, photos: a.photos + b.photos };
 }
 
-function pushStep(steps: StepProposal[], s: StepProposal): void {
+/** Appends a step, merging it into the previous one when it is the same city, or, a city missing, the same place. */
+function pushStep(steps: StepProposal[], s: StepProposal, stepKm: number): void {
   const last = steps[steps.length - 1];
-  if (last && last.city !== null && last.city === s.city) steps[steps.length - 1] = joinSteps(last, s);
+  const same = last && (last.city !== null && s.city !== null ? last.city === s.city : haversineKm(last, s) <= stepKm);
+  if (same) steps[steps.length - 1] = joinSteps(last, s);
   else steps.push(s);
 }
 
@@ -123,27 +143,21 @@ function clusters(points: PhotoPoint[], stepKm: number): PhotoPoint[][] {
 function tripOf(points: PhotoPoint[], opts: GroupOptions): TripProposal {
   const groups = clusters(points, opts.stepKm);
   const steps: StepProposal[] = [];
-  for (const g of groups) if (g.length >= opts.minStepPhotos) pushStep(steps, stepOf(g));
+  for (const g of groups) if (g.length >= opts.minStepPhotos) pushStep(steps, stepOf(g), opts.stepKm);
   if (steps.length === 0) {
     // No place gathered enough photos: the busiest one stands for the trip.
     const biggest = groups.reduce((a, b) => (b.length > a.length ? b : a));
     steps.push(stepOf(biggest));
   }
-  const days = new Set(points.map((p) => dayOf(p.t))).size;
-  return {
-    start: dayOf(points[0].t),
-    end: dayOf(points[points.length - 1].t),
-    photos: points.length,
-    days,
-    steps,
-    minor: days < MINOR_DAYS && points.length < MINOR_PHOTOS,
-  };
+  const [start, end] = span(points);
+  const days = calendarDays(start, end);
+  return { start, end, photos: points.length, days, steps, minor: minorOf(days, points.length) };
 }
 
 /** Trip proposals, oldest first. A run of fewer than `minStepPhotos` photos away (a stray position) is no trip. */
 export function groupTrips(points: PhotoPoint[], opts: GroupOptions): TripProposal[] {
   const latest = (opts.now ?? Date.now()) + DAY_MS;
-  const sorted = points.filter((p) => usable(p, latest)).sort((a, b) => a.t - b.t);
+  const sorted = points.filter((p) => usable(p, latest)).sort((a, b) => a.utc - b.utc);
   const gapMs = opts.gapDays * DAY_MS;
   const away = (p: PhotoPoint) => opts.homes.every((h) => haversineKm(h, p) > opts.awayKm);
   const trips: TripProposal[] = [];
@@ -154,26 +168,21 @@ export function groupTrips(points: PhotoPoint[], opts: GroupOptions): TripPropos
   };
   for (const p of sorted) {
     if (!away(p)) { close(); continue; }
-    if (run.length > 0 && p.t - run[run.length - 1].t > gapMs) close();
+    if (run.length > 0 && p.utc - run[run.length - 1].utc > gapMs) close();
     run.push(p);
   }
   close();
   return trips;
 }
 
-/** Two proposals as one trip: steps in time order, totals recomputed (days added up: two proposals rarely share one). */
-export function mergeProposals(a: TripProposal, b: TripProposal): TripProposal {
+/** Two proposals as one trip: steps in time order, totals recomputed (days = calendar length). */
+export function mergeProposals(a: TripProposal, b: TripProposal, opts: Pick<GroupOptions, 'stepKm'> = DEFAULT_GROUPING): TripProposal {
   const [first, second] = b.start < a.start ? [b, a] : [a, b];
   const steps = [...first.steps];
-  for (const s of second.steps) pushStep(steps, s);
+  for (const s of second.steps) pushStep(steps, s, opts.stepKm);
+  const start = first.start;
+  const end = second.end > first.end ? second.end : first.end;
   const photos = a.photos + b.photos;
-  const days = a.days + b.days;
-  return {
-    start: first.start,
-    end: second.end > first.end ? second.end : first.end,
-    photos,
-    days,
-    steps,
-    minor: days < MINOR_DAYS && photos < MINOR_PHOTOS,
-  };
+  const days = calendarDays(start, end);
+  return { start, end, photos, days, steps, minor: minorOf(days, photos) };
 }

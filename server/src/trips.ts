@@ -87,7 +87,8 @@ export function atomically<T>(db: DatabaseSync, fn: () => T): T {
 }
 
 type TripFields = { title: string; startDate: string | null; endDate: string | null; notePublic: string; albumUrl: string | null };
-type StepFields = { name: string; lat: number; lng: number; arriveDate: string | null; leaveDate: string | null; note: string; albumUrl: string | null };
+/** `countryCode`: given when known better than the position tells (absent: from the position). */
+type StepFields = { name: string; lat: number; lng: number; arriveDate: string | null; leaveDate: string | null; note: string; albumUrl: string | null; countryCode?: string | null };
 
 /** Adds a trip (fields already checked); returns its id. */
 export function insertTrip(db: DatabaseSync, userId: number, f: TripFields, at: number): number {
@@ -96,10 +97,10 @@ export function insertTrip(db: DatabaseSync, userId: number, f: TripFields, at: 
   return Number(r.lastInsertRowid);
 }
 
-/** Adds a step at `position` (fields already checked); its country comes from its position. */
+/** Adds a step at `position` (fields already checked); its country comes from its position unless given. */
 export function insertStep(db: DatabaseSync, tripId: number, position: number, f: StepFields): void {
   db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note, album_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(tripId, position, f.name, f.lat, f.lng, countryAt(f.lat, f.lng), f.arriveDate, f.leaveDate, f.note, f.albumUrl);
+    .run(tripId, position, f.name, f.lat, f.lng, f.countryCode !== undefined ? f.countryCode : countryAt(f.lat, f.lng), f.arriveDate, f.leaveDate, f.note, f.albumUrl);
 }
 
 export function registerTrips(app: Hono, ctx: Ctx): void {

@@ -12,9 +12,16 @@
 //   query parameters are dropped), so photos without a position are skipped here as well.
 // - A wrong key: 401 `{"message":"Invalid API key"}`; a key without `asset.read`: 403
 //   `{"message":"Missing required permission: asset.read"}`.
+// - `localOffsetHours` is computed by Immich from the local capture time it stored; when it is missing
+//   or absurd, the offset is guessed from the longitude (15° an hour), so day labels stay sensible.
+// - `country` is an English GeoNames name: mapped to an ISO code through the country list when the
+//   name is known (Immich's reverse geocoding is finer than Globrr's simplified outlines near borders).
+// A month above MAX_BUCKET_BYTES is skipped and counted, not fatal; the whole scan past BUDGET_BYTES
+// fails as `too_large`.
 // The key travels in the `x-api-key` header only, never in an address, and is never kept or logged.
-import { BlockedAddress, type SafeFetch } from '../albums/safeFetch.ts';
-import { fetchJson, NotJson, type Budget } from '../albums/json.ts';
+import { BlockedAddress, TooLarge, type SafeFetch } from '../albums/safeFetch.ts';
+import { BudgetSpent, fetchJson, NotJson, type Budget } from '../albums/json.ts';
+import { countryCodeOfName } from '../countries.ts';
 import { isoDate } from '../albums/index.ts';
 import type { ImportError } from '../types.ts';
 import type { PhotoPoint } from './group.ts';
@@ -34,18 +41,20 @@ export class LibraryFailure extends Error {
 const MAX_POINTS = 300_000;
 /** Bytes read at most for one scan, for one month, for the list of months. */
 const BUDGET_BYTES = 512 * 1024 * 1024;
-const MAX_BUCKET_BYTES = 32 * 1024 * 1024;
+const MAX_BUCKET_BYTES = 8 * 1024 * 1024;
 const MAX_LIST_BYTES = 2 * 1024 * 1024;
 /** A month of a large library can take a while to come. */
 const REQUEST_TIMEOUT_MS = 60_000;
 /** Months read at the same time. */
-const PARALLEL = 3;
+const PARALLEL = 2;
 const MIN_MAJOR = 2;
 /** What an HTTP header value may hold (and an Immich key is made of). */
 const HEADER_SAFE = /^[\x21-\x7e]{1,512}$/;
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const label = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null);
+/** At most `n` characters (code points: an emoji is never cut in half). */
+export const cut = (s: string, n: number): string => (s.length <= n ? s : [...s].slice(0, n).join(''));
+const label = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? cut(v.trim(), 120) : null);
 
 /** One month in columns: its geotagged photos as points, and how many photos it held. */
 function fromBucket(b: any): { points: PhotoPoint[]; read: number } {
@@ -55,17 +64,17 @@ function fromBucket(b: any): { points: PhotoPoint[]; read: number } {
   // No coordinate columns although asked for: not a timeline this reader knows.
   if (!Array.isArray(b.latitude) || !Array.isArray(b.longitude)) throw new LibraryFailure('not_immich');
   const col = (name: string): unknown[] => (Array.isArray(b[name]) ? b[name] : []);
-  const [created, offset, lat, lng, city, trashed] = [col('fileCreatedAt'), col('localOffsetHours'), b.latitude, b.longitude, col('city'), col('isTrashed')];
+  const [created, offset, lat, lng, city, country, trashed] = [col('fileCreatedAt'), col('localOffsetHours'), b.latitude, b.longitude, col('city'), col('country'), col('isTrashed')];
   const points: PhotoPoint[] = [];
   for (let i = 0; i < n; i++) {
     const la = num(lat[i]);
     const lo = num(lng[i]);
     const iso = isoDate(created[i]);
     if (la === null || lo === null || !iso || trashed[i] === true) continue;
-    const off = num(offset[i]);
-    const t = Date.parse(iso) + (off !== null && Math.abs(off) <= 15 ? off * 3_600_000 : 0);
-    // Immich names the country in English; the step's country is worked out from its position instead.
-    points.push({ t, lat: la, lng: lo, city: label(city[i]), country: null });
+    const utc = Date.parse(iso);
+    const given = num(offset[i]);
+    const off = given !== null && Math.abs(given) <= 15 ? given : Math.round(lo / 15);
+    points.push({ t: utc + off * 3_600_000, utc, lat: la, lng: lo, city: label(city[i]), country: countryCodeOfName(country[i]) });
   }
   return { points, read: n };
 }
@@ -74,6 +83,7 @@ function codeOf(err: unknown, signal: AbortSignal): LibraryError {
   if (err instanceof LibraryFailure) return err.code;
   if (err instanceof BlockedAddress) return 'blocked';
   if (err instanceof NotJson) return 'not_immich';
+  if (err instanceof BudgetSpent) return 'too_large';
   if (signal.aborted || (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'))) return 'timeout';
   return 'unreachable';
 }
@@ -97,10 +107,11 @@ export async function readLibrary(opts: {
   signal: AbortSignal;
   onProgress(done: number, total: number | null): void;
   /** tests make these smaller */
-  limits?: { maxPoints?: number; budgetBytes?: number };
-}): Promise<PhotoPoint[]> {
+  limits?: { maxPoints?: number; budgetBytes?: number; bucketBytes?: number };
+}): Promise<{ points: PhotoPoint[]; skippedMonths: number }> {
   const { origin, fetch, signal, onProgress } = opts;
   const maxPoints = opts.limits?.maxPoints ?? MAX_POINTS;
+  const bucketBytes = opts.limits?.bucketBytes ?? MAX_BUCKET_BYTES;
   if (!HEADER_SAFE.test(opts.apiKey)) throw new LibraryFailure('unauthorized');
   const headers = { 'x-api-key': opts.apiKey };
   // The first failure stops the requests still running.
@@ -133,11 +144,23 @@ export async function readLibrary(opts: {
     onProgress(done, total);
 
     const points: PhotoPoint[] = [];
+    let skippedMonths = 0;
     let next = 0;
     const worker = async () => {
       while (next < months.length && points.length < maxPoints) {
-        const { timeBucket } = months[next++];
-        const { points: found, read } = fromBucket(await timeline('bucket', [['order', 'desc'], ['timeBucket', timeBucket]], MAX_BUCKET_BYTES));
+        const { timeBucket, count } = months[next++];
+        let body: unknown;
+        try {
+          body = await timeline('bucket', [['order', 'desc'], ['timeBucket', timeBucket]], bucketBytes);
+        } catch (err) {
+          if (!(err instanceof TooLarge)) throw err;
+          // One month too large to hold: left out, the rest of the library still counts.
+          skippedMonths++;
+          done += count;
+          onProgress(done, total);
+          continue;
+        }
+        const { points: found, read } = fromBucket(body);
         for (const p of found) points.push(p);
         done += read;
         total = Math.max(total, done);
@@ -145,7 +168,7 @@ export async function readLibrary(opts: {
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, worker));
-    return points;
+    return { points, skippedMonths };
   } catch (err) {
     const code = codeOf(err, signal);
     stop.abort();

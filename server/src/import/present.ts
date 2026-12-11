@@ -4,6 +4,7 @@ import type { Lang } from '../i18n.ts';
 import type { ImportProposal, ImportStep } from '../types.ts';
 import { MAX_NAME } from '../trips.ts';
 import type { StepProposal, TripProposal } from './group.ts';
+import { cut } from './immichLibrary.ts';
 
 const countryName = (code: string | null, lang: Lang): string | null => {
   const c = code ? countryByCode(code) : undefined;
@@ -12,7 +13,7 @@ const countryName = (code: string | null, lang: Lang): string | null => {
 
 /** City, else country, else coordinates. */
 export function stepName(s: StepProposal, lang: Lang): string {
-  return (s.city ?? countryName(s.country, lang) ?? `${s.lat.toFixed(2)}, ${s.lng.toFixed(2)}`).slice(0, MAX_NAME);
+  return cut(s.city ?? countryName(s.country, lang) ?? `${s.lat.toFixed(2)}, ${s.lng.toFixed(2)}`, MAX_NAME);
 }
 
 /** « Japon, Corée du Sud +1 — avril 2025 »: the first two countries visited, then the month and year it began. */
@@ -26,7 +27,7 @@ export function titleOf(p: TripProposal, lang: Lang): string {
   const month = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
   if (names.length === 0) return month.charAt(0).toUpperCase() + month.slice(1);
   const places = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
-  return `${places} — ${month}`.slice(0, MAX_NAME);
+  return cut(`${places} — ${month}`, MAX_NAME);
 }
 
 export function present(id: string, p: TripProposal, lang: Lang, overlaps: boolean): ImportProposal {

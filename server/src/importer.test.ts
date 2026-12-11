@@ -1,6 +1,7 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rig, DAY } from './apptest.ts';
+import { importJobs } from './importer.ts';
 import { API_KEY, ORIGIN, fakeImmich, type FakeAsset, type FakeOptions } from './import/fakeImmich.ts';
 
 const PARIS = { lat: 48.8566, lng: 2.3522 };
@@ -26,10 +27,10 @@ const LIBRARY: FakeAsset[] = [
   { at: '2025-08-20T10:00:00', lat: null, lng: null },
 ];
 
-function setup(over: Partial<FakeOptions> = {}, deadlineMs?: number) {
+function setup(over: Partial<FakeOptions> = {}, deadlineMs?: number, limits?: { bucketBytes?: number }) {
   const fakeOpts: FakeOptions = { assets: LIBRARY, ...over };
   const fake = fakeImmich(fakeOpts);
-  const r = rig({ importer: { fetch: fake.fetch, deadlineMs } });
+  const r = rig({ importer: { fetch: fake.fetch, deadlineMs, limits } });
   return { r, fake, fakeOpts };
 }
 const scan = (r: ReturnType<typeof rig>, extra: Record<string, unknown> = {}) =>
@@ -57,11 +58,14 @@ test('scan, poll, accept: trips with steps and countries', async () => {
   assert.equal(s.message, null);
   assert.equal(s.total, 40);
   assert.equal(s.done, 40);
-  assert.deepEqual(s.proposals.map((p: any) => [p.start, p.end, p.photos, p.minor, p.overlaps]), [
-    ['2025-08-15', '2025-08-15', 5, true, false],
-    ['2025-06-10', '2025-06-12', 12, false, false],
-    ['2025-04-02', '2025-04-05', 17, false, false],
+  assert.equal(s.skippedMonths, 0);
+  assert.deepEqual(s.proposals.map((p: any) => [p.start, p.end, p.photos, p.days, p.minor, p.overlaps]), [
+    ['2025-08-15', '2025-08-15', 5, 1, true, false],
+    ['2025-06-10', '2025-06-12', 12, 3, false, false],
+    ['2025-04-02', '2025-04-05', 17, 4, false, false],
   ]);
+  // Ids carry a random prefix per scan: an old tab cannot accept another scan's proposal.
+  for (const p of s.proposals) assert.match(p.id, /^[0-9a-f]{8}-\d+$/);
   const japan = s.proposals[2];
   assert.equal(japan.title, 'Japon — avril 2025');
   assert.deepEqual(japan.steps.map((x: any) => [x.name, x.country, x.arrive, x.leave, x.photos]), [
@@ -239,7 +243,7 @@ test('proposals are kept one hour; DELETE drops them at once', async () => {
   r.advance(59 * 60_000);
   assert.equal((await r.get('/api/import/immich')).body.status, 'done');
   r.advance(2 * 60_000);
-  assert.deepEqual((await r.get('/api/import/immich')).body, { status: 'none', done: 0, total: null, error: null, message: null, proposals: [] });
+  assert.deepEqual((await r.get('/api/import/immich')).body, { status: 'none', done: 0, total: null, error: null, message: null, skippedMonths: 0, proposals: [] });
   assert.equal((await r.post('/api/import/immich/accept', { items: [{ ids: [s.proposals[0].id] }] })).status, 409);
   await scan(r);
   await settle(r);
@@ -281,6 +285,66 @@ test('a library of 100 000 photos over ten years: read month by month, grouped, 
   assert.ok(ms < 10_000, `${ms} ms`);
   // One request per month, plus the version and the month list.
   assert.equal(fake.calls.length, 2 + new Set(many.map((a) => a.at.slice(0, 7))).size);
+});
+
+test('two scans at most run at once on the server; replacing one’s own scan is always allowed', async () => {
+  const { r } = setup({ hang: true });
+  assert.equal((await scan(r)).status, 202);
+  r.as(2, 'Bob');
+  assert.equal((await scan(r)).status, 202);
+  r.as(3, 'Alice');
+  const third = await scan(r);
+  assert.equal(third.status, 429);
+  assert.match(third.body.message, /autre import/);
+  r.as(1, 'Camille');
+  assert.equal((await scan(r)).status, 202);
+  for (const u of [1, 2]) { r.as(u); await r.del('/api/import/immich'); }
+});
+
+test('a scan’s ids differ from the previous scan’s', async () => {
+  const { r } = setup();
+  await scan(r);
+  const a = (await settle(r)).proposals.map((p: any) => p.id);
+  await scan(r);
+  const b = (await settle(r)).proposals.map((p: any) => p.id);
+  assert.equal(a.length, b.length);
+  for (const id of b) assert.ok(!a.includes(id));
+  assert.equal((await r.post('/api/import/immich/accept', { items: [{ ids: [a[0]] }] })).status, 409);
+});
+
+test('finished scans are swept after an hour even if their member never comes back', async () => {
+  const { r } = setup();
+  await scan(r);
+  await settle(r);
+  r.as(2, 'Bob');
+  await scan(r);
+  await settle(r);
+  assert.equal(importJobs(r.ctx), 2);
+  r.advance(61 * 60_000);
+  // Any request of anyone sweeps: Camille's scan goes although she never asks again.
+  await r.get('/api/import/immich');
+  assert.equal(importJobs(r.ctx), 0);
+});
+
+test('a month too large to read is skipped and reported; a library over the byte budget fails as too_large', async () => {
+  const big: FakeAsset[] = [...LIBRARY, ...burst('2025-03-01T08:00:00', { lat: 45.76, lng: 4.83 }, 400, 'Lyon', 1)];
+  const { r } = setup({ assets: big }, undefined, { bucketBytes: 30_000 });
+  await scan(r);
+  const s = await settle(r);
+  assert.equal(s.status, 'done');
+  assert.equal(s.skippedMonths, 1);
+  assert.equal(s.proposals.length, 3);
+});
+
+test('the step country prefers Immich’s own when it names a known country (outlines are simplified near borders)', async () => {
+  const geneva = burst('2025-09-02T08:00:00', { lat: 46.2044, lng: 6.1432 }, 5, 'Genève', 2).map((a) => ({ ...a, country: 'Switzerland' }));
+  const unknown = burst('2025-10-02T08:00:00', { lat: 41.9028, lng: 12.4964 }, 5, 'Rome', 2).map((a) => ({ ...a, country: 'Atlantis' }));
+  const { r } = setup({ assets: [...geneva, ...unknown] });
+  await scan(r);
+  const s = await settle(r);
+  assert.deepEqual(s.proposals.map((p: any) => [p.title, p.steps[0].country]), [['Italie — octobre 2025', 'IT'], ['Suisse — septembre 2025', 'CH']]);
+  await r.post('/api/import/immich/accept', { items: [{ ids: [s.proposals[1].id] }] });
+  assert.equal((await r.get('/api/trips')).body.trips[0].steps[0].countryCode, 'CH');
 });
 
 test('without an importer configured the scan is unavailable', async () => {

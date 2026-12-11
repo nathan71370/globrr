@@ -4,6 +4,7 @@
 //
 // One scan per member, in memory only: progress while it runs, then the proposals for an hour. The
 // API key is never stored: it is handed to the reader and dropped with it when reading ends.
+import { randomUUID } from 'node:crypto';
 import type { Context, Hono } from 'hono';
 import { body, fail, type Ctx } from './app.ts';
 import { viewerOf } from './auth.ts';
@@ -14,20 +15,19 @@ import { atomically, insertStep, insertTrip, MAX_NAME } from './trips.ts';
 import type { SafeFetch } from './albums/safeFetch.ts';
 import { DEFAULT_GROUPING, groupTrips, mergeProposals, type TripProposal } from './import/group.ts';
 import { LibraryFailure, readLibrary } from './import/immichLibrary.ts';
-import type { PhotoPoint } from './import/group.ts';
 import { present, stepName, titleOf } from './import/present.ts';
 import type { LatLng } from './geo.ts';
 import type { ImportError, ImportState } from './types.ts';
 
-/** How the server reaches Immich (the guarded fetch), and the scan's deadline (tests shorten it). */
-export type Importer = { fetch: SafeFetch; deadlineMs?: number };
+/** How the server reaches Immich (the guarded fetch); the scan's deadline and the reader's limits (tests shorten them). */
+export type Importer = { fetch: SafeFetch; deadlineMs?: number; limits?: { bucketBytes?: number; budgetBytes?: number } };
 
 const KEEP_MS = 60 * 60_000;
 const DEADLINE_MS = 5 * 60_000;
 const SCANS_PER_HOUR = 6;
 const HOUR_MS = 60 * 60_000;
-/** Scans running at once, all members together (each holds up to a few hundred thousand points). */
-const MAX_RUNNING = 4;
+/** Scans running at once on the server, all members together (each holds up to a few hundred thousand points). */
+const MAX_RUNNING = 2;
 const MAX_HOMES = 5;
 const AWAY_KM = { min: 20, max: 1000 };
 const MAX_URL = 500;
@@ -37,7 +37,9 @@ const MAX_ITEMS = 500;
 const MAX_IDS = 100;
 
 type Job = {
-  serial: number;
+  /** random, so ids of an earlier scan (an old tab, a restart) never name this scan's proposals */
+  prefix: string;
+  skippedMonths: number;
   status: 'running' | 'done' | 'failed';
   done: number;
   total: number | null;
@@ -55,8 +57,13 @@ const ERRORS: Record<ImportError, Msg> = {
   unreachable: m('Le serveur Immich ne répond pas : vérifie l’adresse et qu’il est joignable depuis Internet.', 'The Immich server does not answer: check the address and that it can be reached from the Internet.'),
   blocked: m('Cette adresse est sur un réseau privé : l’administrateur de Globrr doit l’autoriser (PHOTO_ALLOWED_HOSTS).', 'This address is on a private network: the Globrr administrator must allow it (PHOTO_ALLOWED_HOSTS).'),
   timeout: m('La lecture de la photothèque a pris trop de temps (5 minutes au plus).', 'Reading the library took too long (5 minutes at most).'),
+  too_large: m('La photothèque est trop volumineuse pour être lue en une fois.', 'The library is too large to be read in one go.'),
 };
-const NONE: ImportState = { status: 'none', done: 0, total: null, error: null, message: null, proposals: [] };
+const NONE: ImportState = { status: 'none', done: 0, total: null, error: null, message: null, skippedMonths: 0, proposals: [] };
+/** The scans of each mounted app, for tests. */
+const JOBS = new WeakMap<Ctx, Map<number, unknown>>();
+/** How many scans (running or kept) an app holds in memory. */
+export const importJobs = (ctx: Ctx): number => JOBS.get(ctx)?.size ?? 0;
 
 type Scan = { origin: string; apiKey: string; homes: LatLng[]; awayKm: number };
 
@@ -111,16 +118,16 @@ export function registerImport(app: Hono, ctx: Ctx): void {
   const { db, now, importer } = ctx;
   const scanAllowed = rateLimit(now, SCANS_PER_HOUR, HOUR_MS);
   const jobs = new Map<number, Job>();
-  let serial = 0;
+  JOBS.set(ctx, jobs);
 
+  /** Drops every scan that ended more than an hour ago (run on each request to these routes). */
+  const sweep = () => {
+    for (const [id, job] of jobs) if (job.endedAt !== null && now() - job.endedAt >= KEEP_MS) jobs.delete(id);
+  };
   /** The member's scan, unless it ended more than an hour ago. */
   const current = (userId: number): Job | undefined => {
-    const job = jobs.get(userId);
-    if (job && job.endedAt !== null && now() - job.endedAt >= KEEP_MS) {
-      jobs.delete(userId);
-      return undefined;
-    }
-    return job;
+    sweep();
+    return jobs.get(userId);
   };
   const drop = (userId: number) => {
     jobs.get(userId)?.stop.abort();
@@ -128,13 +135,15 @@ export function registerImport(app: Hono, ctx: Ctx): void {
   };
 
   /** Waits for the reading, then turns the points into proposals; a scan replaced meanwhile is left alone. */
-  async function finish(userId: number, job: Job, reading: Promise<PhotoPoint[]>, scan: Omit<Scan, 'apiKey' | 'origin'>) {
+  async function finish(userId: number, job: Job, reading: ReturnType<typeof readLibrary>, scan: Omit<Scan, 'apiKey' | 'origin'>) {
     try {
-      const points = await reading;
+      const { points, skippedMonths } = await reading;
       if (jobs.get(userId) !== job) return;
       const trips = groupTrips(points, { ...DEFAULT_GROUPING, homes: scan.homes, awayKm: scan.awayKm, now: now() });
-      for (const t of trips) for (const s of t.steps) s.country = countryAt(s.lat, s.lng);
-      job.proposals = new Map(trips.map((t, i) => [`${job.serial}-${i}`, t]));
+      // Immich's own country when it named a known one, else the country of the step's position.
+      for (const t of trips) for (const s of t.steps) s.country ??= countryAt(s.lat, s.lng);
+      job.proposals = new Map(trips.map((t, i) => [`${job.prefix}-${i}`, t]));
+      job.skippedMonths = skippedMonths;
       job.status = 'done';
     } catch (err) {
       if (jobs.get(userId) !== job) return;
@@ -144,6 +153,8 @@ export function registerImport(app: Hono, ctx: Ctx): void {
       if (!(err instanceof LibraryFailure)) console.error('immich import: scan failed');
     } finally {
       job.endedAt = now();
+      // Gone an hour later even if nobody asks again (the sweep catches it sooner when someone does).
+      setTimeout(() => { if (jobs.get(userId) === job) jobs.delete(userId); }, KEEP_MS).unref();
     }
   }
 
@@ -152,16 +163,18 @@ export function registerImport(app: Hono, ctx: Ctx): void {
     const userId = viewerOf(c).userId;
     const scan = scanOf(await body(c));
     if (isMsg(scan)) return fail(c, 400, 'invalid', scan);
+    sweep();
+    // One's own running scan is replaced, so it does not count.
     const others = [...jobs].filter(([id, j]) => id !== userId && j.status === 'running').length;
-    if (others >= MAX_RUNNING) return fail(c, 429, 'occupe', m('Plusieurs analyses sont déjà en cours : réessaie dans quelques minutes.', 'Several scans are already running: try again in a few minutes.'));
+    if (others >= MAX_RUNNING) return fail(c, 429, 'occupe', m('Un autre import est en cours : réessaie dans quelques minutes.', 'Another import is running: try again in a few minutes.'));
     if (!scanAllowed(userId)) return fail(c, 429, 'trop_de_requetes', m('Six analyses par heure au plus : réessaie plus tard.', 'Six scans an hour at most: try again later.'));
     drop(userId);
-    const job: Job = { serial: ++serial, status: 'running', done: 0, total: null, error: null, proposals: new Map(), endedAt: null, stop: new AbortController() };
+    const job: Job = { prefix: randomUUID().slice(0, 8), skippedMonths: 0, status: 'running', done: 0, total: null, error: null, proposals: new Map(), endedAt: null, stop: new AbortController() };
     jobs.set(userId, job);
     const signal = AbortSignal.any([job.stop.signal, AbortSignal.timeout(importer.deadlineMs ?? DEADLINE_MS)]);
     // The key goes to the reader only; this handler returns and lets go of it.
     const reading = readLibrary({
-      origin: scan.origin, apiKey: scan.apiKey, fetch: importer.fetch, signal,
+      origin: scan.origin, apiKey: scan.apiKey, fetch: importer.fetch, signal, limits: importer.limits,
       onProgress: (done, total) => { job.done = done; job.total = total; },
     });
     void finish(userId, job, reading, { homes: scan.homes, awayKm: scan.awayKm });
@@ -181,6 +194,7 @@ export function registerImport(app: Hono, ctx: Ctx): void {
       total: job.total,
       error: job.error,
       message: job.error ? say(ERRORS[job.error], lang) : null,
+      skippedMonths: job.skippedMonths,
       proposals: [...job.proposals].map(([id, p]) => present(id, p, lang, overlaps(p))).reverse(),
     };
     return c.json(state);
@@ -204,9 +218,9 @@ export function registerImport(app: Hono, ctx: Ctx): void {
     atomically(db, () => {
       for (const it of items) {
         // Merged in time order, whatever order the ids came in.
-        const trip = it.ids.map((id) => job!.proposals.get(id)!).sort((a, b) => a.start.localeCompare(b.start)).reduce(mergeProposals);
+        const trip = it.ids.map((id) => job!.proposals.get(id)!).sort((a, b) => a.start.localeCompare(b.start)).reduce((a, b) => mergeProposals(a, b));
         const tid = insertTrip(db, userId, { title: it.title ?? titleOf(trip, lang), startDate: trip.start, endDate: trip.end, notePublic: '', albumUrl: null }, at);
-        trip.steps.forEach((s, i) => insertStep(db, tid, i, { name: stepName(s, lang), lat: s.lat, lng: s.lng, arriveDate: s.arrive, leaveDate: s.leave, note: '', albumUrl: null }));
+        trip.steps.forEach((s, i) => insertStep(db, tid, i, { name: stepName(s, lang), lat: s.lat, lng: s.lng, countryCode: s.country, arriveDate: s.arrive, leaveDate: s.leave, note: '', albumUrl: null }));
       }
     });
     for (const id of used) job!.proposals.delete(id);
@@ -214,6 +228,7 @@ export function registerImport(app: Hono, ctx: Ctx): void {
   });
 
   app.delete('/api/import/immich', (c) => {
+    sweep();
     drop(viewerOf(c).userId);
     return c.json({ ok: true });
   });

@@ -18,6 +18,14 @@ export class BlockedAddress extends Error {
   }
 }
 
+/** A response over the size the caller allowed (`maxBytes`). */
+export class TooLarge extends Error {
+  constructor() {
+    super('response too large');
+    this.name = 'TooLarge';
+  }
+}
+
 export type SafeFetch = (
   url: string,
   init?: {
@@ -230,7 +238,7 @@ function guarded(body: ReadableStream<Uint8Array>, max: number, signal: AbortSig
           return;
         }
         seen += r.value.byteLength;
-        if (seen > max) throw new Error('response too large');
+        if (seen > max) throw new TooLarge();
         onChunk();
         controller.enqueue(r.value);
       } catch (err) {
@@ -378,7 +386,7 @@ export function createSafeFetch(opts: {
         const length = Number(res.headers.get('content-length'));
         if (Number.isFinite(length) && length > maxBytes) {
           await res.body?.cancel().catch(() => {});
-          throw new Error('response too large');
+          throw new TooLarge();
         }
         const out = new Headers(res.headers);
         out.delete('set-cookie');

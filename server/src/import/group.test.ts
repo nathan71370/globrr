@@ -14,7 +14,7 @@ const opts = (o: Partial<GroupOptions> = {}): GroupOptions => ({ homes: [PARIS],
 
 /** `n` photos at `place`, one an hour from `start`. */
 function burst(start: string, place: { lat: number; lng: number }, n: number, city: string | null = null, country: string | null = null): PhotoPoint[] {
-  return Array.from({ length: n }, (_, i) => ({ t: T(start) + i * H, lat: place.lat + i * 0.001, lng: place.lng - i * 0.001, city, country }));
+  return Array.from({ length: n }, (_, i) => ({ t: T(start) + i * H, utc: T(start) + i * H, lat: place.lat + i * 0.001, lng: place.lng - i * 0.001, city, country }));
 }
 
 test('a week abroad with three cities: one trip, three steps in order, between home photos', () => {
@@ -32,7 +32,7 @@ test('a week abroad with three cities: one trip, three steps in order, between h
   assert.equal(t.start, '2025-05-03');
   assert.equal(t.end, '2025-05-08');
   assert.equal(t.photos, 29);
-  assert.equal(t.days, 4);
+  assert.equal(t.days, 6);   // calendar length, 3 to 8 May
   assert.equal(t.minor, false);
   assert.deepEqual(t.steps.map((s) => [s.city, s.country, s.arrive, s.leave, s.photos]), [
     ['Rome', 'IT', '2025-05-03', '2025-05-04', 16],
@@ -53,9 +53,9 @@ test('a day trip is proposed but minor; 10 photos or 2 days is not minor', () =>
 });
 
 test('a lone stray photo abroad between home photos makes no proposal; inside a trip it makes no step', () => {
-  const stray = [...burst('2025-07-01T10:00:00', PARIS, 3), { t: T('2025-07-01T14:00:00'), lat: 35.68, lng: 139.76, city: 'Tokyo', country: 'JP' }, ...burst('2025-07-01T15:00:00', PARIS, 3)];
+  const stray = [...burst('2025-07-01T10:00:00', PARIS, 3), { t: T('2025-07-01T14:00:00'), utc: T('2025-07-01T14:00:00'), lat: 35.68, lng: 139.76, city: 'Tokyo', country: 'JP' }, ...burst('2025-07-01T15:00:00', PARIS, 3)];
   assert.deepEqual(groupTrips(stray, opts()), []);
-  const inTrip = [...burst('2025-07-03T09:00:00', ROME, 5, 'Rome'), { t: T('2025-07-03T15:00:00'), lat: 35.68, lng: 139.76, city: 'Tokyo', country: 'JP' }, ...burst('2025-07-03T16:00:00', ROME, 5, 'Rome')];
+  const inTrip = [...burst('2025-07-03T09:00:00', ROME, 5, 'Rome'), { t: T('2025-07-03T15:00:00'), utc: T('2025-07-03T15:00:00'), lat: 35.68, lng: 139.76, city: 'Tokyo', country: 'JP' }, ...burst('2025-07-03T16:00:00', ROME, 5, 'Rome')];
   const [t] = groupTrips(inTrip, opts());
   assert.equal(t.photos, 11);
   assert.deepEqual(t.steps.map((s) => [s.city, s.photos]), [['Rome', 10]]);
@@ -88,7 +88,7 @@ test('two homes: photos near either one are at home', () => {
 });
 
 test('the antimeridian: Fiji at 179.9 and -179.9 is one step, positioned on the line', () => {
-  const fiji = (lng: number, t: number): PhotoPoint => ({ t, lat: -16.5, lng, city: null, country: 'FJ' });
+  const fiji = (lng: number, t: number): PhotoPoint => ({ t, utc: t, lat: -16.5, lng, city: null, country: 'FJ' });
   const points = Array.from({ length: 8 }, (_, i) => fiji(i % 2 ? -179.9 : 179.9, T('2025-11-02T08:00:00') + i * H));
   const [t] = groupTrips(points, opts());
   assert.equal(t.steps.length, 1);
@@ -100,11 +100,11 @@ test('unsorted input is sorted; bad clocks and 0,0 are dropped', () => {
   const points = [...burst('2025-05-03T09:00:00', ROME, 6, 'Rome'), ...burst('2025-05-05T09:00:00', FLORENCE, 6, 'Florence')];
   const shuffled = [...points].reverse();
   shuffled.splice(3, 0,
-    { t: T('1970-01-01T00:00:00'), lat: 10, lng: 10, city: 'X', country: null },
-    { t: T('1989-12-31T23:00:00'), lat: 10, lng: 10, city: 'X', country: null },
-    { t: T('2025-05-04T09:00:00'), lat: 0.004, lng: -0.003, city: null, country: null },
-    { t: T('2031-01-01T00:00:00'), lat: 10, lng: 10, city: 'X', country: null },
-    { t: T('2025-05-04T10:00:00'), lat: Number.NaN, lng: 10, city: null, country: null },
+    { t: T('1970-01-01T00:00:00'), utc: T('1970-01-01T00:00:00'), lat: 10, lng: 10, city: 'X', country: null },
+    { t: T('1989-12-31T23:00:00'), utc: T('1989-12-31T23:00:00'), lat: 10, lng: 10, city: 'X', country: null },
+    { t: T('2025-05-04T09:00:00'), utc: T('2025-05-04T09:00:00'), lat: 0.004, lng: -0.003, city: null, country: null },
+    { t: T('2031-01-01T00:00:00'), utc: T('2031-01-01T00:00:00'), lat: 10, lng: 10, city: 'X', country: null },
+    { t: T('2025-05-04T10:00:00'), utc: T('2025-05-04T10:00:00'), lat: Number.NaN, lng: 10, city: null, country: null },
   );
   const trips = groupTrips(shuffled, opts());
   assert.equal(trips.length, 1);
@@ -131,13 +131,16 @@ test('100 000 random points are grouped in under 2 seconds', () => {
   let seed = 42;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   const start = T('2010-01-01T00:00:00');
-  const points: PhotoPoint[] = Array.from({ length: 100_000 }, () => ({
-    t: start + Math.floor(rnd() * 15 * 365 * DAY),
+  const points: PhotoPoint[] = Array.from({ length: 100_000 }, () => {
+    const t = start + Math.floor(rnd() * 15 * 365 * DAY);
+    return {
+    t, utc: t,
     lat: rnd() < 0.6 ? PARIS.lat + rnd() * 0.2 : -60 + rnd() * 130,
     lng: rnd() < 0.6 ? PARIS.lng + rnd() * 0.2 : -180 + rnd() * 360,
     city: rnd() < 0.5 ? `City ${Math.floor(rnd() * 50)}` : null,
     country: null,
-  }));
+  };
+  });
   const t0 = performance.now();
   const trips = groupTrips(points, opts());
   const ms = performance.now() - t0;
@@ -153,7 +156,7 @@ test('mergeProposals keeps time order and recomputes totals', () => {
     assert.equal(m.start, '2025-05-03');
     assert.equal(m.end, '2025-05-12');
     assert.equal(m.photos, 10);
-    assert.equal(m.days, 2);
+    assert.equal(m.days, 10);   // calendar length, recomputed from the dates
     assert.equal(m.minor, false);
     assert.deepEqual(m.steps.map((s) => s.city), ['Rome', 'Venice']);
   };
@@ -164,4 +167,39 @@ test('mergeProposals keeps time order and recomputes totals', () => {
   const m = mergeProposals(mergeProposals(a, b), c);
   assert.deepEqual(m.steps.map((s) => [s.city, s.arrive, s.leave, s.photos]), [['Rome', '2025-05-03', '2025-05-03', 6], ['Venice', '2025-05-12', '2025-05-14', 7]]);
   assert.equal(m.minor, false);
+});
+
+test('order and gaps follow the real instant: a flight home landing "earlier" in local time does not cut the trip', () => {
+  const LA = { lat: 34.0522, lng: -118.2437 };
+  const TOKYO = { lat: 35.6762, lng: 139.6503 };
+  // Local wall time (t) and real instant (utc) differ by the offset: Tokyo +9, Los Angeles -7.
+  const at = (local: string, offset: number, place: { lat: number; lng: number }, city: string): PhotoPoint => ({ t: T(local), utc: T(local) - offset * H, lat: place.lat, lng: place.lng, city, country: null });
+  const points = [
+    at('2025-04-08T12:00:00', 9, TOKYO, 'Tokyo'), at('2025-04-08T14:00:00', 9, TOKYO, 'Tokyo'), at('2025-04-08T16:00:00', 9, TOKYO, 'Tokyo'),
+    at('2025-04-10T12:00:00', 9, TOKYO, 'Tokyo'), at('2025-04-10T14:00:00', 9, TOKYO, 'Tokyo'), at('2025-04-10T16:00:00', 9, TOKYO, 'Tokyo'),
+    // Back home the same calendar day, at hours that come before in local time.
+    at('2025-04-10T11:00:00', -7, LA, 'Los Angeles'), at('2025-04-10T13:00:00', -7, LA, 'Los Angeles'), at('2025-04-10T15:00:00', -7, LA, 'Los Angeles'),
+  ];
+  const trips = groupTrips(points, opts({ homes: [LA] }));
+  assert.equal(trips.length, 1);
+  assert.deepEqual([trips[0].start, trips[0].end, trips[0].photos, trips[0].days], ['2025-04-08', '2025-04-10', 6, 3]);
+  assert.deepEqual(trips[0].steps.map((s) => [s.arrive, s.leave, s.photos]), [['2025-04-08', '2025-04-10', 6]]);
+});
+
+test('without city names, consecutive steps whose centres are close are merged', () => {
+  const points = [
+    ...burst('2025-05-03T09:00:00', ROME, 5),
+    { t: T('2025-05-03T15:00:00'), utc: T('2025-05-03T15:00:00'), lat: 43.77, lng: 11.25, city: null, country: null },   // a lone photo elsewhere
+    ...burst('2025-05-03T16:00:00', { lat: ROME.lat + 0.05, lng: ROME.lng }, 5),
+  ];
+  const [t] = groupTrips(points, opts());
+  assert.deepEqual(t.steps.map((s) => s.photos), [10]);
+  // Far apart, they stay two steps.
+  const apart = [...burst('2025-05-03T09:00:00', ROME, 5), ...burst('2025-05-03T16:00:00', FLORENCE, 5)];
+  assert.equal(groupTrips(apart, opts())[0].steps.length, 2);
+});
+
+test('one photo at home in the middle of a trip splits it in two', () => {
+  const points = [...burst('2025-05-03T09:00:00', ROME, 5, 'Rome'), ...burst('2025-05-04T12:00:00', PARIS, 1, 'Paris'), ...burst('2025-05-05T09:00:00', ROME, 5, 'Rome')];
+  assert.deepEqual(groupTrips(points, opts()).map((t) => [t.start, t.end]), [['2025-05-03', '2025-05-03'], ['2025-05-05', '2025-05-05']]);
 });
