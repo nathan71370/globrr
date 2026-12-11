@@ -161,3 +161,46 @@ test('an empty album is an empty listing; items without a usable derivative are 
   assert.equal(out.photos.length, 2000);
   assert.equal(out.photos[0].id, '00000000-0000-0000-0000-000000000000');
 });
+test('120 concurrent thumbnails of a cold album: one stream read, one webasseturls call per block of 25', async () => {
+  const guids = Array.from({ length: 120 }, (_, i) => `0000${String(i).padStart(4, '0')}-0000-0000-0000-000000000000`);
+  const { f, calls } = fake(async (url, body) => {
+    await new Promise((ok) => setTimeout(ok, 5));
+    if (url.endsWith('/webstream')) return json(stream(guids.map((g, i) => photo(g, new Date(Date.UTC(2025, 0, 1) + i * 60_000).toISOString()))));
+    if (url.endsWith('/webasseturls')) {
+      const items: Record<string, unknown> = {};
+      for (const g of body.photoGuids) for (const s of ['342', '1024', '2049']) items[`${g}-${s}`] = { url_location: 'cvws.icloud-content.com', url_path: `/S/${g}-${s}.jpg` };
+      return json({ items });
+    }
+    return new Response('img', { headers: { 'content-type': 'image/jpeg' } });
+  });
+  const src = icloudSource(f);
+  const out = await Promise.all(guids.map((g) => src.image(ref, g, 'thumb').then((r) => r.text())));
+  assert.equal(out.length, 120);
+  assert.equal(calls.filter((c) => c.url.endsWith('/webstream')).length, 1);
+  const batches = calls.filter((c) => c.url.endsWith('/webasseturls')).map((c) => c.body.photoGuids);
+  assert.equal(batches.length, 5);
+  assert.deepEqual(batches.map((b) => b[0]).sort(), [0, 25, 50, 75, 100].map((i) => guids[i]));   // aligned blocks, no overlap
+});
+test('one deadline over the stream read, its 330 retry and its fallback', async () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  const f: SafeFetch = async (url, init = {}) => {
+    signals.push(init.signal);
+    if (url.startsWith('https://p36-')) return json({ 'X-Apple-MMe-Host': 'p104-sharedstreams.icloud.com' }, 330);
+    return new Promise((_ok, no) => init.signal?.addEventListener('abort', () => no(init.signal!.reason)));
+  };
+  const t0 = Date.now();
+  await assert.rejects(icloudSource(f, { deadlineMs: 80 }).list(ref), (e: unknown) => e instanceof AlbumFailure && e.reason === 'unreachable');
+  assert.ok(Date.now() - t0 < 1000);
+  assert.equal(signals.length, 2);
+  assert.ok(signals[0] && signals[0] === signals[1]);
+});
+test('iCloud images are fetched as streamed bodies', async () => {
+  const inits: any[] = [];
+  const { f } = fake((url, body) => {
+    if (url.endsWith('/webstream')) return json(stream([photo(G[0], '2025-04-02T08:00:00Z')]));
+    if (url.endsWith('/webasseturls')) return json({ items: Object.fromEntries(['342', '1024', '2049'].map((s) => [`${body.photoGuids[0]}-${s}`, { url_location: 'cvws.icloud-content.com', url_path: '/S/x.jpg' }])) });
+    return new Response('img', { headers: { 'content-type': 'image/jpeg' } });
+  });
+  await icloudSource(async (url, init) => { inits.push(init); return f(url, init); }).image(ref, G[0], 'thumb');
+  assert.equal(inits[inits.length - 1].streamBody, true);
+});

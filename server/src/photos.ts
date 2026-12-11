@@ -29,6 +29,10 @@ const IMAGE_TYPE = /^image\/(jpeg|png|webp|avif|gif|heic|heif)$/;
 type Listed = Extract<AlbumRef, { provider: 'immich' | 'icloud' }>;
 type Kept = { at: number; listing: AlbumListing | null; ids: Set<string>; error: AlbumError | null };
 
+/** One cache entry per album, however its link is spelled (trailing slash, query, locale…). */
+const albumKey = (ref: Listed): string =>
+  ref.provider === 'immich' ? `immich ${ref.origin} ${ref.slug ? 'slug' : 'key'} ${ref.key}` : `icloud ${ref.token}`;
+
 /** Requests per member over the last minute, at most `limit`. */
 function rateLimit(now: () => number, limit: number) {
   const recent = new Map<number, number[]>();
@@ -47,7 +51,7 @@ export function registerPhotos(app: Hono, ctx: Ctx): void {
   const { db, now } = ctx;
   const listingAllowed = rateLimit(now, LISTINGS_PER_MINUTE);
   const imageAllowed = rateLimit(now, IMAGES_PER_MINUTE);
-  /** per album address; insertion order = age, for eviction */
+  /** per album (albumKey); insertion order = age, for eviction */
   const cache = new Map<string, Kept>();
   /** listings being read, so concurrent requests share one */
   const pending = new Map<string, Promise<Kept>>();
@@ -85,18 +89,19 @@ export function registerPhotos(app: Hono, ctx: Ctx): void {
   }
 
   /** The listing of an album, from the cache when fresh enough. */
-  async function listing(url: string, ref: Listed): Promise<Kept> {
-    const kept = cache.get(url);
+  async function listing(ref: Listed): Promise<Kept> {
+    const key = albumKey(ref);
+    const kept = cache.get(key);
     if (kept && now() - kept.at < (kept.error ? FAILURE_TTL_MS : LISTING_TTL_MS)) return kept;
-    let p = pending.get(url);
+    let p = pending.get(key);
     if (!p) {
       p = read(ref).then((fresh) => {
-        cache.delete(url);
-        cache.set(url, fresh);
+        cache.delete(key);
+        cache.set(key, fresh);
         while (cache.size > MAX_ALBUMS) cache.delete(cache.keys().next().value!);
         return fresh;
-      }).finally(() => pending.delete(url));
-      pending.set(url, p);
+      }).finally(() => pending.delete(key));
+      pending.set(key, p);
     }
     return p;
   }
@@ -114,7 +119,7 @@ export function registerPhotos(app: Hono, ctx: Ctx): void {
       const ref = detectAlbum(album.url);
       out.provider = ref.provider;
       if (ref.provider !== 'immich' && ref.provider !== 'icloud') return c.json(out);
-      const kept = await listing(album.url, ref);
+      const kept = await listing(ref);
       if (!kept.listing) return c.json({ ...out, error: kept.error });
       const all = kept.listing.photos;
       return c.json({
@@ -136,7 +141,7 @@ export function registerPhotos(app: Hono, ctx: Ctx): void {
       if (ref.provider !== 'immich' && ref.provider !== 'icloud') return notFound(c);
       const photoId = c.req.param('photoId');
       // Only an id the album itself listed ever reaches the source.
-      const kept = await listing(album.url, ref);
+      const kept = await listing(ref);
       if (!kept.ids.has(photoId)) return notFound(c);
       let upstream: Response;
       try {

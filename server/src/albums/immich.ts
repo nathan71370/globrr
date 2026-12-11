@@ -13,8 +13,15 @@ import type { SafeFetch } from './safeFetch.ts';
 type ImmichRef = Extract<AlbumRef, { provider: 'immich' }>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** JSON answers read at most this large. */
+/** One JSON answer read at most this large (a whole album before Immich 3.0), one time bucket at most this large. */
 const MAX_JSON_BYTES = 20 * 1024 * 1024;
+const MAX_BUCKET_BYTES = 4 * 1024 * 1024;
+/** One listing, all its requests together: at most this long and this many bytes. */
+const LIST_DEADLINE_MS = 45_000;
+const LIST_BUDGET_BYTES = 40 * 1024 * 1024;
+
+/** What one listing may still spend: its deadline and the bytes left. */
+type Budget = { signal: AbortSignal; left: number };
 /** Time buckets (months) read at most for one album. */
 const MAX_BUCKETS = 120;
 
@@ -36,18 +43,22 @@ async function refusal(res: Response): Promise<AlbumFailure> {
   return new AlbumFailure([400, 403, 404, 410].includes(res.status) ? 'gone' : 'unreachable');
 }
 
-async function getJson(fetch: SafeFetch, url: string): Promise<any> {
+async function getJson(fetch: SafeFetch, url: string, budget: Budget, cap = MAX_JSON_BYTES): Promise<any> {
   let res: Response;
+  let bytes: ArrayBuffer;
   try {
-    res = await fetch(url, { headers: { accept: 'application/json' }, maxBytes: MAX_JSON_BYTES });
+    if (budget.left <= 0) throw new Error('listing too large');
+    res = await fetch(url, { headers: { accept: 'application/json' }, maxBytes: Math.min(cap, budget.left), signal: budget.signal });
+    if (!res.ok) throw await refusal(res);
+    bytes = await res.arrayBuffer();
   } catch (err) {
     throw asFailure(err);
   }
-  if (!res.ok) throw await refusal(res);
+  budget.left -= bytes.byteLength;
   try {
-    return await res.json();
-  } catch (err) {
-    throw asFailure(err);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new AlbumFailure('unreachable');
   }
 }
 
@@ -82,10 +93,13 @@ function fromBucket(b: any): Photo[] {
 
 const assetsOf = (list: unknown): Photo[] => (Array.isArray(list) ? list.map(fromAsset).filter((p): p is Photo => !!p) : []);
 
-export function immichSource(fetch: SafeFetch): AlbumSource<ImmichRef> {
-  async function timeline(ref: ImmichRef, albumId: string): Promise<{ photos: Photo[]; total: number }> {
+export function immichSource(fetch: SafeFetch, opts: { deadlineMs?: number; budgetBytes?: number } = {}): AlbumSource<ImmichRef> {
+  const deadlineMs = opts.deadlineMs ?? LIST_DEADLINE_MS;
+  const budgetBytes = opts.budgetBytes ?? LIST_BUDGET_BYTES;
+
+  async function timeline(ref: ImmichRef, albumId: string, budget: Budget): Promise<{ photos: Photo[]; total: number }> {
     const base: [string, string][] = [['albumId', albumId], credential(ref), ['order', 'asc']];
-    const buckets = await getJson(fetch, address(ref, 'timeline/buckets', base));
+    const buckets = await getJson(fetch, address(ref, 'timeline/buckets', base), budget);
     if (!Array.isArray(buckets)) throw new AlbumFailure('unreachable');
     let total = 0;
     for (const b of buckets) if (typeof b?.count === 'number' && b.count > 0) total += b.count;
@@ -94,25 +108,27 @@ export function immichSource(fetch: SafeFetch): AlbumSource<ImmichRef> {
     for (const b of buckets.slice(0, MAX_BUCKETS)) {
       if (photos.length >= MAX_PHOTOS) break;
       if (typeof b?.timeBucket !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(b.timeBucket)) continue;
-      photos.push(...fromBucket(await getJson(fetch, address(ref, 'timeline/bucket', [...base, ['timeBucket', b.timeBucket]]))));
+      photos.push(...fromBucket(await getJson(fetch, address(ref, 'timeline/bucket', [...base, ['timeBucket', b.timeBucket]]), budget, MAX_BUCKET_BYTES)));
     }
     return { photos, total: Math.max(total, photos.length) };
   }
 
   return {
     async list(ref): Promise<AlbumListing> {
-      const link = await getJson(fetch, address(ref, 'shared-links/me', [credential(ref)]));
+      // One deadline and one byte budget for every request of the listing: past it, `unreachable`.
+      const budget: Budget = { signal: AbortSignal.timeout(deadlineMs), left: budgetBytes };
+      const link = await getJson(fetch, address(ref, 'shared-links/me', [credential(ref)]), budget);
       if (!link || typeof link !== 'object') throw new AlbumFailure('unreachable');
       if (link.type === 'ALBUM' || link.album) {
         const albumId = link.album?.id;
         if (typeof albumId !== 'string' || !UUID.test(albumId)) throw new AlbumFailure('unreachable');
         const title = typeof link.album.albumName === 'string' && link.album.albumName.trim() ? link.album.albumName.trim().slice(0, 200) : null;
-        const album = await getJson(fetch, address(ref, `albums/${albumId}`, [credential(ref)]));
+        const album = await getJson(fetch, address(ref, `albums/${albumId}`, [credential(ref)]), budget);
         if (Array.isArray(album?.assets)) {
           const photos = assetsOf(album.assets);
           return { title, total: photos.length, photos: oldestFirst(photos) };
         }
-        const { photos, total } = await timeline(ref, albumId);
+        const { photos, total } = await timeline(ref, albumId, budget);
         return { title, total, photos: oldestFirst(photos) };
       }
       const photos = assetsOf(link.assets);
@@ -124,7 +140,7 @@ export function immichSource(fetch: SafeFetch): AlbumSource<ImmichRef> {
       const url = address(ref, `assets/${photoId.toLowerCase()}/thumbnail`, [['size', size === 'thumb' ? 'thumbnail' : 'preview'], credential(ref)]);
       let res: Response;
       try {
-        res = await fetch(url, { headers: { accept: 'image/*' } });
+        res = await fetch(url, { headers: { accept: 'image/*' }, streamBody: true });
       } catch (err) {
         throw asFailure(err);
       }

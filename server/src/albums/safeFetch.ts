@@ -28,12 +28,22 @@ export type SafeFetch = (
     redirect?: 'follow' | 'manual';
     /** a longer (or shorter) limit for this call than the default, at most MAX_TIMEOUT_MS */
     timeoutMs?: number;
+    /** the caller's own deadline, shared by several calls (one album listing, for instance) */
+    signal?: AbortSignal;
+    /**
+     * A body passed on as it arrives (an image piped to the browser): the time limit then covers the
+     * request up to the response headers, and the body gets an idle limit and a total limit instead.
+     */
+    streamBody?: boolean;
   },
 ) => Promise<Response>;
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_TIMEOUT_MS = 90_000;
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
+/** Streamed bodies: cut after this long without data, and after this long in all. */
+const STREAM_IDLE_MS = 15_000;
+const STREAM_TOTAL_MS = 90_000;
 const MAX_REDIRECTS = 3;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 /** Statuses whose response cannot carry a body. */
@@ -120,9 +130,9 @@ export function isPublicAddress(ip: string): boolean {
 /** `hostname` of a URL without IPv6 brackets or a trailing dot, lower case (the URL parser already did IDN and IPv4 forms). */
 const bareHost = (hostname: string) => hostname.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase();
 
-type Allowed = { host: string; port: string | null };
+type Allowed = { host: string; port: string };
 
-/** PHOTO_ALLOWED_HOSTS entries, normalized as a URL would be: `photos.home.example` (any port) or `photos.home.example:2283` (that port only). */
+/** PHOTO_ALLOWED_HOSTS entries, normalized as a URL would be: `photos.home.example` (port 443) or `photos.home.example:2283` (that port only). */
 function parseAllowed(entries: string[]): Allowed[] {
   const out: Allowed[] = [];
   for (const raw of entries) {
@@ -131,7 +141,7 @@ function parseAllowed(entries: string[]): Allowed[] {
     try {
       const u = new URL(`https://${entry}`);
       const explicitPort = /:\d+$/.test(entry) && !/^\[[^\]]*\]$/.test(entry);
-      out.push({ host: bareHost(u.hostname), port: explicitPort ? u.port || '443' : null });
+      out.push({ host: bareHost(u.hostname), port: explicitPort ? u.port || '443' : '443' });
     } catch {
       console.warn(`PHOTO_ALLOWED_HOSTS: ignoring "${entry}"`);
     }
@@ -203,17 +213,45 @@ function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** A stream that fails once more than `max` bytes went through it. */
-function capped(body: ReadableStream<Uint8Array>, max: number): ReadableStream<Uint8Array> {
+/**
+ * The body, failing once more than `max` bytes went through it or as soon as `signal` aborts.
+ * `onChunk` runs at each piece of data, `done` once when the body ends in any way.
+ */
+function guarded(body: ReadableStream<Uint8Array>, max: number, signal: AbortSignal, onChunk: () => void, done: () => void): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
   let seen = 0;
-  return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      seen += chunk.byteLength;
-      if (seen > max) controller.error(new Error('response too large'));
-      else controller.enqueue(chunk);
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const r = await abortable(reader.read(), signal);
+        if (r.done) {
+          done();
+          controller.close();
+          return;
+        }
+        seen += r.value.byteLength;
+        if (seen > max) throw new Error('response too large');
+        onChunk();
+        controller.enqueue(r.value);
+      } catch (err) {
+        done();
+        reader.cancel(err).catch(() => {});
+        controller.error(err);
+      }
     },
-  }));
+    cancel(reason) {
+      done();
+      return reader.cancel(reason);
+    },
+  });
 }
+
+/** An unref'd timer: a pending limit never keeps the process alive. */
+const timer = (ms: number, fn: () => void) => {
+  const t = setTimeout(fn, ms);
+  t.unref?.();
+  return t;
+};
 
 // ---------------------------------------------------------------------------------------------
 
@@ -222,10 +260,15 @@ export function createSafeFetch(opts: {
   lookup?: (host: string) => Promise<string[]>;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** limits of streamed bodies (tests shorten them) */
+  streamIdleMs?: number;
+  streamTotalMs?: number;
 }): SafeFetch {
   const allowed = parseAllowed(opts.allowedHosts);
   const resolve = opts.lookup ?? (async (host: string) => (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address));
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const streamIdleMs = opts.streamIdleMs ?? STREAM_IDLE_MS;
+  const streamTotalMs = opts.streamTotalMs ?? STREAM_TOTAL_MS;
   // Tests hand in a fake `fetch`; it receives the checked request but cannot be pinned to an address.
   const injected = opts.fetch;
   const transport: Transport = injected
@@ -235,7 +278,7 @@ export function createSafeFetch(opts: {
   const isAllowed = (url: URL) => {
     const host = bareHost(url.hostname);
     const port = url.port || '443';
-    return allowed.some((a) => a.host === host && (a.port === null || a.port === port));
+    return allowed.some((a) => a.host === host && a.port === port);
   };
 
   /** The addresses to connect to, or a refusal. `exempt`: the allow-list applies to this hop. */
@@ -266,49 +309,102 @@ export function createSafeFetch(opts: {
   return async (input, init = {}) => {
     const maxBytes = init.maxBytes ?? DEFAULT_MAX_BYTES;
     const limit = typeof init.timeoutMs === 'number' && init.timeoutMs > 0 ? Math.min(init.timeoutMs, MAX_TIMEOUT_MS) : timeoutMs;
-    const signal = AbortSignal.timeout(limit);
-    let method: string = init.method ?? 'GET';
-    let body = init.body;
-    const headers = new Headers();
-    for (const [k, v] of Object.entries(init.headers ?? {})) if (!NEVER_SENT.has(k.toLowerCase())) headers.set(k, v);
-    if (!headers.has('user-agent')) headers.set('user-agent', USER_AGENT);
-    if (!injected) headers.set('accept-encoding', 'identity');
+    // One controller for the whole exchange: the time limit, the caller's deadline and, for a
+    // streamed body, the idle and total limits all abort it.
+    const ctl = new AbortController();
+    const signal = ctl.signal;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const stopTimers = () => { for (const t of timers.splice(0)) clearTimeout(t); };
+    const abortWith = (reason: unknown) => { stopTimers(); ctl.abort(reason); };
+    const timedOut = (what: string) => () => abortWith(new DOMException(`${what} timed out`, 'TimeoutError'));
+    timers.push(timer(limit, timedOut('request')));
+    const outer = init.signal;
+    const onOuter = () => abortWith(outer!.reason);
+    if (outer?.aborted) onOuter();
+    else outer?.addEventListener('abort', onOuter, { once: true });
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      stopTimers();
+      outer?.removeEventListener('abort', onOuter);
+    };
 
-    const first = await check(input, isAllowed, signal);
-    const firstHost = first.url.host;
-    // A redirect may only rely on the allow-list while it stays on the host first asked for:
-    // a public address must not be able to bounce the server into an allow-listed private one.
-    const sameListedHost = (u: URL) => u.host === firstHost && isAllowed(u);
-    let hop = first;
-    for (let redirects = 0; ; redirects++) {
-      signal.throwIfAborted();
-      const res = await transport(hop.url, hop.addresses, { method, headers, body, signal });
-      const location = res.headers.get('location');
-      if (init.redirect !== 'manual' && REDIRECTS.has(res.status) && location) {
-        await res.body?.cancel().catch(() => {});
-        if (redirects >= MAX_REDIRECTS) throw new Error('too many redirects');
-        let next: URL;
-        try {
-          next = new URL(location, hop.url);
-        } catch {
-          throw new BlockedAddress('invalid redirect');
+    try {
+      let method: string = init.method ?? 'GET';
+      let body = init.body;
+      let headers = new Headers();
+      for (const [k, v] of Object.entries(init.headers ?? {})) if (!NEVER_SENT.has(k.toLowerCase())) headers.set(k, v);
+      if (!headers.has('user-agent')) headers.set('user-agent', USER_AGENT);
+      if (!injected) headers.set('accept-encoding', 'identity');
+
+      const first = await check(input, isAllowed, signal);
+      const firstHost = first.url.host;
+      // A redirect may only rely on the allow-list while it stays on the host first asked for:
+      // a public address must not be able to bounce the server into an allow-listed private one.
+      const sameListedHost = (u: URL) => u.host === firstHost && isAllowed(u);
+      let hop = first;
+      for (let redirects = 0; ; redirects++) {
+        signal.throwIfAborted();
+        const res = await transport(hop.url, hop.addresses, { method, headers, body, signal });
+        const location = res.headers.get('location');
+        if (init.redirect !== 'manual' && REDIRECTS.has(res.status) && location) {
+          await res.body?.cancel().catch(() => {});
+          if (redirects >= MAX_REDIRECTS) throw new Error('too many redirects');
+          let next: URL;
+          try {
+            next = new URL(location, hop.url);
+          } catch {
+            throw new BlockedAddress('invalid redirect');
+          }
+          if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
+            method = 'GET';
+            body = undefined;
+            headers.delete('content-type');
+          }
+          if (next.host !== hop.url.host) {
+            // Another host gets neither the body nor the caller's headers, only what any client sends.
+            if (body !== undefined) throw new Error('redirect of a request body to another host');
+            const kept = new Headers();
+            for (const k of ['accept', 'user-agent', 'accept-encoding']) {
+              const v = headers.get(k);
+              if (v !== null) kept.set(k, v);
+            }
+            headers = kept;
+          }
+          hop = await check(next, sameListedHost, signal);
+          continue;
         }
-        if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
-          method = 'GET';
-          body = undefined;
-          headers.delete('content-type');
+        const length = Number(res.headers.get('content-length'));
+        if (Number.isFinite(length) && length > maxBytes) {
+          await res.body?.cancel().catch(() => {});
+          throw new Error('response too large');
         }
-        hop = await check(next, sameListedHost, signal);
-        continue;
+        const out = new Headers(res.headers);
+        out.delete('set-cookie');
+        if (!res.body) {
+          finish();
+          return new Response(null, { status: res.status, statusText: res.statusText, headers: out });
+        }
+        let onChunk = () => {};
+        if (init.streamBody) {
+          // Headers are in: the request limit ends here, the body gets its own limits.
+          stopTimers();
+          timers.push(timer(streamTotalMs, timedOut('body')));
+          let idle = timer(streamIdleMs, timedOut('body (idle)'));
+          timers.push(idle);
+          onChunk = () => {
+            clearTimeout(idle);
+            idle = timer(streamIdleMs, timedOut('body (idle)'));
+            timers.push(idle);
+            if (timers.length > 64) timers.splice(1, timers.length - 2);   // keep the total timer and the current idle one
+          };
+        }
+        return new Response(guarded(res.body, maxBytes, signal, onChunk, finish), { status: res.status, statusText: res.statusText, headers: out });
       }
-      const length = Number(res.headers.get('content-length'));
-      if (Number.isFinite(length) && length > maxBytes) {
-        await res.body?.cancel().catch(() => {});
-        throw new Error('response too large');
-      }
-      const out = new Headers(res.headers);
-      out.delete('set-cookie');
-      return new Response(res.body ? capped(res.body, maxBytes) : null, { status: res.status, statusText: res.statusText, headers: out });
+    } catch (err) {
+      finish();
+      throw err;
     }
   };
 }

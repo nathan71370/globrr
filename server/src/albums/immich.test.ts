@@ -140,3 +140,54 @@ test('keys and slugs are encoded into the query', async () => {
   await assert.rejects(immichSource(f).list({ provider: 'immich', origin: ORIGIN, key: 'a b&c=d#e', slug: true }));
   assert.equal(calls[0], `${ORIGIN}/api/shared-links/me?slug=a+b%26c%3Dd%23e`);
 });
+test('one deadline for the whole listing: a host that answers slowly makes it unreachable', async () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  const q = `albumId=${ALBUM_ID}&key=${KEY}`;
+  const f: SafeFetch = async (url, init = {}) => {
+    signals.push(init.signal);
+    const u = new URL(url);
+    const path = `${u.pathname}${u.search}`;
+    if (path === `/api/shared-links/me?key=${KEY}`) return json(link('ALBUM'));
+    if (path === `/api/albums/${ALBUM_ID}?key=${KEY}`) return json(link('ALBUM').album);
+    if (path === `/api/timeline/buckets?${q}&order=asc`) return json(Array.from({ length: 100 }, (_, i) => ({ timeBucket: `2020-01-${String((i % 28) + 1).padStart(2, '0')}`, count: 1 })));
+    // each bucket takes 20 ms: 100 of them would take 2 s
+    await new Promise((ok, no) => { const t = setTimeout(ok, 20); init.signal?.addEventListener('abort', () => { clearTimeout(t); no(init.signal!.reason); }); });
+    return json({ id: [], isImage: [], fileCreatedAt: [], ratio: [] });
+  };
+  const t0 = Date.now();
+  await assert.rejects(immichSource(f, { deadlineMs: 100 }).list(ref), (e: unknown) => e instanceof AlbumFailure && e.reason === 'unreachable');
+  assert.ok(Date.now() - t0 < 1000, 'stopped at the deadline');
+  assert.ok(signals.length > 3 && signals.every((s) => s && s === signals[0]), 'every call shares the listing deadline');
+});
+test('the bytes of one listing are capped, and each bucket asks for a few MB at most', async () => {
+  const caps: number[] = [];
+  const q = `albumId=${ALBUM_ID}&key=${KEY}`;
+  const bucketBody = JSON.stringify({ id: [uuid(1)], isImage: [true], fileCreatedAt: ['2025-04-02T08:00:00.000Z'], ratio: [1.5], pad: 'x'.repeat(300) });
+  const f: SafeFetch = async (url, init = {}) => {
+    const u = new URL(url);
+    const path = `${u.pathname}${u.search}`;
+    let body: string;
+    if (path === `/api/shared-links/me?key=${KEY}`) body = JSON.stringify(link('ALBUM'));
+    else if (path === `/api/albums/${ALBUM_ID}?key=${KEY}`) body = JSON.stringify(link('ALBUM').album);
+    else if (path === `/api/timeline/buckets?${q}&order=asc`) body = JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ timeBucket: `2020-01-${String(i + 1).padStart(2, '0')}`, count: 1 })));
+    else { caps.push(init.maxBytes!); body = bucketBody; }
+    // the fake honours maxBytes like SafeFetch does
+    if (init.maxBytes !== undefined && body.length > init.maxBytes) throw new Error('response too large');
+    return new Response(body, { headers: { 'content-type': 'application/json' } });
+  };
+  await assert.rejects(immichSource(f, { budgetBytes: 3000 }).list(ref), (e: unknown) => e instanceof AlbumFailure && e.reason === 'unreachable');
+  assert.ok(caps.length > 1 && caps.length < 10, `stopped once the budget was spent (${caps.length} buckets)`);
+  const { f: g } = fake({ [`/api/shared-links/me?key=${KEY}`]: () => json(link('INDIVIDUAL', [asset(1)])) });
+  let seen = 0;
+  await immichSource(async (url, init) => { seen = init!.maxBytes!; return g(url, init); }).list(ref);
+  assert.ok(seen > 0 && seen <= 40 * 1024 * 1024);
+  caps.length = 0;
+  await assert.rejects(immichSource(f, { budgetBytes: 1e9 }).list(ref).then(() => { throw new Error('done'); }), /done/);
+  assert.ok(caps.every((c) => c <= 4 * 1024 * 1024), 'a bucket asks for 4 MB at most');
+});
+test('images are fetched as streamed bodies', async () => {
+  const inits: any[] = [];
+  const src = immichSource(async (_url, init) => { inits.push(init); return new Response('x', { headers: { 'content-type': 'image/jpeg' } }); });
+  await src.image(ref, uuid(1), 'full');
+  assert.equal(inits[0].streamBody, true);
+});

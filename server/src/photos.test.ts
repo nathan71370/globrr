@@ -140,7 +140,7 @@ test('the image route streams the bytes with cache and safety headers', async ()
   assert.equal(immich.list, 1);
 });
 test('the image route: only photos of that album, only images, upstream headers not passed through', async () => {
-  const { r } = setup((key) => ({ photos: key === KEY ? photos(2) : photos(2, 100), total: 2, title: null }), (id) => {
+  const { r, immich } = setup((key) => ({ photos: key === KEY ? photos(2) : photos(2, 100), total: 2, title: null }), (id) => {
     if (id === uuid(2)) return new Response('<html><script>alert(1)</script>', { headers: { 'content-type': 'text/html' } });
     if (id === uuid(101)) return new Response('<svg onload="alert(1)"/>', { headers: { 'content-type': 'image/svg+xml' } });
     return new Response('jpeg', { headers: { 'content-type': 'image/jpeg; charset=binary', 'set-cookie': 'a=b', 'access-control-allow-origin': '*', location: 'https://evil.example.com', 'content-security-policy': 'none' } });
@@ -149,6 +149,7 @@ test('the image route: only photos of that album, only images, upstream headers 
   const b = await trip(r, `https://photos.example.com/share/${'b'.repeat(40)}`, 'B');
   assert.equal((await r.get(`/api/trips/${a.id}/photos/${uuid(9)}`)).status, 404);
   assert.equal((await r.get(`/api/trips/${b.id}/photos/${uuid(1)}`)).status, 404);   // a photo of trip A asked through trip B
+  assert.deepEqual(immich.image, [], 'a photo outside the album never reaches the source');
   assert.equal((await r.get(`/api/trips/${a.id}/photos/${uuid(2)}`)).status, 502);   // text/html
   assert.equal((await r.get(`/api/trips/${b.id}/photos/${uuid(101)}`)).status, 502);   // SVG can carry script
   const ok = await r.get(`/api/trips/${a.id}/photos/${uuid(1)}`);
@@ -156,7 +157,25 @@ test('the image route: only photos of that album, only images, upstream headers 
   for (const h of ['set-cookie', 'access-control-allow-origin', 'location']) assert.equal(ok.headers.get(h), null, h);
   assert.equal(ok.headers.get('content-type'), 'image/jpeg');
   const g = await trip(r, GOOGLE, 'G');
+  const before = immich.image.length;
   assert.equal((await r.get(`/api/trips/${g.id}/photos/${uuid(1)}`)).status, 404);
+  assert.equal(immich.image.length, before);
+});
+test('the cache follows the album, not the spelling of its link', async () => {
+  const { r, immich, icloud } = setup();
+  const a = await trip(r, IMMICH, 'A');
+  const b = await trip(r, `${IMMICH}/`, 'B');
+  const c = await trip(r, `${IMMICH}?x=1#y`, 'C');
+  for (const t of [a, b, c]) assert.equal((await r.get(`/api/trips/${t.id}/photos`)).body.photos.length, 3);
+  assert.equal(immich.list, 1);
+  const d = await trip(r, ICLOUD, 'D');
+  const e = await trip(r, 'https://www.icloud.com/sharedalbum/fr-fr/#B0aGWZuqDGlvwvM', 'E');
+  for (const t of [d, e]) assert.equal((await r.get(`/api/trips/${t.id}/photos`)).body.photos.length, 3);
+  assert.equal(icloud.list, 1);
+  // the same key on another server is another album
+  const other = await trip(r, `https://other.example.com/share/${KEY}`, 'F');
+  await r.get(`/api/trips/${other.id}/photos`);
+  assert.equal(immich.list, 2);
 });
 test('the image route: a source failure is 404 when gone, 502 otherwise', async () => {
   let reason: 'gone' | 'unreachable' = 'gone';

@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer as createHttpsServer } from 'node:https';
 import { createServer } from 'node:net';
 import { BlockedAddress, createSafeFetch, isPublicAddress } from './safeFetch.ts';
 
@@ -52,15 +54,16 @@ test('the allow-list: exact names, case, trailing dot, ports, IP entries, IDN', 
   const lookup = async () => ['192.168.1.2'];
   const ok = (async () => new Response('ok')) as any;
   const f = createSafeFetch({ allowedHosts: [' Photos.Home.Example. ', 'nas.home.example:2283', '192.168.1.3', 'bücher.example', ''], lookup, fetch: ok });
-  for (const url of ['https://photos.home.example/a', 'https://PHOTOS.home.example./a', 'https://photos.home.example:8443/a', 'https://nas.home.example:2283/a', 'https://192.168.1.3/a', 'https://xn--bcher-kva.example/a', 'https://BÜCHER.example/a'])
+  for (const url of ['https://photos.home.example/a', 'https://PHOTOS.home.example./a', 'https://photos.home.example:443/a', 'https://nas.home.example:2283/a', 'https://192.168.1.3/a', 'https://xn--bcher-kva.example/a', 'https://BÜCHER.example/a'])
     assert.equal(await (await f(url)).text(), 'ok', url);
-  for (const url of ['https://nas.home.example/a', 'https://nas.home.example:2284/a', 'https://sub.photos.home.example/a', 'https://photos.home.example.evil.example/a', 'https://192.168.1.4/a', 'https://3232235780/a'])
+  // a bare entry means port 443 only; `host:port` that port only
+  for (const url of ['https://photos.home.example:8443/a', 'https://192.168.1.3:8443/a', 'https://nas.home.example/a', 'https://nas.home.example:2284/a', 'https://sub.photos.home.example/a', 'https://photos.home.example.evil.example/a', 'https://192.168.1.4/a', 'https://3232235780/a'])
     await assert.rejects(f(url), BlockedAddress, url);
   // the decimal spelling of an allow-listed IP is the same host
   assert.equal(await (await f(`https://${0xc0a80103}/a`)).text(), 'ok');
 });
 test('redirects: re-checked, at most 3, allow-list exemption kept to the first host, method rules', async () => {
-  const calls: { url: string; method: string; body: unknown }[] = [];
+  const calls: { url: string; method: string; body: unknown; headers: Headers }[] = [];
   const routes: Record<string, () => Response> = {
     'https://a.example.com/loop': () => new Response(null, { status: 302, headers: { location: '/loop' } }),
     'https://a.example.com/to-home': () => new Response(null, { status: 301, headers: { location: 'https://photos.home.example/x' } }),
@@ -68,10 +71,13 @@ test('redirects: re-checked, at most 3, allow-list exemption kept to the first h
     'https://photos.home.example/x': () => new Response('home'),
     'https://a.example.com/post303': () => new Response(null, { status: 303, headers: { location: 'https://b.example.com/done' } }),
     'https://a.example.com/post307': () => new Response(null, { status: 307, headers: { location: 'https://b.example.com/done' } }),
+    'https://a.example.com/post307-same': () => new Response(null, { status: 307, headers: { location: '/done' } }),
+    'https://a.example.com/done': () => new Response('done here'),
+    'https://a.example.com/to-b': () => new Response(null, { status: 302, headers: { location: 'https://b.example.com/done' } }),
     'https://a.example.com/to-http': () => new Response(null, { status: 302, headers: { location: 'http://b.example.com/done' } }),
     'https://b.example.com/done': () => new Response('done'),
   };
-  const fetchFn = (async (u: any, init: any) => { calls.push({ url: String(u), method: init.method, body: init.body }); return routes[String(u)](); }) as any;
+  const fetchFn = (async (u: any, init: any) => { calls.push({ url: String(u), method: init.method, body: init.body, headers: new Headers(init.headers) }); return routes[String(u)](); }) as any;
   const lookup = async (h: string) => (h === 'photos.home.example' ? ['192.168.1.2'] : ['93.184.216.34']);
   const f = createSafeFetch({ allowedHosts: ['photos.home.example'], lookup, fetch: fetchFn });
   await assert.rejects(f('https://a.example.com/loop'));
@@ -83,8 +89,15 @@ test('redirects: re-checked, at most 3, allow-list exemption kept to the first h
   assert.equal(await (await f('https://a.example.com/post303', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } })).text(), 'done');
   assert.deepEqual(calls.map((c) => [c.method, c.body ?? null]), [['POST', '{}'], ['GET', null]]);
   calls.length = 0;
-  await f('https://a.example.com/post307', { method: 'POST', body: '{}' });
-  assert.deepEqual(calls.map((c) => [c.method, c.body ?? null]), [['POST', '{}'], ['POST', '{}']]);
+  await assert.rejects(f('https://a.example.com/post307', { method: 'POST', body: '{}' }));   // a body never follows a redirect to another host
+  assert.deepEqual(calls.map((c) => [c.method, c.body ?? null]), [['POST', '{}']]);
+  calls.length = 0;
+  assert.equal(await (await f('https://a.example.com/post307-same', { method: 'POST', body: '{}' })).text(), 'done here');
+  assert.deepEqual(calls.map((c) => [c.method, c.body ?? null]), [['POST', '{}'], ['POST', '{}']]);   // same host: 307 keeps method and body
+  calls.length = 0;
+  await f('https://a.example.com/to-b', { headers: { accept: 'image/*', 'x-album-key': 'secret', 'content-type': 'application/json' } });
+  assert.equal(calls[0].headers.get('x-album-key'), 'secret');
+  assert.deepEqual([...calls[1].headers.keys()].sort(), ['accept', 'user-agent']);   // another host gets only accept and user-agent
   const manual = await f('https://a.example.com/loop', { redirect: 'manual' });
   assert.equal(manual.status, 302);
 });
@@ -106,7 +119,7 @@ test('the real transport connects to the address that was checked, not to a fres
   const port = (server.address() as any).port;
   try {
     // `pinned.invalid` cannot resolve through DNS (.invalid is reserved): only the checked address can be used.
-    const f = createSafeFetch({ allowedHosts: ['pinned.invalid'], lookup: async () => ['127.0.0.1'], timeoutMs: 2000 });
+    const f = createSafeFetch({ allowedHosts: [`pinned.invalid:${port}`], lookup: async () => ['127.0.0.1'], timeoutMs: 2000 });
     await assert.rejects(f(`https://pinned.invalid:${port}/a`));
     assert.equal(connections, 1);
     // Without the allow-list the same check refuses before connecting.
@@ -129,4 +142,67 @@ test('a name lookup that hangs is bounded by the time limit too', async () => {
   const f = createSafeFetch({ allowedHosts: [], timeoutMs: 30, lookup: () => new Promise<string[]>(() => {}), fetch: (async () => { sent++; return new Response('x'); }) as any });
   await assert.rejects(f('https://ok.example.com/a'));
   assert.equal(sent, 0);
+});
+test('a redirect to a private host never reaches it', async () => {
+  const seen: string[] = [];
+  const lookup = async (h: string) => (h === 'evil.example.com' ? ['93.184.216.34'] : ['10.0.0.9']);
+  const fetchFn = (async (u: any) => { seen.push(new URL(String(u)).host); return String(u).includes('evil') ? new Response(null, { status: 302, headers: { location: 'https://inside.example.com/secret' } }) : new Response('secret'); }) as any;
+  const f = createSafeFetch({ allowedHosts: [], lookup, fetch: fetchFn });
+  await assert.rejects(f('https://evil.example.com/a'), BlockedAddress);
+  assert.deepEqual(seen, ['evil.example.com']);
+});
+test('the pinned transport still verifies TLS certificates', async () => {
+  // A self-signed certificate for pinned.invalid (test fixture): the name matches, the issuer is not trusted.
+  const dir = new URL('./testdata/', import.meta.url);
+  let requests = 0;
+  const server = createHttpsServer({ key: readFileSync(new URL('self-signed.key', dir)), cert: readFileSync(new URL('self-signed.crt', dir)) }, (_req, res) => { requests++; res.end('hello'); });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const port = (server.address() as any).port;
+  try {
+    const f = createSafeFetch({ allowedHosts: [`pinned.invalid:${port}`], lookup: async () => ['127.0.0.1'], timeoutMs: 2000 });
+    await assert.rejects(f(`https://pinned.invalid:${port}/a`), (e: any) => /self[- ]signed|certificate/i.test(`${e?.code} ${e?.message}`));
+    assert.equal(requests, 0);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+/** A body sending `chunks` pieces, one every `everyMs`, then (if `stall`) never ending. */
+function trickle(chunks: number, everyMs: number, stall = false) {
+  let n = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(c) {
+      await new Promise((ok) => setTimeout(ok, everyMs));
+      if (n++ < chunks) c.enqueue(new TextEncoder().encode('x'));
+      else if (!stall) c.close();
+      else await new Promise(() => {});
+    },
+  });
+}
+test('streamed bodies: idle and total limits instead of the request limit', async () => {
+  const opts = { allowedHosts: [], lookup: async () => ['93.184.216.34'], timeoutMs: 40, streamIdleMs: 100, streamTotalMs: 600 };
+  // longer than the 40 ms request limit in total, never idle 100 ms: complete
+  const slow = createSafeFetch({ ...opts, fetch: (async () => new Response(trickle(8, 25))) as any });
+  assert.equal((await (await slow('https://ok.example.com/a', { streamBody: true })).text()).length, 8);
+  // without streamBody the request limit covers the body too
+  await assert.rejects(async () => { await (await slow('https://ok.example.com/a')).text(); });
+  // a body that stalls is cut by the idle limit
+  const stalled = createSafeFetch({ ...opts, fetch: (async () => new Response(trickle(2, 10, true))) as any });
+  let t0 = Date.now();
+  await assert.rejects(async () => { await (await stalled('https://ok.example.com/a', { streamBody: true })).text(); });
+  assert.ok(Date.now() - t0 < 500);
+  // a body that never stops is cut by the total limit
+  const endless = createSafeFetch({ ...opts, fetch: (async () => new Response(trickle(1e9, 20))) as any });
+  t0 = Date.now();
+  await assert.rejects(async () => { await (await endless('https://ok.example.com/a', { streamBody: true })).text(); });
+  assert.ok(Date.now() - t0 >= 550 && Date.now() - t0 < 2000);
+});
+test('a caller signal aborts the call (one deadline over several calls)', async () => {
+  const hang = ((_u: any, init: any) => new Promise((_r, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason)))) as any;
+  const f = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: hang });
+  const t0 = Date.now();
+  await assert.rejects(f('https://ok.example.com/a', { signal: AbortSignal.timeout(30) }));
+  assert.ok(Date.now() - t0 < 1000);
+  await assert.rejects(f('https://ok.example.com/a', { signal: AbortSignal.abort() }));
 });

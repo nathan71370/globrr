@@ -30,8 +30,8 @@ const HEADERS = {
   // Some partitions refuse requests without a browser-like agent.
   'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Globrr',
 };
-/** webstream is slow on large albums (tens of seconds). */
-const STREAM_TIMEOUT_MS = 60_000;
+/** webstream is slow on large albums (tens of seconds): one deadline for reading it, 330 retry and fallback included. */
+const STREAM_DEADLINE_MS = 60_000;
 const MAX_JSON_BYTES = 20 * 1024 * 1024;
 const BATCH = 25;
 const TTL_MS = 10 * 60_000;
@@ -71,18 +71,22 @@ function derivativesOf(raw: any, video: boolean): Derivative[] {
   return out;
 }
 
-export function icloudSource(fetch: SafeFetch, opts: { now?: () => number } = {}): AlbumSource<ICloudRef> {
+export function icloudSource(fetch: SafeFetch, opts: { now?: () => number; deadlineMs?: number } = {}): AlbumSource<ICloudRef> {
   const now = opts.now ?? (() => Date.now());
+  const deadlineMs = opts.deadlineMs ?? STREAM_DEADLINE_MS;
+  /** reads in progress, so concurrent requests share one: the stream per token, addresses per block of photos */
+  const reading = new Map<string, Promise<Stream>>();
+  const resolving = new Map<string, Promise<void>>();
   /** the host a 330 named, per token */
   const hosts = new Map<string, string>();
   const streams = new Map<string, Stream>();
   /** checksum → signed address */
   const urls = new Map<string, { url: string; until: number }>();
 
-  async function post(token: string, endpoint: 'webstream' | 'webasseturls', body: unknown, timeoutMs?: number): Promise<Response> {
+  async function post(token: string, endpoint: 'webstream' | 'webasseturls', body: unknown, deadline?: { signal: AbortSignal; ms: number }): Promise<Response> {
     const send = async (host: string) => {
       try {
-        return await fetch(`https://${host}/${token}/sharedstreams/${endpoint}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(body), maxBytes: MAX_JSON_BYTES, timeoutMs, redirect: 'manual' });
+        return await fetch(`https://${host}/${token}/sharedstreams/${endpoint}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(body), maxBytes: MAX_JSON_BYTES, timeoutMs: deadline?.ms, signal: deadline?.signal, redirect: 'manual' });
       } catch (err) {
         throw asFailure(err);
       }
@@ -104,11 +108,22 @@ export function icloudSource(fetch: SafeFetch, opts: { now?: () => number } = {}
     return again;
   }
 
-  async function readStream(token: string): Promise<Stream> {
-    let res = await post(token, 'webstream', { streamCtag: WHOLE_ALBUM_CTAG }, STREAM_TIMEOUT_MS);
+  function readStream(token: string): Promise<Stream> {
+    let p = reading.get(token);
+    if (!p) {
+      p = readStreamNow(token).finally(() => reading.delete(token));
+      reading.set(token, p);
+    }
+    return p;
+  }
+
+  async function readStreamNow(token: string): Promise<Stream> {
+    // Each call may take up to the deadline, but all of them together end at the deadline too.
+    const deadline = { signal: AbortSignal.timeout(deadlineMs), ms: deadlineMs };
+    let res = await post(token, 'webstream', { streamCtag: WHOLE_ALBUM_CTAG }, deadline);
     if (res.status >= 400 && res.status < 500 && ![404, 410, 429].includes(res.status)) {
       await res.body?.cancel().catch(() => {});
-      res = await post(token, 'webstream', { streamCtag: null }, STREAM_TIMEOUT_MS);
+      res = await post(token, 'webstream', { streamCtag: null }, deadline);
     }
     if (res.status === 404 || res.status === 410) {
       hosts.delete(token);
@@ -154,10 +169,22 @@ export function icloudSource(fetch: SafeFetch, opts: { now?: () => number } = {}
     return kept && now() - kept.at < TTL_MS ? kept : readStream(token);
   }
 
-  /** Signed addresses for a batch of photos starting at `guid`, kept until they near expiry (10 minutes at most). */
-  async function resolve(token: string, stream: Stream, guid: string): Promise<void> {
-    const at = stream.order.indexOf(guid);
-    const batch = stream.order.slice(at, at + BATCH);
+  /**
+   * Signed addresses for the block of 25 photos holding `guid`, kept until they near expiry (10 minutes
+   * at most). Blocks are aligned and shared while in progress: a page of thumbnails costs one call per block.
+   */
+  function resolve(token: string, stream: Stream, guid: string): Promise<void> {
+    const block = Math.floor(stream.order.indexOf(guid) / BATCH) * BATCH;
+    const key = `${token}:${stream.at}:${block}`;
+    let p = resolving.get(key);
+    if (!p) {
+      p = resolveNow(token, stream.order.slice(block, block + BATCH)).finally(() => resolving.delete(key));
+      resolving.set(key, p);
+    }
+    return p;
+  }
+
+  async function resolveNow(token: string, batch: string[]): Promise<void> {
     const res = await post(token, 'webasseturls', { photoGuids: batch });
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
@@ -199,7 +226,7 @@ export function icloudSource(fetch: SafeFetch, opts: { now?: () => number } = {}
       if (!hit.url) throw new AlbumFailure('blocked');
       let res: Response;
       try {
-        res = await fetch(hit.url, { headers: { accept: 'image/*' } });
+        res = await fetch(hit.url, { headers: { accept: 'image/*' }, streamBody: true });
       } catch (err) {
         throw asFailure(err);
       }
