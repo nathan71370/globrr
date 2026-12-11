@@ -36,6 +36,48 @@ export function openDb(path: string): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS steps_trip ON steps (trip_id, position);
   `);
+  // The organizer (milestone 3): a trip's private planning data, in its own tables so no trip query can carry it.
+  // Amounts are integer minor units (cents). Created by CREATE IF NOT EXISTS, an existing database gains them in place.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS trip_plans (
+      trip_id INTEGER PRIMARY KEY REFERENCES trips (id) ON DELETE CASCADE,
+      currency TEXT NOT NULL DEFAULT 'EUR',
+      budget_planned INTEGER,
+      note_private TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS bookings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips (id) ON DELETE CASCADE,
+      step_id INTEGER REFERENCES steps (id) ON DELETE SET NULL,
+      type TEXT NOT NULL DEFAULT 'other',
+      title TEXT NOT NULL,
+      url TEXT,
+      start_date TEXT,
+      end_date TEXT,
+      price INTEGER,
+      paid INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS bookings_trip ON bookings (trip_id);
+    CREATE INDEX IF NOT EXISTS bookings_step ON bookings (step_id);
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips (id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'other',
+      amount INTEGER NOT NULL,
+      paid INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS expenses_trip ON expenses (trip_id);
+    CREATE TABLE IF NOT EXISTS todos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id INTEGER NOT NULL REFERENCES trips (id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      label TEXT NOT NULL,
+      done INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS todos_trip ON todos (trip_id, position);
+  `);
   // Columns added after milestone 1: an existing database gains them in place.
   addColumn(db, 'trips', 'album_url', 'TEXT');
   addColumn(db, 'steps', 'album_url', 'TEXT');

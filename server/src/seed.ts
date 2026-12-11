@@ -1,4 +1,5 @@
-// Demo data: `npm run seed` fills an empty database with three invented members and eight trips.
+// Demo data: `npm run seed` fills an empty database with three invented members and eight trips; the dated planned
+// trip also gets the owner's private organizer (budget, bookings, expenses, todos, note).
 // Everything here is made up. Dates are relative to the day the seed runs, so one trip is always
 // ongoing and two are planned (one of them without dates).
 //
@@ -14,11 +15,20 @@ import { countryAt } from './countries.ts';
 import { openDb } from './db.ts';
 import { createLocalAuth, hashPassword } from './local.ts';
 import { authModeFrom } from './mode.ts';
+import type { BookingType, ExpenseCategory } from './types.ts';
 
 export const DEMO_PASSWORD = 'globrr-demo';
 
 type Stop = { name: string; lat: number; lng: number; arrive?: number; leave?: number; note?: string; album?: string };
-type Demo = { owner: 1 | 2 | 3; title: string; start?: number; end?: number; note?: string; album?: string; stops: Stop[] };
+/** The owner's private planning data of a trip. Amounts in cents; `step` is an index into the trip's stops. */
+type Plan = {
+  budget: number;
+  note: string;
+  bookings: { type: BookingType; title: string; step?: number; url?: string; start?: number; end?: number; price?: number; paid?: boolean; note?: string }[];
+  expenses: { label: string; category: ExpenseCategory; amount: number; paid?: boolean }[];
+  todos: { label: string; done?: boolean }[];
+};
+type Demo = { owner: 1 | 2 | 3; title: string; start?: number; end?: number; note?: string; album?: string; stops: Stop[]; plan?: Plan };
 
 // Album links that open a page only (no provider Globrr reads): the feature shows without reaching any server.
 const DEMO_ALBUM = 'https://photos.example.com/share/demo';
@@ -43,7 +53,28 @@ const TRIPS: Demo[] = [
     { name: 'El Chaltén', lat: -49.33, lng: -72.89 },
     { name: 'Puerto Natales', lat: -51.73, lng: -72.5 },
     { name: 'Torres del Paine', lat: -50.94, lng: -73.41 },
-  ] },
+  ], plan: {
+    budget: 250000,
+    note: 'Hostel check-in code arrives by email the day before. Emergency contact card in the backpack lid.',
+    bookings: [
+      { type: 'transport', title: 'Flight to El Calafate', step: 0, start: 118, end: 118, price: 18950, paid: true },
+      { type: 'lodging', title: 'Hostel in El Chaltén', step: 1, url: 'https://stays.example.com/el-chalten-hostel', start: 121, end: 124, price: 36000 },
+      { type: 'activity', title: 'W trek permit', step: 3, start: 128, price: 4500, note: 'Show the booking number at the ranger station.' },
+    ],
+    expenses: [
+      { label: 'Travel insurance', category: 'other', amount: 8900, paid: true },
+      { label: 'Rental car deposit', category: 'transport', amount: 30000 },
+      { label: 'Groceries for the trek', category: 'food', amount: 6000 },
+      { label: 'Glacier boat tour', category: 'activity', amount: 12000 },
+    ],
+    todos: [
+      { label: 'Renew passport', done: true },
+      { label: 'Download offline maps', done: true },
+      { label: 'Buy trekking poles' },
+      { label: 'Check the bus timetable to Puerto Natales' },
+      { label: 'Exchange some pesos' },
+    ],
+  } },
   { owner: 1, title: 'Iceland, some day', stops: [
     { name: 'Reykjavik', lat: 64.15, lng: -21.94 },
     { name: 'Vik', lat: 63.42, lng: -19.01 },
@@ -87,6 +118,16 @@ function dayOf(now: number, days: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+function insertPlan(db: DatabaseSync, tripId: number, p: Plan, stepIds: number[], day: (n: number | undefined) => string | null): void {
+  db.prepare('INSERT INTO trip_plans (trip_id, currency, budget_planned, note_private) VALUES (?, ?, ?, ?)').run(tripId, 'EUR', p.budget, p.note);
+  const booking = db.prepare('INSERT INTO bookings (trip_id, step_id, type, title, url, start_date, end_date, price, paid, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const b of p.bookings) booking.run(tripId, b.step === undefined ? null : stepIds[b.step], b.type, b.title, b.url ?? null, day(b.start), day(b.end), b.price ?? null, b.paid ? 1 : 0, b.note ?? '');
+  const expense = db.prepare('INSERT INTO expenses (trip_id, label, category, amount, paid) VALUES (?, ?, ?, ?, ?)');
+  for (const e of p.expenses) expense.run(tripId, e.label, e.category, e.amount, e.paid ? 1 : 0);
+  const todo = db.prepare('INSERT INTO todos (trip_id, position, label, done) VALUES (?, ?, ?, ?)');
+  p.todos.forEach((x, i) => todo.run(tripId, i, x.label, x.done ? 1 : 0));
+}
+
 /** Fills an empty database; throws, changing nothing, when it already holds trips or accounts. Returns the number of trips. */
 export async function seed(db: DatabaseSync, opts: { mode: AuthMode; now?: number; password?: string }): Promise<number> {
   const { mode, now = Date.now() } = opts;
@@ -107,7 +148,9 @@ export async function seed(db: DatabaseSync, opts: { mode: AuthMode; now?: numbe
       // Created in order, a minute apart, so lists that tie on dates keep a stable order.
       const at = now - (TRIPS.length - i) * 60_000;
       const trip = insertTrip.run(owner, t.title, day(t.start), day(t.end), t.note ?? '', t.album ?? null, at, at);
-      t.stops.forEach((s, pos) => insertStep.run(Number(trip.lastInsertRowid), pos, s.name, s.lat, s.lng, countryAt(s.lat, s.lng), day(s.arrive), day(s.leave), s.note ?? '', s.album ?? null));
+      const tripId = Number(trip.lastInsertRowid);
+      const stepIds = t.stops.map((s, pos) => Number(insertStep.run(tripId, pos, s.name, s.lat, s.lng, countryAt(s.lat, s.lng), day(s.arrive), day(s.leave), s.note ?? '', s.album ?? null).lastInsertRowid));
+      if (t.plan) insertPlan(db, tripId, t.plan, stepIds, day);
     });
     db.exec('COMMIT');
   } catch (e) {

@@ -1,4 +1,4 @@
-import type { Hono } from 'hono';
+import type { Context, Hono } from 'hono';
 import type { DatabaseSync } from 'node:sqlite';
 import { body, fail, type Ctx } from './app.ts';
 import { viewerOf } from './auth.ts';
@@ -30,15 +30,16 @@ export function tripsOf(db: DatabaseSync, userId: number, today: string): Trip[]
   return loadTrips(db, rows, today);
 }
 
-class Invalid extends Error {
+/** A request the API refuses with 400 and this message. */
+export class Invalid extends Error {
   msg: ReturnType<typeof m>;
   constructor(msg: ReturnType<typeof m>) { super('invalid'); this.msg = msg; }
 }
-const bad = (msg: ReturnType<typeof m>): never => { throw new Invalid(msg); };
+export const bad = (msg: ReturnType<typeof m>): never => { throw new Invalid(msg); };
 
-const has = (b: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(b, k);
+export const has = (b: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(b, k);
 
-function text(v: unknown, label: ReturnType<typeof m>): string {
+export function text(v: unknown, label: ReturnType<typeof m>): string {
   const s = typeof v === 'string' ? v.trim() : '';
   if (s.length < 1 || s.length > MAX_NAME) bad(label);
   return s;
@@ -47,7 +48,7 @@ function note(v: unknown): string {
   if (typeof v !== 'string' || v.length > MAX_NOTE) bad(m(`La note est trop longue (${MAX_NOTE} caractères au plus).`, `The note is too long (${MAX_NOTE} characters at most).`));
   return v as string;
 }
-function date(v: unknown): string | null {
+export function date(v: unknown): string | null {
   if (v === null) return null;
   if (!isDate(v)) bad(m('Date invalide.', 'Invalid date.'));
   return v as string;
@@ -66,7 +67,7 @@ const LNG = m('Longitude invalide.', 'Invalid longitude.');
 const TITLE = m('Le titre doit faire entre 1 et 120 caractères.', 'The title must be 1 to 120 characters long.');
 const NAME = m('Le nom doit faire entre 1 et 120 caractères.', 'The name must be 1 to 120 characters long.');
 
-function checkRange(start: string | null, end: string | null) {
+export function checkRange(start: string | null, end: string | null) {
   if (start && end && end < start) bad(m('La fin ne peut pas précéder le début.', 'The end cannot be before the start.'));
 }
 function checkStay(arrive: string | null, leave: string | null) {
@@ -103,25 +104,28 @@ export function insertStep(db: DatabaseSync, tripId: number, position: number, f
     .run(tripId, position, f.name, f.lat, f.lng, f.countryCode !== undefined ? f.countryCode : countryAt(f.lat, f.lng), f.arriveDate, f.leaveDate, f.note, f.albumUrl);
 }
 
+/** A numeric id from the path; -1 (found nowhere) otherwise. */
+export const id = (s: string) => (/^\d+$/.test(s) ? Number(s) : -1);
+/** The one answer for anything missing or not the viewer's: the same whether it exists or not. */
+export const notFound = (c: Context) => fail(c, 404, 'introuvable', m('Introuvable.', 'Not found.'));
+/** Runs a handler turning validation errors into 400 answers. */
+export function guard(c: Context, fn: () => Response | Promise<Response>): Response | Promise<Response> {
+  const onErr = (e: unknown) => {
+    if (e instanceof Invalid) return fail(c, 400, 'invalid', e.msg);
+    throw e;
+  };
+  try {
+    const out = fn();
+    return out instanceof Promise ? out.catch(onErr) : out;
+  } catch (e) { return onErr(e); }
+}
+
 export function registerTrips(app: Hono, ctx: Ctx): void {
   const { db, now } = ctx;
   const today = () => todayOf(now());
-  const id = (s: string) => (/^\d+$/.test(s) ? Number(s) : -1);
-  const notFound = (c: any) => fail(c, 404, 'introuvable', m('Introuvable.', 'Not found.'));
   const ownTrip = (c: any, tripId: number) => db.prepare('SELECT * FROM trips WHERE id = ? AND user_id = ?').get(tripId, viewerOf(c).userId) as Row | undefined;
   const tripJson = (tripId: number): Trip => loadTrips(db, [db.prepare('SELECT * FROM trips WHERE id = ?').get(tripId) as Row], today())[0];
   const touch = (tripId: number) => db.prepare('UPDATE trips SET updated_at = ? WHERE id = ?').run(now(), tripId);
-  /** Runs a handler turning validation errors into 400 answers. */
-  const guard = (c: any, fn: () => Response | Promise<Response>) => {
-    const onErr = (e: unknown) => {
-      if (e instanceof Invalid) return fail(c, 400, 'invalid', e.msg);
-      throw e;
-    };
-    try {
-      const out = fn();
-      return out instanceof Promise ? out.catch(onErr) : out;
-    } catch (e) { return onErr(e); }
-  };
 
   app.get('/api/trips', async (c) => {
     const target = await ctx.target(c);

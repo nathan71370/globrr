@@ -9,6 +9,8 @@ import { tripsOf } from './trips.ts';
 import { todayOf } from './dates.ts';
 import { countryAt } from './countries.ts';
 import { detectAlbum } from './albums/detect.ts';
+import { organizerOf } from './organizer.ts';
+import { totalsOf } from './budget.ts';
 
 const NOW = Date.parse('2026-12-11T12:00:00');
 const n = (db: ReturnType<typeof openDb>, table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
@@ -95,4 +97,28 @@ test('seed: one trip and one of its steps carry a link-only album (no network ne
     assert.equal(new URL(url).hostname.endsWith('example.com'), true, url);
     assert.equal(detectAlbum(url).provider, 'link', url);
   }
+});
+
+test('seed: the planned trip has an organizer (budget, bookings with a link and one paid, expenses, todos, private note)', async () => {
+  const db = openDb(':memory:');
+  await seed(db, { mode: 'oidc', now: NOW });
+  const planned = tripsOf(db, 1, todayOf(NOW)).find((t) => t.state === 'planned' && t.startDate !== null)!;
+  const o = organizerOf(db, planned.id);
+  assert.ok(o.budgetPlanned !== null && o.budgetPlanned > 0);
+  assert.ok(o.notePrivate.length > 0);
+  assert.equal(o.bookings.length, 3);
+  assert.equal(o.bookings.filter((b) => b.paid).length, 1);
+  const linked = o.bookings.filter((b) => b.url);
+  assert.equal(linked.length, 1);
+  assert.equal(new URL(linked[0].url!).hostname, 'stays.example.com');
+  assert.ok(o.bookings.every((b) => b.stepId === null || planned.steps.some((s) => s.id === b.stepId)));
+  assert.equal(o.expenses.length, 4);
+  assert.equal(o.todos.length, 5);
+  assert.ok(o.todos.some((t) => t.done) && o.todos.some((t) => !t.done));
+  // Only that trip has private data.
+  for (const table of ['trip_plans', 'bookings', 'expenses', 'todos'])
+    assert.deepEqual((db.prepare(`SELECT DISTINCT trip_id FROM ${table}`).all() as { trip_id: number }[]).map((r) => r.trip_id), [planned.id], table);
+  const t = totalsOf(o);
+  assert.ok(t.remaining !== null && t.remaining > 0, 'the demo stays under budget');
+  assert.ok(t.paid > 0 && t.toPay > 0);
 });

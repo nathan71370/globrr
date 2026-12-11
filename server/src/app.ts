@@ -10,6 +10,7 @@ import type { LocalAuth } from './local.ts';
 import type { Member, MembersResolver } from './members.ts';
 import { registerGeocode } from './geocode.ts';
 import { registerImport, type Importer } from './importer.ts';
+import { registerOrganizer } from './organizer.ts';
 import { registerPhotos, type Albums } from './photos.ts';
 import { registerSocial } from './social.ts';
 import { registerTrips } from './trips.ts';
@@ -169,4 +170,4 @@ const CTX = new WeakMap<Hono, Ctx>();
 export const ctxOf = (app: Hono): Ctx => CTX.get(app)!;
 
 /** Route modules, added as features come. */
-const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerGeocode, registerPhotos, registerImport];
+const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerImport];

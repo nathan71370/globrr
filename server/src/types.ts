@@ -49,3 +49,12 @@ export type ImportState = {
   /** newest first */
   proposals: ImportProposal[];
 };
+
+// The organizer: a trip's private planning data, served to its owner only (never part of `Trip`). Amounts are integer minor units (cents).
+export type BookingType = 'lodging' | 'transport' | 'activity' | 'other';
+export type ExpenseCategory = 'lodging' | 'transport' | 'food' | 'activity' | 'other';
+export type Booking = { id: number; stepId: number | null; type: BookingType; title: string; url: string | null; startDate: string | null; endDate: string | null; price: number | null; paid: boolean; note: string };
+export type Expense = { id: number; label: string; category: ExpenseCategory; amount: number; paid: boolean };
+export type Todo = { id: number; label: string; done: boolean };
+/** GET /api/trips/:id/organizer. `bookings` by start date (undated last), `expenses` in entry order, `todos` in their order. */
+export type Organizer = { tripId: number; currency: string; budgetPlanned: number | null; notePrivate: string; bookings: Booking[]; expenses: Expense[]; todos: Todo[] };
