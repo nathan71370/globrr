@@ -8,6 +8,7 @@
 // - Images: GET /api/assets/:id/thumbnail?size=thumbnail|preview&key=… (viewAsset); never the original file.
 import { MAX_PHOTOS, AlbumFailure, asFailure, dimension, isoDate, oldestFirst, type AlbumListing, type AlbumSource, type Photo } from './index.ts';
 import type { AlbumRef } from './detect.ts';
+import { fetchJson, type Budget } from './json.ts';
 import type { SafeFetch } from './safeFetch.ts';
 
 type ImmichRef = Extract<AlbumRef, { provider: 'immich' }>;
@@ -20,8 +21,6 @@ const MAX_BUCKET_BYTES = 4 * 1024 * 1024;
 const LIST_DEADLINE_MS = 45_000;
 const LIST_BUDGET_BYTES = 40 * 1024 * 1024;
 
-/** What one listing may still spend: its deadline and the bytes left. */
-type Budget = { signal: AbortSignal; left: number };
 /** Time buckets (months) read at most for one album. */
 const MAX_BUCKETS = 120;
 
@@ -49,22 +48,15 @@ async function refusal(res: Response): Promise<AlbumFailure> {
 }
 
 async function getJson(fetch: SafeFetch, url: string, budget: Budget, cap = MAX_JSON_BYTES): Promise<any> {
-  let res: Response;
-  let bytes: ArrayBuffer;
+  let out: Awaited<ReturnType<typeof fetchJson>>;
   try {
-    if (budget.left <= 0) throw new Error('listing too large');
-    res = await fetch(url, { headers: { accept: 'application/json' }, maxBytes: Math.min(cap, budget.left), signal: budget.signal });
-    if (!res.ok) throw await refusal(res);
-    bytes = await res.arrayBuffer();
+    out = await fetchJson(fetch, url, budget, { cap });
+    if (!out.ok) throw await refusal(out.res);
   } catch (err) {
+    // A success that is not JSON, a spent budget, a network failure: `unreachable`; a refused address: `blocked`.
     throw asFailure(err);
   }
-  budget.left -= bytes.byteLength;
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new AlbumFailure('unreachable');
-  }
+  return out.value;
 }
 
 /** An asset as getMySharedLink / getAlbumInfo return it (AssetResponseDto). */

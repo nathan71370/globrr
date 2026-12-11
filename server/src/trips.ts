@@ -9,7 +9,8 @@ import { m } from './i18n.ts';
 import type { Step, Trip } from './types.ts';
 
 type Row = Record<string, any>;
-const MAX_NAME = 120;
+/** Longest trip title or step name. */
+export const MAX_NAME = 120;
 const MAX_NOTE = 5000;
 
 const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note, albumUrl: r.album_url ?? null });
@@ -73,7 +74,7 @@ function checkStay(arrive: string | null, leave: string | null) {
 }
 
 /** Runs `fn` as one transaction: all its writes land together or none do. */
-function atomically<T>(db: DatabaseSync, fn: () => T): T {
+export function atomically<T>(db: DatabaseSync, fn: () => T): T {
   db.exec('BEGIN IMMEDIATE');
   try {
     const out = fn();
@@ -83,6 +84,22 @@ function atomically<T>(db: DatabaseSync, fn: () => T): T {
     db.exec('ROLLBACK');
     throw e;
   }
+}
+
+type TripFields = { title: string; startDate: string | null; endDate: string | null; notePublic: string; albumUrl: string | null };
+type StepFields = { name: string; lat: number; lng: number; arriveDate: string | null; leaveDate: string | null; note: string; albumUrl: string | null };
+
+/** Adds a trip (fields already checked); returns its id. */
+export function insertTrip(db: DatabaseSync, userId: number, f: TripFields, at: number): number {
+  const r = db.prepare('INSERT INTO trips (user_id, title, start_date, end_date, note_public, album_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(userId, f.title, f.startDate, f.endDate, f.notePublic, f.albumUrl, at, at);
+  return Number(r.lastInsertRowid);
+}
+
+/** Adds a step at `position` (fields already checked); its country comes from its position. */
+export function insertStep(db: DatabaseSync, tripId: number, position: number, f: StepFields): void {
+  db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note, album_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(tripId, position, f.name, f.lat, f.lng, countryAt(f.lat, f.lng), f.arriveDate, f.leaveDate, f.note, f.albumUrl);
 }
 
 export function registerTrips(app: Hono, ctx: Ctx): void {
@@ -119,10 +136,8 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     checkRange(startDate, endDate);
     const notePublic = has(b, 'notePublic') ? note(b.notePublic) : '';
     const albumUrl = has(b, 'albumUrl') ? album(b.albumUrl) : null;
-    const t = now();
-    const r = db.prepare('INSERT INTO trips (user_id, title, start_date, end_date, note_public, album_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(viewerOf(c).userId, title, startDate, endDate, notePublic, albumUrl, t, t);
-    return c.json({ trip: tripJson(Number(r.lastInsertRowid)) }, 201);
+    const tid = insertTrip(db, viewerOf(c).userId, { title, startDate, endDate, notePublic, albumUrl }, now());
+    return c.json({ trip: tripJson(tid) }, 201);
   }));
 
   app.patch('/api/trips/:id', (c) => guard(c, async () => {
@@ -161,8 +176,7 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     checkStay(arrive, leave);
     atomically(db, () => {
       const pos = (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM steps WHERE trip_id = ?').get(tid) as Row).p;
-      db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note, album_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(tid, pos, name, lat, lng, countryAt(lat, lng), arrive, leave, n, albumUrl);
+      insertStep(db, tid, pos, { name, lat, lng, arriveDate: arrive, leaveDate: leave, note: n, albumUrl });
       touch(tid);
     });
     return c.json({ trip: tripJson(tid) }, 201);

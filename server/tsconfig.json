@@ -14,5 +14,5 @@
     "verbatimModuleSyntax": true
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/apptest.ts", "src/seed.ts"]
+  "exclude": ["src/**/*.test.ts", "src/apptest.ts", "src/seed.ts", "src/import/fakeImmich.ts"]
 }

@@ -7,6 +7,7 @@ import { viewerOf } from './auth.ts';
 import { detectAlbum, type AlbumRef } from './albums/detect.ts';
 import { AlbumFailure, type AlbumError, type AlbumListing, type AlbumSource } from './albums/index.ts';
 import { m } from './i18n.ts';
+import { rateLimit } from './rateLimit.ts';
 import type { PhotosResponse } from './types.ts';
 
 type Row = Record<string, any>;
@@ -33,24 +34,10 @@ type Kept = { at: number; listing: AlbumListing | null; ids: Set<string>; error:
 const albumKey = (ref: Listed): string =>
   ref.provider === 'immich' ? `immich ${ref.origin} ${ref.slug ? 'slug' : 'key'} ${ref.key}` : `icloud ${ref.token}`;
 
-/** Requests per member over the last minute, at most `limit`. */
-function rateLimit(now: () => number, limit: number) {
-  const recent = new Map<number, number[]>();
-  return (userId: number): boolean => {
-    const t = now();
-    const times = (recent.get(userId) ?? []).filter((x) => t - x < WINDOW_MS);
-    const ok = times.length < limit;
-    if (ok) times.push(t);
-    recent.set(userId, times);
-    if (recent.size > 1000) for (const [id, xs] of recent) if (xs.every((x) => t - x >= WINDOW_MS)) recent.delete(id);
-    return ok;
-  };
-}
-
 export function registerPhotos(app: Hono, ctx: Ctx): void {
   const { db, now } = ctx;
-  const listingAllowed = rateLimit(now, LISTINGS_PER_MINUTE);
-  const imageAllowed = rateLimit(now, IMAGES_PER_MINUTE);
+  const listingAllowed = rateLimit(now, LISTINGS_PER_MINUTE, WINDOW_MS);
+  const imageAllowed = rateLimit(now, IMAGES_PER_MINUTE, WINDOW_MS);
   /** per album (albumKey); insertion order = age, for eviction */
   const cache = new Map<string, Kept>();
   /** listings being read, so concurrent requests share one */

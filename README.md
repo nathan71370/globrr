@@ -18,6 +18,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **A 3D globe**: routes follow the shortest path, even across the Pacific, and the trip you open is highlighted.
 - **Done, ongoing, planned**: decided by the dates; a trip without dates is simply a plan.
 - **Photos**: put an album link on a trip or a step. Immich shared links and iCloud shared albums (public website) show their photos right in Globrr; Google Photos and any other link open the album. Globrr stores no photo.
+- **Import from Immich**: give your Immich address and a read-only API key, and Globrr proposes trips, with their steps, from the dates and places of your photos. You pick the ones to keep.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered.
 - **In English or French**, light and dark themes, installable as an app on a phone.
 
@@ -80,7 +81,21 @@ A trip or a step can carry an album link, readable by every member. For an **Imm
 Because the server fetches addresses that members type, it only goes to public addresses over https: loopback, private, link-local, CGNAT (`100.64.0.0/10`), unique-local and multicast addresses are refused, bare IP addresses too, and redirects are checked again at each hop. An Immich reachable only on your local network (or over Tailscale) is therefore refused until you list its host name in `PHOTO_ALLOWED_HOSTS`, for example `PHOTO_ALLOWED_HOSTS=photos.home.example` (port 443), or `photos.home.example:2283` for an Immich served on another port.
 
 > [!WARNING]
-> Listing a host lets any member make the Globrr server send requests to it: in practice its shared-link API (album listings and thumbnails, with keys the member supplies). List only your own album server, never a host that serves anything else.
+> Listing a host lets any member make the Globrr server send requests to it: in practice its shared-link API (album listings and thumbnails, with keys the member supplies) and, for the [Immich import](#import-from-immich), its timeline (with the member's own API key). List only your own album server, never a host that serves anything else.
+
+## Import from Immich
+
+Settings → *Import from Immich* reads your Immich library and proposes the trips it finds; nothing is created until you choose. You give:
+
+- the address of your Immich server (Immich 2.0 or later), for example `https://photos.example.com`;
+- an API key: in Immich, *Account settings → API keys → New API key*, tick **only** the permission **`asset.read`** (Immich 2.x and 3.x alike);
+- your home, or up to five homes (somewhere you lived), to tell trips from everyday photos.
+
+Globrr then reads the date, position and city of every geotagged photo (photos without a position are ignored), month by month, for five minutes at most. A trip is a run of photos more than 100 km from every home (the distance can be changed in the form, 20 to 1000 km); it ends at the first photo back home or after four days without a photo. A step is a group of at least three photos within 30 km of each other, named after the city Immich found, its country worked out from its position. A short outing (one day and fewer than ten photos) and a proposal whose dates overlap a trip you already have are proposed unchecked. You can rename proposals and merge one with the next before importing; imported trips are ordinary trips, editable afterwards. No photo is copied: put an album link on a trip if you want its photos in Globrr.
+
+**The API key is never stored.** It stays in the server's memory while your library is read, then is dropped; it is never written to the database, a file or a log, and never sent back. The proposals are kept in memory for an hour; to import again later, paste the key again. Each member imports into their own account only, at most six scans an hour.
+
+The same network rules as album links apply: https only, and a server on a private network needs its host in `PHOTO_ALLOWED_HOSTS`.
 
 ## Demo data
 

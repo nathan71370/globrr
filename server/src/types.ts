@@ -29,3 +29,21 @@ export type PhotosResponse = {
   photos: Photo[] | null;
   error: AlbumError | null;
 };
+
+/** Why an Immich library could not be read. */
+export type ImportError = 'unauthorized' | 'forbidden' | 'not_immich' | 'unreachable' | 'blocked' | 'timeout';
+/** A step of a proposed trip. `name`: city, else country name, else coordinates; `country`: ISO code or null. */
+export type ImportStep = { name: string; country: string | null; lat: number; lng: number; arrive: string; leave: string; photos: number };
+/** A trip found in the photos, to keep or not. `minor`: a short outing; `overlaps`: dates shared with an existing trip. */
+export type ImportProposal = { id: string; title: string; start: string; end: string; photos: number; days: number; minor: boolean; overlaps: boolean; steps: ImportStep[] };
+/** GET /api/import/immich. `done`/`total`: photos read so far / in the library (total null until known). */
+export type ImportState = {
+  status: 'none' | 'running' | 'done' | 'failed';
+  done: number;
+  total: number | null;
+  error: ImportError | null;
+  /** the error as one sentence in the viewer's language */
+  message: string | null;
+  /** newest first */
+  proposals: ImportProposal[];
+};

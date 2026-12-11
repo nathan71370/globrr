@@ -45,7 +45,7 @@ const local = authMode === 'local' ? createLocalAuth({ db }) : undefined;
 // The people the provider vouches for, each linked to a local id (see oidc.ts).
 const identities = authMode === 'oidc' ? createOidcIdentities({ db, issuer: oidc?.config.issuer ?? 'dev' }) : undefined;
 const solo = authMode === 'none' ? soloAuth(env('GLOBRR_USER') ?? 'Me') : undefined;
-// Album links: Immich and iCloud albums are read by the server, which never reaches a private
+// Album links and the Immich import: Immich and iCloud are read by the server, which never reaches a private
 // address unless its host is listed here (your own Immich on the local network, for instance).
 const photoFetch = createSafeFetch({ allowedHosts: (env('PHOTO_ALLOWED_HOSTS') ?? '').split(',').map((h) => h.trim()).filter(Boolean) });
 const app = createApp({
@@ -62,6 +62,8 @@ const app = createApp({
   glyphsUrl: env('MAP_GLYPHS_URL') ?? DEFAULT_GLYPHS_URL,
   geocoder: photonGeocoder({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io' }),
   albums: { immich: immichSource(photoFetch), icloud: icloudSource(photoFetch) },
+  // Import from Immich: same network rules as album links.
+  importer: { fetch: photoFetch },
 });
 
 serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
