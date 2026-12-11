@@ -23,6 +23,8 @@ services:
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
       # Vector tiles of the map.
       MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
+      # Place search (Photon server).
+      GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
     volumes:
       - globrr-data:/data
 

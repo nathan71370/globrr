@@ -6,6 +6,7 @@ import { authGuard, viewerOf, type AuthResolver } from './auth.ts';
 import { langOf, say, type Msg } from './i18n.ts';
 import type { LocalAuth } from './local.ts';
 import type { Member, MembersResolver } from './members.ts';
+import { registerGeocode } from './geocode.ts';
 import { registerSocial } from './social.ts';
 import { registerTrips } from './trips.ts';
 import type { Geocoder } from './types.ts';
@@ -135,4 +136,4 @@ const CTX = new WeakMap<Hono, Ctx>();
 export const ctxOf = (app: Hono): Ctx => CTX.get(app)!;
 
 /** Route modules, added as features come. */
-const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips];
+const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerGeocode];

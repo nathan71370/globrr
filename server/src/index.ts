@@ -5,6 +5,7 @@ import { createOidcAuth, readConfig, type OidcAuth } from 'oidc-app-auth';
 import { createApp, DEFAULT_TILES_URL, type AuthMode } from './app.ts';
 import { parseDevUser } from './auth.ts';
 import { openDb } from './db.ts';
+import { photonGeocoder } from './geocode.ts';
 import { createLocalAuth, soloAuth } from './local.ts';
 import { authModeFrom } from './mode.ts';
 import { createOidcIdentities, oidcMembers, oidcResolver } from './oidc.ts';
@@ -52,6 +53,7 @@ const app = createApp({
   publicOrigin: env('PUBLIC_ORIGIN') ?? oidc?.config.appUrl,
   logoutHref: oidc ? '/auth/logout' : null,
   tilesUrl: env('MAP_TILES_URL') ?? DEFAULT_TILES_URL,
+  geocoder: photonGeocoder({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io' }),
 });
 
 serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {

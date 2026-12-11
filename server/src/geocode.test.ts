@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { rig } from './apptest.ts';
+import { photonGeocoder } from './geocode.ts';
+
+test('maps Photon features and caches', async () => {
+  let calls = 0;
+  const g = photonGeocoder({ baseUrl: 'https://p.test', fetch: (async (u: any) => { calls++; assert.match(String(u), /^https:\/\/p\.test\/api\?q=kyoto&lang=en&limit=6$/); return Response.json({ features: [{ geometry: { coordinates: [135.77, 35.01] }, properties: { name: 'Kyoto', state: 'Kyoto Prefecture', country: 'Japan' } }] }); }) as any });
+  assert.deepEqual(await g(' Kyoto ', 'en'), [{ name: 'Kyoto', label: 'Kyoto Prefecture, Japan', lat: 35.01, lng: 135.77, countryCode: 'JP' }]);
+  await g('kyoto', 'en');
+  assert.equal(calls, 1);
+});
+test('route: bounds, limit, failure', async () => {
+  let fail = false;
+  const r = rig({ geocoder: async () => { if (fail) throw new Error('down'); return []; } });
+  assert.equal((await r.get('/api/geocode?q=a')).status, 400);
+  assert.deepEqual((await r.get('/api/geocode?q=kyoto')).body, { places: [] });
+  fail = true;
+  assert.equal((await r.get('/api/geocode?q=osaka')).status, 503);
+  fail = false;
+  for (let i = 0; i < 30; i++) await r.get('/api/geocode?q=kyoto');
+  assert.equal((await r.get('/api/geocode?q=kyoto')).status, 429);
+  r.advance(61_000);
+  assert.equal((await r.get('/api/geocode?q=kyoto')).status, 200);
+});
+
+const feature = (name: string, extra: Record<string, unknown> = {}, coordinates: unknown = [2.35, 48.85]) => ({ geometry: { coordinates }, properties: { name, ...extra } });
+const fetchOf = (features: unknown[], seen: string[] = []) => (async (u: any, init: any) => {
+  seen.push(String(u));
+  assert.deepEqual(Object.keys(init ?? {}).filter((k) => k !== 'signal'), []);
+  return Response.json({ features });
+}) as any;
+
+test('label skips missing parts and parts equal to the name; bad coordinates are dropped', async () => {
+  const g = photonGeocoder({ baseUrl: 'https://p.test/', fetch: fetchOf([
+    feature('Paris', { city: 'Paris', state: 'Île-de-France', country: 'France' }),
+    feature('Nowhere', {}, ['x', 1]),
+    feature('Mars', {}, [500, 99]),
+    { properties: { name: 'No geometry' } },
+    feature('France', { country: 'France' }),
+  ]) });
+  assert.deepEqual(await g('paris', 'fr'), [
+    { name: 'Paris', label: 'Île-de-France, France', lat: 48.85, lng: 2.35, countryCode: 'FR' },
+    { name: 'France', label: '', lat: 48.85, lng: 2.35, countryCode: 'FR' },
+  ]);
+});
+test('an upstream error is thrown, not cached', async () => {
+  let calls = 0;
+  const g = photonGeocoder({ baseUrl: 'https://p.test', fetch: (async () => { calls++; return new Response('x', { status: 500 }); }) as any });
+  await assert.rejects(g('paris', 'fr'));
+  await assert.rejects(g('paris', 'fr'));
+  assert.equal(calls, 2);
+});
+test('cache expires after 24 h and holds at most 500 queries', async () => {
+  let calls = 0, clock = 0;
+  const g = photonGeocoder({ baseUrl: 'https://p.test', now: () => clock, fetch: (async () => { calls++; return Response.json({ features: [] }); }) as any });
+  await g('a1', 'fr'); await g('a1', 'fr');
+  assert.equal(calls, 1);
+  clock += 24 * 3600_000 + 1;
+  await g('a1', 'fr');
+  assert.equal(calls, 2);
+  for (let i = 0; i < 600; i++) await g(`q${i}`, 'fr');
+  calls = 0;
+  await g('q599', 'fr');
+  assert.equal(calls, 0);
+  await g('q0', 'fr');
+  assert.equal(calls, 1);
+});
+test('route: no geocoder answers 503; language comes from accept-language', async () => {
+  assert.equal((await rig().get('/api/geocode?q=kyoto')).status, 503);
+  const langs: string[] = [];
+  const r = rig({ geocoder: async (_q, lang) => { langs.push(lang); return []; } });
+  await r.app.request('/api/geocode?q=kyoto', { headers: { 'accept-language': 'en' } });
+  await r.get('/api/geocode?q=kyoto');
+  assert.deepEqual(langs, ['en', 'fr']);
+  assert.equal((await r.get('/api/geocode?q=' + 'x'.repeat(101))).status, 400);
+});
