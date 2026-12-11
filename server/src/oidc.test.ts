@@ -13,10 +13,9 @@ function setup(issuer = ISSUER) {
   return { db, ids: createOidcIdentities({ db, issuer, now: () => T0 }) };
 }
 const person = (sub: string, name = `name-${sub}`, picture?: string) => ({ sub, name, picture });
-/** Stands for any table that holds data keyed by a member id (the trips, later). */
+/** Data keyed by a member id: a trip. */
 const data = (db: ReturnType<typeof openDb>, userId: number) => {
-  db.exec('CREATE TABLE IF NOT EXISTS trips (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL)');
-  db.prepare('INSERT INTO trips (user_id) VALUES (?)').run(userId);
+  db.prepare("INSERT INTO trips (user_id, title, created_at, updated_at) VALUES (?, 'T', 0, 0)").run(userId);
 };
 
 test('a numeric sub keeps its number as local id, with or without existing data', () => {

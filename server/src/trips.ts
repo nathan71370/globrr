@@ -1,0 +1,184 @@
+import type { Hono } from 'hono';
+import type { DatabaseSync } from 'node:sqlite';
+import { body, fail, type Ctx } from './app.ts';
+import { viewerOf } from './auth.ts';
+import { countryAt } from './countries.ts';
+import { isDate, todayOf, tripState } from './dates.ts';
+import { m } from './i18n.ts';
+import type { Step, Trip } from './types.ts';
+
+type Row = Record<string, any>;
+const MAX_NAME = 120;
+const MAX_NOTE = 5000;
+
+const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note });
+const tripOf = (r: Row, steps: Step[], today: string): Trip => ({
+  id: r.id, userId: r.user_id, title: r.title, startDate: r.start_date, endDate: r.end_date,
+  state: tripState(r.start_date, r.end_date, today), notePublic: r.note_public, steps,
+});
+
+function loadTrips(db: DatabaseSync, rows: Row[], today: string): Trip[] {
+  return rows.map((r) => tripOf(r, (db.prepare('SELECT * FROM steps WHERE trip_id = ? ORDER BY position, id').all(r.id) as Row[]).map(stepOf), today));
+}
+
+/** A member's trips: dated ones by start date descending, then undated ones, newest first. */
+export function tripsOf(db: DatabaseSync, userId: number, today: string): Trip[] {
+  const rows = db.prepare(`SELECT * FROM trips WHERE user_id = ?
+    ORDER BY (start_date IS NULL), start_date DESC, created_at DESC, id DESC`).all(userId) as Row[];
+  return loadTrips(db, rows, today);
+}
+
+class Invalid extends Error {
+  msg: ReturnType<typeof m>;
+  constructor(msg: ReturnType<typeof m>) { super('invalid'); this.msg = msg; }
+}
+const bad = (msg: ReturnType<typeof m>): never => { throw new Invalid(msg); };
+
+const has = (b: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(b, k);
+
+function text(v: unknown, label: ReturnType<typeof m>): string {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (s.length < 1 || s.length > MAX_NAME) bad(label);
+  return s;
+}
+function note(v: unknown): string {
+  if (typeof v !== 'string' || v.length > MAX_NOTE) bad(m(`La note est trop longue (${MAX_NOTE} caractères au plus).`, `The note is too long (${MAX_NOTE} characters at most).`));
+  return v as string;
+}
+function date(v: unknown): string | null {
+  if (v === null) return null;
+  if (!isDate(v)) bad(m('Date invalide.', 'Invalid date.'));
+  return v as string;
+}
+function coord(v: unknown, max: number, label: ReturnType<typeof m>): number {
+  if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > max) bad(label);
+  return v as number;
+}
+const LAT = m('Latitude invalide.', 'Invalid latitude.');
+const LNG = m('Longitude invalide.', 'Invalid longitude.');
+const TITLE = m('Le titre doit faire entre 1 et 120 caractères.', 'The title must be 1 to 120 characters long.');
+const NAME = m('Le nom doit faire entre 1 et 120 caractères.', 'The name must be 1 to 120 characters long.');
+
+function checkRange(start: string | null, end: string | null) {
+  if (start && end && end < start) bad(m('La fin ne peut pas précéder le début.', 'The end cannot be before the start.'));
+}
+
+export function registerTrips(app: Hono, ctx: Ctx): void {
+  const { db, now } = ctx;
+  const today = () => todayOf(now());
+  const id = (s: string) => (/^\d+$/.test(s) ? Number(s) : -1);
+  const notFound = (c: any) => fail(c, 404, 'introuvable', m('Introuvable.', 'Not found.'));
+  const ownTrip = (c: any, tripId: number) => db.prepare('SELECT * FROM trips WHERE id = ? AND user_id = ?').get(tripId, viewerOf(c).userId) as Row | undefined;
+  const tripJson = (tripId: number): Trip => loadTrips(db, [db.prepare('SELECT * FROM trips WHERE id = ?').get(tripId) as Row], today())[0];
+  const touch = (tripId: number) => db.prepare('UPDATE trips SET updated_at = ? WHERE id = ?').run(now(), tripId);
+  /** Runs a handler turning validation errors into 400 answers. */
+  const guard = (c: any, fn: () => Response | Promise<Response>) => {
+    const onErr = (e: unknown) => {
+      if (e instanceof Invalid) return fail(c, 400, 'invalid', e.msg);
+      throw e;
+    };
+    try {
+      const out = fn();
+      return out instanceof Promise ? out.catch(onErr) : out;
+    } catch (e) { return onErr(e); }
+  };
+
+  app.get('/api/trips', async (c) => {
+    const target = await ctx.target(c);
+    if (target === null) return fail(c, 404, 'introuvable', m('Membre introuvable.', 'Member not found.'));
+    return c.json({ trips: tripsOf(db, target, today()) });
+  });
+
+  app.post('/api/trips', (c) => guard(c, async () => {
+    const b = await body(c);
+    const title = text(b.title, TITLE);
+    const startDate = has(b, 'startDate') ? date(b.startDate) : null;
+    const endDate = has(b, 'endDate') ? date(b.endDate) : null;
+    checkRange(startDate, endDate);
+    const notePublic = has(b, 'notePublic') ? note(b.notePublic) : '';
+    const t = now();
+    const r = db.prepare('INSERT INTO trips (user_id, title, start_date, end_date, note_public, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(viewerOf(c).userId, title, startDate, endDate, notePublic, t, t);
+    return c.json({ trip: tripJson(Number(r.lastInsertRowid)) }, 201);
+  }));
+
+  app.patch('/api/trips/:id', (c) => guard(c, async () => {
+    const tid = id(c.req.param('id'));
+    const cur = ownTrip(c, tid);
+    if (!cur) return notFound(c);
+    const b = await body(c);
+    const title = has(b, 'title') ? text(b.title, TITLE) : cur.title;
+    const startDate = has(b, 'startDate') ? date(b.startDate) : cur.start_date;
+    const endDate = has(b, 'endDate') ? date(b.endDate) : cur.end_date;
+    checkRange(startDate, endDate);
+    const notePublic = has(b, 'notePublic') ? note(b.notePublic) : cur.note_public;
+    db.prepare('UPDATE trips SET title = ?, start_date = ?, end_date = ?, note_public = ?, updated_at = ? WHERE id = ?').run(title, startDate, endDate, notePublic, now(), tid);
+    return c.json({ trip: tripJson(tid) });
+  }));
+
+  app.delete('/api/trips/:id', (c) => {
+    const tid = id(c.req.param('id'));
+    if (!ownTrip(c, tid)) return notFound(c);
+    db.prepare('DELETE FROM trips WHERE id = ?').run(tid);
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/trips/:id/steps', (c) => guard(c, async () => {
+    const tid = id(c.req.param('id'));
+    if (!ownTrip(c, tid)) return notFound(c);
+    const b = await body(c);
+    const name = text(b.name, NAME);
+    const lat = coord(b.lat, 90, LAT);
+    const lng = coord(b.lng, 180, LNG);
+    const arrive = has(b, 'arriveDate') ? date(b.arriveDate) : null;
+    const leave = has(b, 'leaveDate') ? date(b.leaveDate) : null;
+    const n = has(b, 'note') ? note(b.note) : '';
+    const pos = (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM steps WHERE trip_id = ?').get(tid) as Row).p;
+    db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(tid, pos, name, lat, lng, countryAt(lat, lng), arrive, leave, n);
+    touch(tid);
+    return c.json({ trip: tripJson(tid) }, 201);
+  }));
+
+  /** The step if it belongs to one of the viewer's trips. */
+  const ownStep = (c: any, sid: number) => db.prepare('SELECT s.* FROM steps s JOIN trips t ON t.id = s.trip_id WHERE s.id = ? AND t.user_id = ?').get(sid, viewerOf(c).userId) as Row | undefined;
+
+  app.patch('/api/steps/:id', (c) => guard(c, async () => {
+    const sid = id(c.req.param('id'));
+    const cur = ownStep(c, sid);
+    if (!cur) return notFound(c);
+    const b = await body(c);
+    const name = has(b, 'name') ? text(b.name, NAME) : cur.name;
+    const lat = has(b, 'lat') ? coord(b.lat, 90, LAT) : cur.lat;
+    const lng = has(b, 'lng') ? coord(b.lng, 180, LNG) : cur.lng;
+    const arrive = has(b, 'arriveDate') ? date(b.arriveDate) : cur.arrive_date;
+    const leave = has(b, 'leaveDate') ? date(b.leaveDate) : cur.leave_date;
+    const n = has(b, 'note') ? note(b.note) : cur.note;
+    const moved = lat !== cur.lat || lng !== cur.lng;
+    db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ? WHERE id = ?')
+      .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, sid);
+    touch(cur.trip_id);
+    return c.json({ trip: tripJson(cur.trip_id) });
+  }));
+
+  app.delete('/api/steps/:id', (c) => {
+    const cur = ownStep(c, id(c.req.param('id')));
+    if (!cur) return notFound(c);
+    db.prepare('DELETE FROM steps WHERE id = ?').run(cur.id);
+    touch(cur.trip_id);
+    return c.json({ trip: tripJson(cur.trip_id) });
+  });
+
+  app.put('/api/trips/:id/steps/order', (c) => guard(c, async () => {
+    const tid = id(c.req.param('id'));
+    if (!ownTrip(c, tid)) return notFound(c);
+    const { ids } = await body(c);
+    const have = (db.prepare('SELECT id FROM steps WHERE trip_id = ?').all(tid) as Row[]).map((r) => r.id as number).sort((a, b) => a - b);
+    const want = Array.isArray(ids) && ids.every((x) => Number.isInteger(x)) ? [...(ids as number[])].sort((a, b) => a - b) : null;
+    if (!want || want.length !== have.length || want.some((x, i) => x !== have[i])) bad(m('La liste doit contenir exactement les étapes du voyage.', 'The list must contain exactly the trip steps.'));
+    const up = db.prepare('UPDATE steps SET position = ? WHERE id = ?');
+    (ids as number[]).forEach((sid, i) => up.run(i, sid));
+    touch(tid);
+    return c.json({ trip: tripJson(tid) });
+  }));
+}
