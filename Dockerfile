@@ -37,6 +37,7 @@ RUN groupadd -r app && useradd -r -g app app \
 COPY --from=prod-deps --chown=app:app /app/node_modules ./node_modules
 COPY --from=builder --chown=app:app /app/server/dist ./server/dist
 COPY --from=builder --chown=app:app /app/server/package.json ./server/package.json
+COPY --from=builder --chown=app:app /app/server/data ./server/data
 COPY --from=builder --chown=app:app /app/client/dist ./client/dist
 
 USER app

@@ -1,6 +1,7 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { DatabaseSync } from 'node:sqlite';
+import { countriesGeojson } from './countries.ts';
 import { authGuard, viewerOf, type AuthResolver } from './auth.ts';
 import { langOf, m, say, type Msg } from './i18n.ts';
 import type { LocalAuth } from './local.ts';
@@ -124,6 +125,8 @@ export function createApp(opts: AppOptions): Hono {
     };
     return c.json(me);
   });
+
+  app.get('/api/countries.geojson', (c) => c.body(countriesGeojson(), 200, { 'Content-Type': 'application/geo+json', 'Cache-Control': 'public, max-age=604800' }));
 
   // The app members.
   app.get('/api/members', async (c) => {
