@@ -77,7 +77,12 @@ test('each failure has its code, and never carries the key', async () => {
   assert.equal(await failure((await read({}, { apiKey: 'wrong-key-0123456789' })).run), 'unauthorized');
   assert.equal(await failure((await read({ refuse: 403 })).run), 'forbidden');
   // A 403 page that is not Immich's JSON: a firewall or CDN in front.
-  assert.equal(await failure((await read({ refuse: '403html' })).run), 'unreachable');
+  assert.equal(await failure((await read({ refuse: '403html' })).run), 'proxy');
+  // A proxy in front refusing every request, the version check included.
+  assert.equal(await failure((await read({ proxy: 'challenge' })).run), 'proxy');
+  assert.equal(await failure((await read({ proxy: '503html' })).run), 'proxy');
+  // Neither JSON nor HTML: not known to be a proxy.
+  assert.equal(await failure((await read({ proxy: '403text' })).run), 'not_immich');
   assert.equal(await failure((await read({ version: 'html' })).run), 'not_immich');
   assert.equal(await failure((await read({ version: 404 })).run), 'not_immich');
   assert.equal(await failure((await read({ version: { major: 1, minor: 132, patch: 0 } })).run), 'not_immich');

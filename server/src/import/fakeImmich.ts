@@ -14,6 +14,8 @@ export type FakeOptions = {
   version?: { major: number; minor: number; patch: number } | 'html' | 404;
   /** the key's refusal: wrong key, or a permission missing */
   refuse?: 401 | 403 | '403html';
+  /** a proxy or CDN in front answers every request: a Cloudflare challenge (403 + `cf-mitigated`), an HTML 503 page, or a 403 page in plain text */
+  proxy?: 'challenge' | '503html' | '403text';
   /** every request hangs until aborted */
   hang?: boolean;
   /** the network fails */
@@ -27,7 +29,7 @@ export type FakeOptions = {
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const html = (status: number) => new Response('<!doctype html><title>Hello</title>', { status, headers: { 'content-type': 'text/html' } });
+const html = (status: number, headers: Record<string, string> = {}) => new Response('<!doctype html><title>Hello</title>', { status, headers: { 'content-type': 'text/html', ...headers } });
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const localMonth = (a: FakeAsset) => new Date(Date.parse(`${a.at}Z`) + (a.offset ?? 0) * 3_600_000).toISOString().slice(0, 7);
@@ -63,6 +65,9 @@ export function fakeImmich(opts: FakeOptions) {
         s.addEventListener('abort', () => reject(s.reason), { once: true });
       });
     }
+    if (opts.proxy === 'challenge') return html(403, { 'cf-mitigated': 'challenge' });
+    if (opts.proxy === '503html') return html(503);
+    if (opts.proxy === '403text') return new Response('Forbidden', { status: 403, headers: { 'content-type': 'text/plain' } });
     if (u.pathname === '/api/server/version') {
       const v = opts.version ?? { major: 3, minor: 4, patch: 2 };
       if (v === 'html') return html(200);

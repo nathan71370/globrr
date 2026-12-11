@@ -111,6 +111,21 @@ describe('what a row shows', () => {
     expect(v.title).toBe('Japan, Portugal — December 2024');
     expect(viewOf(e[1], byId, 'fr').title).toBe('Japon, Portugal — décembre 2024');
   });
+  test('a merge joins the same city on both sides of the seam into one step, as the server does', () => {
+    const ps = [
+      prop('b', '2025-05-26', '2025-05-28', { steps: [{ ...step('Lisbon', 'PT', '2025-05-26', '2025-05-27', 38.71, -9.14), photos: 8 }, step('Sintra', 'PT', '2025-05-28', '2025-05-28', 38.8, -9.39)] }),
+      prop('a', '2025-05-20', '2025-05-23', { steps: [step('Porto', 'PT', '2025-05-20', '2025-05-21', 41.15, -8.61), step('Lisbon', 'PT', '2025-05-22', '2025-05-23', 38.72, -9.13)] }),
+    ];
+    const m = new Map(ps.map((p) => [p.id, p]));
+    const v = viewOf(mergeWithNext(entriesFrom(ps), 0)[0], m, 'en');
+    expect(v.steps.map((s) => [s.name, s.arrive, s.leave, s.photos])).toEqual([
+      ['Porto', '2025-05-20', '2025-05-21', 5], ['Lisbon', '2025-05-22', '2025-05-27', 13], ['Sintra', '2025-05-28', '2025-05-28', 5],
+    ]);
+    // the position of the part with more photos
+    expect([v.steps[1].lat, v.steps[1].lng]).toEqual([38.71, -9.14]);
+    // the proposals themselves are left as they were
+    expect(ps[0].steps[0].photos).toBe(8);
+  });
   test('a user title wins', () => {
     const e = rename(entriesFrom(P), '1-4', '  Kyoto again ');
     expect(viewOf(e[0], byId, 'en').title).toBe('Kyoto again');

@@ -101,7 +101,9 @@
 
 .imp-year + .imp-year { margin-top: 4px; }
 .imp-year-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 0 4px; }
-.imp-year-tick { padding: 6px 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.imp-year-tick { position: relative; padding: 6px 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+/* A 40 px hit area around the small text button, its look unchanged. */
+.imp-year-tick::after { content: ''; position: absolute; left: -8px; right: -8px; top: 50%; height: 40px; translate: 0 -50%; }
 .imp-year-tick:hover { color: var(--ink); text-decoration: underline; }
 .imp-year-label { margin: 0; font: 800 22px/1 var(--display); letter-spacing: -0.03em; font-stretch: 85%; color: var(--muted); font-variant-numeric: tabular-nums; }
 .imp-year ul { display: grid; gap: 6px; margin: 0 -12px; }

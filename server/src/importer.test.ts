@@ -160,6 +160,7 @@ test('each library error ends the scan with its code and one sentence, never the
     [{ version: 'html' }, 'not_immich'],
     [{ down: true }, 'unreachable'],
     [{ address: '10.1.2.3' }, 'blocked'],
+    [{ proxy: 'challenge' }, 'proxy'],
   ];
   for (const [over, code] of cases) {
     const { r } = setup(over);
@@ -263,6 +264,31 @@ test('six scans an hour per member', async () => {
   r.advance(DAY / 24 + 1);
   assert.equal((await scan(r)).status, 202);
   await settle(r);
+});
+
+test('a scan refused for a reason the member must fix gives its slot back; other failures keep it', async () => {
+  for (const over of [{ refuse: 401 }, { refuse: 403 }, { version: 'html' }, { address: '10.1.2.3' }, { proxy: 'challenge' }] as Partial<FakeOptions>[]) {
+    const { r } = setup(over);
+    for (let i = 0; i < 10; i++) {
+      assert.equal((await scan(r)).status, 202, `${JSON.stringify(over)} #${i + 1}`);
+      assert.equal((await settle(r)).status, 'failed');
+    }
+  }
+  const { r } = setup({ down: true });
+  for (let i = 0; i < 6; i++) {
+    assert.equal((await scan(r)).status, 202);
+    await settle(r);
+  }
+  assert.equal((await scan(r)).status, 429);
+});
+
+test('more than 500 trips at once: its own sentence', async () => {
+  const { r } = setup();
+  const res = await r.post('/api/import/immich/accept', { items: Array.from({ length: 501 }, (_, i) => ({ ids: [`x-${i}`] })) });
+  assert.equal(res.status, 400);
+  assert.match(res.body.message, /500/);
+  const none = await r.post('/api/import/immich/accept', { items: [] });
+  assert.notEqual(none.body.message, res.body.message);
 });
 
 test('a library of 100 000 photos over ten years: read month by month, grouped, in a few seconds', async () => {

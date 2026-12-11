@@ -45,6 +45,8 @@ const dayOf = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const rad = (deg: number) => (deg * Math.PI) / 180;
 /** Longitude brought back into [-180, 180). */
 const wrapLng = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
+/** To 0.01° (about 1 km): an imported step never pinpoints a private address (`|| 0`: no -0). */
+const coarse = (deg: number) => Math.round(deg * 100) / 100 || 0;
 
 function usable(p: PhotoPoint, latest: number): boolean {
   return Number.isFinite(p.t) && Number.isFinite(p.utc) && p.t >= OLDEST && p.t <= latest
@@ -91,8 +93,8 @@ function stepOf(points: PhotoPoint[]): StepProposal {
   const [arrive, leave] = span(points);
   const lng = wrapLng(ref + median(points.map((p) => wrapLng(p.lng - ref))));
   return {
-    lat: median(points.map((p) => p.lat)),
-    lng,
+    lat: coarse(median(points.map((p) => p.lat))),
+    lng: coarse(lng),
     city: mostFrequent(points.map((p) => p.city)),
     country: mostFrequent(points.map((p) => p.country)),
     arrive,
@@ -154,7 +156,11 @@ function tripOf(points: PhotoPoint[], opts: GroupOptions): TripProposal {
   return { start, end, photos: points.length, days, steps, minor: minorOf(days, points.length) };
 }
 
-/** Trip proposals, oldest first. A run of fewer than `minStepPhotos` photos away (a stray position) is no trip. */
+/**
+ * Trip proposals, oldest first. A run of fewer than `minStepPhotos` photos away (a stray position) is no
+ * trip; likewise fewer than `minStepPhotos` photos at home in the middle of a trip (a stray position, a
+ * photo synced late) do not end it when photos away resume within `gapDays`.
+ */
 export function groupTrips(points: PhotoPoint[], opts: GroupOptions): TripProposal[] {
   const latest = (opts.now ?? Date.now()) + DAY_MS;
   const sorted = points.filter((p) => usable(p, latest)).sort((a, b) => a.utc - b.utc);
@@ -162,13 +168,21 @@ export function groupTrips(points: PhotoPoint[], opts: GroupOptions): TripPropos
   const away = (p: PhotoPoint) => opts.homes.every((h) => haversineKm(h, p) > opts.awayKm);
   const trips: TripProposal[] = [];
   let run: PhotoPoint[] = [];
+  /** photos at home since the run's last photo away */
+  let atHome = 0;
   const close = () => {
     if (run.length >= opts.minStepPhotos) trips.push(tripOf(run, opts));
     run = [];
+    atHome = 0;
   };
   for (const p of sorted) {
-    if (!away(p)) { close(); continue; }
+    if (!away(p)) {
+      // Home photos never join a trip: enough of them end it, fewer are dropped if the trip goes on.
+      if (run.length > 0 && ++atHome >= opts.minStepPhotos) close();
+      continue;
+    }
     if (run.length > 0 && p.utc - run[run.length - 1].utc > gapMs) close();
+    atHome = 0;
     run.push(p);
   }
   close();

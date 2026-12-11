@@ -10,6 +10,7 @@
 //   `withCoordinates=true`, `latitude[]`/`longitude[]`). A month comes whole, there are no pages.
 // - `hasCoordinates=true` keeps only geotagged photos from 4.0 on; older versions ignore it (unknown
 //   query parameters are dropped), so photos without a position are skipped here as well.
+// - A proxy or CDN in front (Cloudflare's `cf-mitigated` header, or a 403/503 HTML page) is `proxy`.
 // - A wrong key: 401 `{"message":"Invalid API key"}`; a key without `asset.read`: 403
 //   `{"message":"Missing required permission: asset.read"}`.
 // - `localOffsetHours` is computed by Immich from the local capture time it stored; when it is missing
@@ -88,14 +89,39 @@ function codeOf(err: unknown, signal: AbortSignal): LibraryError {
   return 'unreachable';
 }
 
+/**
+ * What a refusal's body is: Immich answers in JSON; an HTML page on a 403 or 503 (or Cloudflare's
+ * `cf-mitigated` header on any answer) is a proxy or CDN in front of it. The body is read (bounded by the
+ * guarded fetch) only for those two statuses.
+ */
+async function bodyKind(res: Response): Promise<'json' | 'proxy' | 'other'> {
+  if (res.headers.has('cf-mitigated')) {
+    await res.body?.cancel().catch(() => {});
+    return 'proxy';
+  }
+  if (res.status !== 403 && res.status !== 503) {
+    await res.body?.cancel().catch(() => {});
+    return 'other';
+  }
+  const text = await res.text().catch(() => '');
+  try {
+    const body: unknown = JSON.parse(text);
+    if (body && typeof body === 'object') return 'json';
+  } catch { /* not JSON */ }
+  return /^\s*</.test(text) || /html/i.test(res.headers.get('content-type') ?? '') ? 'proxy' : 'other';
+}
+
+/** A refusal of the version check, as an error code. */
+async function versionRefusal(res: Response): Promise<LibraryFailure> {
+  if ((await bodyKind(res)) === 'proxy') return new LibraryFailure('proxy');
+  return new LibraryFailure(res.status >= 500 ? 'unreachable' : 'not_immich');
+}
+
 /** A refusal of the timeline, as an error code. */
 async function refusal(res: Response): Promise<LibraryFailure> {
-  if (res.status === 403) {
-    // Immich answers its refusals in JSON; anything else is a firewall or CDN in front of it.
-    const body: unknown = await res.json().catch(() => null);
-    return new LibraryFailure(body && typeof body === 'object' ? 'forbidden' : 'unreachable');
-  }
-  await res.body?.cancel().catch(() => {});
+  const kind = await bodyKind(res);
+  if (kind === 'proxy') return new LibraryFailure('proxy');
+  if (res.status === 403) return new LibraryFailure(kind === 'json' ? 'forbidden' : 'unreachable');
   if (res.status === 401) return new LibraryFailure('unauthorized');
   return new LibraryFailure(res.status === 400 || res.status === 404 ? 'not_immich' : 'unreachable');
 }
@@ -126,10 +152,7 @@ export async function readLibrary(opts: {
 
   try {
     const version = await fetchJson(fetch, `${origin}/api/server/version`, budget, { cap: 64 * 1024 });
-    if (!version.ok) {
-      await version.res.body?.cancel().catch(() => {});
-      throw new LibraryFailure(version.res.status >= 500 ? 'unreachable' : 'not_immich');
-    }
+    if (!version.ok) throw await versionRefusal(version.res);
     const major = num((version.value as any)?.major);
     if (major === null || major < MIN_MAJOR) throw new LibraryFailure('not_immich');
 

@@ -35,6 +35,8 @@ const MAX_URL = 500;
 const KEY_SHAPE = /^[\x21-\x7e]{16,512}$/;
 const MAX_ITEMS = 500;
 const MAX_IDS = 100;
+/** Failures the member fixes on their side (key, permission, address, proxy): they give their scan back. */
+const REFUNDED = new Set<ImportError>(['unauthorized', 'forbidden', 'not_immich', 'blocked', 'proxy']);
 
 type Job = {
   /** random, so ids of an earlier scan (an old tab, a restart) never name this scan's proposals */
@@ -55,6 +57,7 @@ const ERRORS: Record<ImportError, Msg> = {
   forbidden: m('Cette clé d’API n’a pas la permission « asset.read » : coche-la dans Immich.', 'This API key lacks the “asset.read” permission: tick it in Immich.'),
   not_immich: m('Cette adresse ne répond pas comme un serveur Immich (version 2 ou plus récente).', 'This address does not answer like an Immich server (version 2 or later).'),
   unreachable: m('Le serveur Immich ne répond pas : vérifie l’adresse et qu’il est joignable depuis Internet.', 'The Immich server does not answer: check the address and that it can be reached from the Internet.'),
+  proxy: m('Un proxy placé devant cet Immich a refusé Globrr (protection anti-robots, pare-feu ou CDN) : autorise les requêtes vers /api, ou essaie une autre adresse de ton serveur.', 'A proxy in front of this Immich refused Globrr (bot protection, firewall or CDN): let requests to /api through, or try another address of your server.'),
   blocked: m('Cette adresse est sur un réseau privé : l’administrateur de Globrr doit l’autoriser (PHOTO_ALLOWED_HOSTS).', 'This address is on a private network: the Globrr administrator must allow it (PHOTO_ALLOWED_HOSTS).'),
   timeout: m('La lecture de la photothèque a pris trop de temps (5 minutes au plus).', 'Reading the library took too long (5 minutes at most).'),
   too_large: m('La photothèque est trop volumineuse pour être lue en une fois.', 'The library is too large to be read in one go.'),
@@ -96,7 +99,8 @@ type Item = { ids: string[]; title: string | null };
 function itemsOf(b: Record<string, unknown>): Item[] | Msg {
   const raw = Array.isArray(b.items) ? b.items : [];
   const none = m('Choisis au moins un voyage à importer.', 'Choose at least one trip to import.');
-  if (raw.length < 1 || raw.length > MAX_ITEMS) return none;
+  if (raw.length > MAX_ITEMS) return m('500 voyages au plus par import : importe-les en plusieurs fois.', '500 trips at most per import: import them in several goes.');
+  if (raw.length < 1) return none;
   const items: Item[] = [];
   for (const it of raw) {
     const ids = it && Array.isArray(it.ids) ? it.ids : [];
@@ -149,6 +153,8 @@ export function registerImport(app: Hono, ctx: Ctx): void {
       if (jobs.get(userId) !== job) return;
       job.status = 'failed';
       job.error = err instanceof LibraryFailure ? err.code : 'unreachable';
+      // Refused for a reason to fix: trying again with the fix does not eat into the six scans an hour.
+      if (REFUNDED.has(job.error)) scanAllowed.refund(userId);
       // Never the error itself: nothing of the member's address or key goes to the logs.
       if (!(err instanceof LibraryFailure)) console.error('immich import: scan failed');
     } finally {

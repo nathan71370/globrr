@@ -31,7 +31,7 @@ export type PhotosResponse = {
 };
 
 /** Why an Immich library could not be read. */
-export type ImportError = 'unauthorized' | 'forbidden' | 'not_immich' | 'unreachable' | 'blocked' | 'timeout' | 'too_large';
+export type ImportError = 'unauthorized' | 'forbidden' | 'not_immich' | 'unreachable' | 'blocked' | 'proxy' | 'timeout' | 'too_large';
 /** A step of a proposed trip. `name`: city, else country name, else coordinates; `country`: ISO code or null. */
 export type ImportStep = { name: string; country: string | null; lat: number; lng: number; arrive: string; leave: string; photos: number };
 /** A trip found in the photos, to keep or not. `minor`: a short outing; `overlaps`: dates shared with an existing trip. */

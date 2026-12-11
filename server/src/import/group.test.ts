@@ -199,7 +199,33 @@ test('without city names, consecutive steps whose centres are close are merged',
   assert.equal(groupTrips(apart, opts())[0].steps.length, 2);
 });
 
-test('one photo at home in the middle of a trip splits it in two', () => {
-  const points = [...burst('2025-05-03T09:00:00', ROME, 5, 'Rome'), ...burst('2025-05-04T12:00:00', PARIS, 1, 'Paris'), ...burst('2025-05-05T09:00:00', ROME, 5, 'Rome')];
+test('fewer than three photos at home in the middle of a trip do not split it', () => {
+  const two = [...burst('2025-05-03T09:00:00', ROME, 5, 'Rome'), ...burst('2025-05-04T12:00:00', PARIS, 2, 'Paris'), ...burst('2025-05-05T09:00:00', ROME, 5, 'Rome')];
+  const trips = groupTrips(two, opts());
+  assert.deepEqual(trips.map((t) => [t.start, t.end, t.photos]), [['2025-05-03', '2025-05-05', 10]]);
+  assert.deepEqual(trips[0].steps.map((s) => [s.city, s.photos]), [['Rome', 10]]);
+  const one = [...burst('2025-05-03T09:00:00', ROME, 5, 'Rome'), ...burst('2025-05-04T12:00:00', PARIS, 1, 'Paris'), ...burst('2025-05-05T09:00:00', ROME, 5, 'Rome')];
+  assert.equal(groupTrips(one, opts()).length, 1);
+});
+
+test('three photos at home in the middle of a trip split it in two', () => {
+  const points = [...burst('2025-05-03T09:00:00', ROME, 5, 'Rome'), ...burst('2025-05-04T12:00:00', PARIS, 3, 'Paris'), ...burst('2025-05-05T09:00:00', ROME, 5, 'Rome')];
   assert.deepEqual(groupTrips(points, opts()).map((t) => [t.start, t.end]), [['2025-05-03', '2025-05-03'], ['2025-05-05', '2025-05-05']]);
+});
+
+test('stray photos at home after a trip do not extend it', () => {
+  const points = [...burst('2025-05-03T09:00:00', ROME, 5, 'Rome'), ...burst('2025-05-06T12:00:00', PARIS, 2, 'Paris')];
+  assert.deepEqual(groupTrips(points, opts()).map((t) => [t.start, t.end, t.photos]), [['2025-05-03', '2025-05-03', 5]]);
+  // Nor do they join a trip that starts too long after.
+  const later = [...points, ...burst('2025-05-12T09:00:00', ROME, 5, 'Rome')];
+  assert.deepEqual(groupTrips(later, opts()).map((t) => [t.start, t.end]), [['2025-05-03', '2025-05-03'], ['2025-05-12', '2025-05-12']]);
+});
+
+test('step positions are rounded to 0.01° (about 1 km): never a private address', () => {
+  const [t] = groupTrips(burst('2025-05-03T09:00:00', { lat: 41.903456, lng: 12.496789 }, 5, 'Rome'), opts());
+  for (const s of t.steps) {
+    assert.equal(s.lat, Math.round(s.lat * 100) / 100);
+    assert.equal(s.lng, Math.round(s.lng * 100) / 100);
+  }
+  assert.ok(Math.abs(t.steps[0].lat - 41.905) < 0.01 && Math.abs(t.steps[0].lng - 12.495) < 0.01);
 });

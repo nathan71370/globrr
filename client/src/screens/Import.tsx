@@ -30,6 +30,7 @@ const M = msgs(
     notKept: 'La clé ne sert que le temps de la lecture : Globrr ne l’enregistre nulle part.',
     homes: 'Chez toi', addHome: 'Ajouter un domicile', homePlaceholder: 'Ta ville', anotherHome: 'Un autre domicile (jusqu’à 5)',
     removeHome: (name: string) => `Retirer ${name}`, homesMissing: 'Ajoute au moins un domicile : les voyages sont ce qui s’en éloigne.',
+    homesAlso: 'Ajoute aussi les lieux où tu séjournes souvent (famille, résidence secondaire) : ils ne compteront pas comme des voyages.',
     away: (km: string) => `Une photo prise à plus de ${km} km de chez toi compte comme un voyage.`,
     adjust: 'Ajuster', awayLabel: 'Loin de chez toi à partir de', awayHint: 'Plus court : les escapades proches comptent aussi.',
     search: 'Chercher mes voyages', sending: 'Envoi…',
@@ -66,6 +67,7 @@ const M = msgs(
     notKept: 'The key is only used while your library is read: Globrr never saves it.',
     homes: 'Where you live', addHome: 'Add a home', homePlaceholder: 'Your town', anotherHome: 'Another home (up to 5)',
     removeHome: (name) => `Remove ${name}`, homesMissing: 'Add at least one home: trips are what takes you away from it.',
+    homesAlso: 'Also add places where you often stay (family, second home): they won’t count as trips.',
     away: (km) => `A photo taken more than ${km} km from home counts as a trip.`,
     adjust: 'Adjust', awayLabel: 'Away from home from', awayHint: 'Shorter: nearby getaways count too.',
     search: 'Find my trips', sending: 'Sending…',
@@ -355,7 +357,7 @@ function ScanForm({ t, failed, errorCode, focusError, expired, lost, onBack, hom
     if (errorCode === 'unauthorized' || errorCode === 'forbidden') setHelp(true);
     if (!focusError) return;
     if (errorCode === 'unauthorized' || errorCode === 'forbidden') keyField.current?.focus({ preventScroll: true });
-    else if (errorCode === 'not_immich' || errorCode === 'unreachable' || errorCode === 'blocked') urlField.current?.focus({ preventScroll: true });
+    else if (errorCode === 'not_immich' || errorCode === 'unreachable' || errorCode === 'blocked' || errorCode === 'proxy') urlField.current?.focus({ preventScroll: true });
   }, [errorCode, focusError]);
 
   // No <form> element: password managers watch form submissions, and the key must not be offered for saving.
@@ -427,7 +429,7 @@ function ScanForm({ t, failed, errorCode, focusError, expired, lost, onBack, hom
         </div>
         <input
           ref={keyField} id={`${id}-key`} className="field imp-key" type={MASK_TEXT ? 'text' : 'password'} data-masked={MASK_TEXT || undefined}
-          autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} data-1p-ignore="" data-lpignore="true" data-bwignore="" data-form-type="other"
+          autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" data-1p-ignore="" data-lpignore="true" data-bwignore="" data-form-type="other"
           value={apiKey} aria-invalid={problem.key || undefined} aria-describedby={`${id}-kept${problem.key ? ` ${id}-keyp` : ''}`}
           onChange={(e) => { setApiKey(e.target.value); if (problem.key) setProblem({ ...problem, key: false }); }}
         />
@@ -460,6 +462,7 @@ function ScanForm({ t, failed, errorCode, focusError, expired, lost, onBack, hom
           </div>
         )}
         {problem.homes && !homes.length && <span className="imp-problem" role="alert">{t.homesMissing}</span>}
+        <p className="imp-hint">{t.homesAlso}</p>
         <p id={`${id}-away`} className="imp-hint imp-away">{t.away(count(awayKm))}</p>
       </fieldset>
 

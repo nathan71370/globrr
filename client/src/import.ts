@@ -129,9 +129,25 @@ export function mergedTitle(steps: ImportStep[], start: string, lang: Lang): str
   return `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''} — ${month}`.slice(0, MAX_TITLE);
 }
 
+/**
+ * The steps of proposals in time order, as the server joins them on a merge: a step named like the one
+ * before it (the same city across the seam) becomes one, with the position of the part with more photos.
+ */
+function joinedSteps(ps: ImportProposal[]): ImportStep[] {
+  const out: ImportStep[] = [];
+  for (const s of ps.flatMap((p) => p.steps)) {
+    const last = out[out.length - 1];
+    if (last && last.name === s.name) {
+      const main = s.photos > last.photos ? s : last;
+      out[out.length - 1] = { ...main, arrive: last.arrive, leave: s.leave, photos: last.photos + s.photos };
+    } else out.push(s);
+  }
+  return out;
+}
+
 export function viewOf(entry: Entry, byId: Map<string, ImportProposal>, lang: Lang): EntryView {
   const ps = entry.ids.map((id) => byId.get(id)).filter((p): p is ImportProposal => !!p).sort((a, b) => a.start.localeCompare(b.start));
-  const steps = ps.flatMap((p) => p.steps);
+  const steps = ps.length === 1 ? ps[0].steps : joinedSteps(ps);
   const start = ps[0]?.start ?? '';
   const photos = ps.reduce((n, p) => n + p.photos, 0);
   const end = ps.reduce((e, p) => (p.end > e ? p.end : e), start);
