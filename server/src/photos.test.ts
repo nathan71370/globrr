@@ -131,7 +131,7 @@ test('the image route streams the bytes with cache and safety headers', async ()
   assert.equal(res.status, 200);
   assert.equal(await res.text(), `img ${uuid(1)} thumb`);
   assert.equal(res.headers.get('content-type'), 'image/jpeg');
-  assert.equal(res.headers.get('cache-control'), 'private, max-age=86400');
+  assert.equal(res.headers.get('cache-control'), 'private, max-age=3600');
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(res.headers.get('content-disposition'), 'inline');
   assert.equal(immich.list, 1, 'listed to know the photo');

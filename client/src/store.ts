@@ -200,6 +200,16 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
       albums: { ...s.albums, [key]: { ...(s.albums[key] ?? EMPTY_SLOT), ...patch } },
     }));
 
+    /** Reads again the trips of whoever holds this album's trip or step (the loaded lists that have it). */
+    async function reloadOwnerOf(source: AlbumSource): Promise<void> {
+      const holds = (t: Trip) => (source.tripId !== undefined
+        ? t.id === source.tripId
+        : source.kind === 'trips' ? t.id === source.id : t.steps.some((x) => x.id === source.id));
+      const owners = Object.entries(get().tripsBy).filter(([, trips]) => trips.some(holds))
+        .map(([key]): Owner => (key === MINE ? null : Number(key.slice(1))));
+      await Promise.all(owners.map((o) => once(`trips:${ownerKey(o)}`, () => fetchTrips(o))));
+    }
+
     async function fetchTrips(owner: Owner): Promise<void> {
       const key = ownerKey(owner);
       const own = owner === null;
@@ -296,6 +306,10 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
             patchAlbum(key, { album: refreshPage(get().albums[key]?.album ?? null, r), failed: false, at: now() });
             return;
           }
+          // Still another link: this copy of the trip is older than the server's (edited elsewhere). Its owner's
+          // trips are read again, so the new link becomes the source and is read; this one ends with "try again".
+          await reloadOwnerOf(source);
+          if (at === session && !get().albums[key]?.album) patchAlbum(key, { failed: true });
         } catch {
           // Said in the photos section itself (the trip around it is fine): no toast.
           if (at === session) patchAlbum(key, { failed: !get().albums[key]?.album });
@@ -313,7 +327,8 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
           const r = await d.photos(source.kind, source.id, kept.loaded + 1);
           if (at !== session) return;
           const shown = get().albums[key]?.album;
-          if (shown && r.openUrl === source.url) patchAlbum(key, { album: appendPage(shown, r) });
+          if (r.openUrl !== source.url) await reloadOwnerOf(source); // the link changed elsewhere (see loadAlbum)
+          else if (shown) patchAlbum(key, { album: appendPage(shown, r) });
         } catch (err) {
           if (at === session) get().notify(messageOf(err));
         } finally {

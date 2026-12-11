@@ -39,8 +39,13 @@ async function refusal(res: Response): Promise<AlbumFailure> {
     const body: any = await res.json().catch(() => null);
     return new AlbumFailure(typeof body?.message === 'string' && /password/i.test(body.message) ? 'protected' : 'gone');
   }
+  if (res.status === 403) {
+    // Immich answers its refusals in JSON; anything else is a CDN or firewall in front of it (a challenge page).
+    const body: any = await res.json().catch(() => null);
+    return new AlbumFailure(body && typeof body === 'object' ? 'gone' : 'unreachable');
+  }
   await res.body?.cancel().catch(() => {});
-  return new AlbumFailure([400, 403, 404, 410].includes(res.status) ? 'gone' : 'unreachable');
+  return new AlbumFailure([400, 404, 410].includes(res.status) ? 'gone' : 'unreachable');
 }
 
 async function getJson(fetch: SafeFetch, url: string, budget: Budget, cap = MAX_JSON_BYTES): Promise<any> {

@@ -106,6 +106,8 @@ test('failures: password, gone, blocked, unreachable', async () => {
   assert.equal(await reason(async () => json({ message: 'Invalid share key', error: 'Unauthorized', statusCode: 401 }, 401)), 'gone');
   assert.equal(await reason(async () => json({ message: 'Not found' }, 404)), 'gone');
   assert.equal(await reason(async () => json({ message: 'Forbidden' }, 403)), 'gone');
+  // a 403 that is not Immich speaking (a CDN or firewall challenge page in front of it): not "gone"
+  assert.equal(await reason(async () => new Response('<html>Checking your browser…</html>', { status: 403, headers: { 'content-type': 'text/html' } })), 'unreachable');
   assert.equal(await reason(async () => { throw new BlockedAddress(); }), 'blocked');
   assert.equal(await reason(async () => { throw new TypeError('fetch failed'); }), 'unreachable');
   assert.equal(await reason(async () => json({ message: 'boom' }, 502)), 'unreachable');

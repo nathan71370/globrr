@@ -160,7 +160,7 @@ export function registerPhotos(app: Hono, ctx: Ctx): void {
         status: 200,
         headers: {
           'Content-Type': type,
-          'Cache-Control': 'private, max-age=86400',
+          'Cache-Control': 'private, max-age=3600',
           'X-Content-Type-Options': 'nosniff',
           'Content-Disposition': 'inline',
           'Content-Security-Policy': "default-src 'none'; sandbox",

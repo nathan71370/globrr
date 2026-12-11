@@ -117,13 +117,14 @@ export function icloudSource(fetch: SafeFetch, opts: { now?: () => number; deadl
     return p;
   }
 
-  async function readStreamNow(token: string): Promise<Stream> {
-    // Each call may take up to the deadline, but all of them together end at the deadline too.
-    const deadline = { signal: AbortSignal.timeout(deadlineMs), ms: deadlineMs };
-    let res = await post(token, 'webstream', { streamCtag: WHOLE_ALBUM_CTAG }, deadline);
-    if (res.status >= 400 && res.status < 500 && ![404, 410, 429].includes(res.status)) {
+  /** One webstream answer, read, and whether it was asked with `null`: its photo list checked. */
+  async function webstream(token: string, ctag: string | null, deadline: { signal: AbortSignal; ms: number }): Promise<{ data: any; asNull: boolean }> {
+    let asNull = ctag === null;
+    let res = await post(token, 'webstream', { streamCtag: ctag }, deadline);
+    if (ctag !== null && res.status >= 400 && res.status < 500 && ![404, 410, 429].includes(res.status)) {
       await res.body?.cancel().catch(() => {});
       res = await post(token, 'webstream', { streamCtag: null }, deadline);
+      asNull = true;
     }
     if (res.status === 404 || res.status === 410) {
       hosts.delete(token);
@@ -143,6 +144,15 @@ export function icloudSource(fetch: SafeFetch, opts: { now?: () => number; deadl
     }
     // An answer without a photo list says nothing about the album: not "gone".
     if (!Array.isArray(data?.photos)) throw new AlbumFailure('unreachable');
+    return { data, asNull };
+  }
+
+  async function readStreamNow(token: string): Promise<Stream> {
+    // Each call may take up to the deadline, but all of them together end at the deadline too.
+    const deadline = { signal: AbortSignal.timeout(deadlineMs), ms: deadlineMs };
+    let { data, asNull } = await webstream(token, WHOLE_ALBUM_CTAG, deadline);
+    // No photo for the made-up tag: asked once more the usual way (same deadline) before calling the album empty.
+    if (!data.photos.length && !asNull) ({ data } = await webstream(token, null, deadline));
     const photos: Photo[] = [];
     const entries = new Map<string, Entry>();
     const order: string[] = [];

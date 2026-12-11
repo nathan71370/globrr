@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createAppStore, selectAlbum, selectTrips, selectTripsFailed } from './store.ts';
+import { createAppStore, selectAlbum, selectTrips, selectTripsFailed, type AlbumSource } from './store.ts';
 import type { PhotosResponse } from './types.ts';
 
 const mine = (s: ReturnType<typeof createAppStore>) => selectTrips(null)(s.getState());
@@ -455,7 +455,7 @@ describe('album photos', () => {
     provider: 'immich', openUrl: src.url, title: 'Lisbon', total: 3, page: n, pages: 2,
     photos: ids.map((id) => ({ id, width: 4, height: 3, takenAt: null, video: false })), error: null, ...extra,
   });
-  const slot = (s: ReturnType<typeof createAppStore>, source = src) => selectAlbum(source)(s.getState());
+  const slot = (s: ReturnType<typeof createAppStore>, source: AlbumSource = src) => selectAlbum(source)(s.getState());
 
   test('a link just edited is read only once the edit is saved, never answered with the old link', async () => {
     const oldUrl = 'https://p.example/share/oldoldoldoldoldoldoldold';
@@ -483,6 +483,38 @@ describe('album photos', () => {
     await s.getState().loadAlbum(src);
     expect(slot(s)?.album ?? null).toBeNull();
     expect(slot(s)?.loading).toBe(false);
+    expect(slot(s)?.failed).toBe(true);
+  });
+  test("a link changed elsewhere: the owner's trips are read again, and the new link's photos come", async () => {
+    const oldUrl = 'https://p.example/share/oldoldoldoldoldoldoldold';
+    const trip = (albumUrl: string) => ({ id: 1, userId: 5, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl, steps: [] });
+    let server = oldUrl;
+    const asked: (number | undefined)[] = [];
+    const s = createAppStore({
+      trips: async (userId) => { asked.push(userId); return [trip(server)]; },
+      photos: async () => page(1, ['a'], { openUrl: src.url }),
+    });
+    await s.getState().loadTrips(5);
+    server = src.url; // edited on another device
+    const stale = { ...src, url: oldUrl, tripId: 1 };
+    await s.getState().loadAlbum(stale);
+    expect(asked).toEqual([5, 5]);
+    expect(selectTrips(5)(s.getState())?.[0]?.albumUrl).toBe(src.url);
+    expect(slot(s, stale)?.loading).toBe(false);
+    // the panel now asks for the new link
+    await s.getState().loadAlbum({ ...src, tripId: 1 });
+    expect(slot(s, { ...src, tripId: 1 })?.album?.photos?.map((p) => p.id)).toEqual(['a']);
+  });
+  test('a link still answered for another one after the trips are read again ends failed, never loading forever', async () => {
+    const oldUrl = 'https://p.example/share/oldoldoldoldoldoldoldold';
+    const trip = { id: 1, userId: 5, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: oldUrl, steps: [] };
+    let reads = 0;
+    const s = createAppStore({ trips: async () => { reads++; return [trip]; }, photos: async () => page(1, ['a'], { openUrl: src.url }) });
+    await s.getState().loadTrips(5);
+    const stale = { ...src, url: oldUrl, tripId: 1 };
+    await s.getState().loadAlbum(stale);
+    expect(reads).toBe(2);
+    expect(slot(s, stale)).toMatchObject({ album: null, loading: false, failed: true });
   });
   test('an album read less than a minute ago is not read again', async () => {
     let t = 0;

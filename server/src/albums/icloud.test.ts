@@ -67,6 +67,19 @@ test('a tag refused by Apple falls back to null', async () => {
   assert.equal((await icloudSource(f).list(ref)).total, 1);
   assert.deepEqual(calls.map((c) => c.body.streamCtag === null), [false, true]);
 });
+test('an empty list for the made-up tag is asked once more with null', async () => {
+  const { f, calls } = fake((_url, body) => json(stream(body.streamCtag === null ? [photo(G[0], '2025-04-02T08:00:00Z')] : [])));
+  assert.equal((await icloudSource(f).list(ref)).total, 1);
+  assert.deepEqual(calls.map((c) => c.body.streamCtag === null), [false, true]);
+  // empty both ways: the album is empty, asked twice only
+  const empty = fake(() => json(stream([])));
+  assert.equal((await icloudSource(empty.f).list(ref)).total, 0);
+  assert.equal(empty.calls.length, 2);
+  // already asked with null after a refused tag: not a third time
+  const refused = fake((_url, body) => (body.streamCtag === null ? json(stream([])) : json({}, 400)));
+  assert.equal((await icloudSource(refused.f).list(ref)).total, 0);
+  assert.equal(refused.calls.length, 2);
+});
 test('a 330 answer is retried once on the announced host, which must be under icloud.com', async () => {
   const moved = (host: string, inBody = true) => json(inBody ? { 'X-Apple-MMe-Host': host } : {}, 330, inBody ? {} : { 'X-Apple-MMe-Host': host });
   {
