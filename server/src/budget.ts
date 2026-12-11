@@ -38,21 +38,70 @@ export function totalsOf(o: Pick<Organizer, 'budgetPlanned' | 'bookings' | 'expe
   return { total, paid, toPay: total - paid, remaining: o.budgetPlanned === null ? null : o.budgetPlanned - total, byCategory };
 }
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * An amount kept as the same number when the trip changes currency: 12,50 € becomes ¥13 (fewer decimals: rounded half up),
+ * ¥13 becomes 13,00 €. No exchange rate is ever applied.
+ */
+export function convertMinor(amount: number, from: string, to: string): number {
+  const shift = minorDigits(to) - minorDigits(from);
+  if (shift >= 0) return amount * 10 ** shift;
+  const div = 10 ** -shift;
+  return Math.floor((amount + div / 2) / div);
+}
+
+/** The organizer in another currency, every amount keeping its number (see `convertMinor`); unchanged if the currency is the same. */
+export function withCurrency<T extends Pick<Organizer, 'currency' | 'budgetPlanned' | 'bookings' | 'expenses'>>(o: T, to: string): T {
+  if (o.currency === to) return o;
+  const c = (v: number) => convertMinor(v, o.currency, to);
+  return {
+    ...o,
+    currency: to,
+    budgetPlanned: o.budgetPlanned === null ? null : c(o.budgetPlanned),
+    bookings: o.bookings.map((b) => (b.price === null ? b : { ...b, price: c(b.price) })),
+    expenses: o.expenses.map((e) => ({ ...e, amount: c(e.amount) })),
+  };
+}
+
+/** How the currency is written around a number: its code and its signs in French and English ("€", "$", "$US", "CHF"…). */
+function marksOf(currency: string): string[] {
+  const marks = new Set([currency.toUpperCase()]);
+  for (const locale of ['en', 'fr']) {
+    for (const currencyDisplay of ['symbol', 'narrowSymbol'] as const) {
+      try {
+        for (const p of new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay }).formatToParts(1)) if (p.type === 'currency') marks.add(p.value.toUpperCase());
+      } catch { /* unknown code: the code alone */ }
+    }
+  }
+  return [...marks].sort((a, b) => b.length - a.length);
+}
+
+/** Spaces that group thousands: ordinary, no-break, narrow no-break, thin; and the Swiss apostrophes. */
+const GROUP_SPACE = /[\s   '’]/g;
+
+/** Integer digits split in groups: one group of any length, or a first group of 1–3 digits not starting with 0 then groups of 3. */
+function wholeOf(groups: string[]): string | null {
+  if (groups.some((g) => !/^\d+$/.test(g))) return null;
+  if (groups.length > 1 && (!/^[1-9]\d{0,2}$/.test(groups[0]) || groups.slice(1).some((g) => g.length !== 3))) return null;
+  return groups.join('');
+}
 
 /**
  * A typed amount in minor units, or null when it is empty or not an amount.
- * Accepts "12,50", "12.5", "1 234,56", "1,234.56", "1'234.50", a currency symbol or the code around it.
- * A lone separator followed by more digits than the currency has decimals, exactly three, is a thousands separator ("1,234").
+ * Accepts "12,50", "12.5", "1 234,56", "1,234.56", "1.234,56", "1'234.50", and the trip currency's own sign or code around it.
+ * A lone separator followed by exactly three digits is ambiguous ("1,234": 1 234 or 1,234?) and refused, unless the currency
+ * has three decimals (then they are its decimals) or none (then it groups thousands).
  * Refuses signs, exponents, more than 9 digits before the separator and more decimals than the currency has.
  */
 export function parseAmount(input: string, currency: string): number | null {
   const digits = minorDigits(currency);
-  let s = input.trim()
-    .replace(new RegExp(`^(?:\\p{Sc}|${escape(currency)}\\b)\\s*`, 'iu'), '')
-    .replace(new RegExp(`\\s*(?:\\p{Sc}|\\b${escape(currency)})$`, 'iu'), '');
-  if (!/^[\d.,'’\s]+$/.test(s) || !/\d/.test(s)) return null;
-  s = s.replace(/[\s'’]/g, ' ');
+  let s = input.trim();
+  for (const mark of marksOf(currency)) {
+    const up = s.toUpperCase();
+    if (up.startsWith(mark)) { s = s.slice(mark.length).trim(); break; }
+    if (up.endsWith(mark)) { s = s.slice(0, s.length - mark.length).trim(); break; }
+  }
+  if (!/^[\d.,'’\s   ]+$/.test(s) || !/\d/.test(s)) return null;
+  s = s.replace(GROUP_SPACE, ' ');
   // Which punctuation mark, if any, is the decimal separator.
   const lastDot = s.lastIndexOf('.');
   const lastComma = s.lastIndexOf(',');
@@ -62,24 +111,23 @@ export function parseAmount(input: string, currency: string): number | null {
     const mark = lastDot >= 0 ? '.' : ',';
     const after = s.length - s.lastIndexOf(mark) - 1;
     if (s.split(mark).length - 1 > 1) decimal = null;            // "1,234,567": several, so thousands
-    else if (after <= digits && after > 0) decimal = mark;       // "12,50"
-    else if (after === 3) decimal = null;                        // "1,234" in euros, "1,500" in yen
+    else if (after === 3 && digits !== 3) {                      // "1,234": thousands only in a currency without decimals
+      if (digits !== 0) return null;
+    } else if (after >= 1 && after <= digits) decimal = mark;    // "12,50"
     else return null;
   }
-  let intPart = s;
+  let intPart = s.trim();
   let frac = '';
   if (decimal) {
-    const at = s.lastIndexOf(decimal);
-    intPart = s.slice(0, at);
-    frac = s.slice(at + 1);
+    const at = intPart.lastIndexOf(decimal);
+    frac = intPart.slice(at + 1);
+    intPart = intPart.slice(0, at).trim();
     if (!/^\d+$/.test(frac) || frac.length > digits) return null;
   }
-  // The integer part: plain digits, or groups of three after a first group of one to three.
-  const groups = intPart.trim() === '' && frac ? ['0'] : intPart.trim().split(/[ .,]/);
-  if (groups.some((g) => !/^\d+$/.test(g))) return null;
-  if (groups.length > 1 && (groups[0].length > 3 || groups.slice(1).some((g) => g.length !== 3))) return null;
-  const whole = groups.join('').replace(/^0+(?=\d)/, '');
-  if (whole.length > MAX_INT_DIGITS) return null;
-  const minor = Number(whole) * 10 ** digits + Number(frac.padEnd(digits, '0') || '0');
+  const whole = intPart === '' && frac ? '0' : wholeOf(intPart.split(/[ .,]/));
+  if (whole === null) return null;
+  const significant = whole.replace(/^0+(?=\d)/, '');
+  if (significant.length > MAX_INT_DIGITS) return null;
+  const minor = Number(significant) * 10 ** digits + Number(frac.padEnd(digits, '0') || '0');
   return Number.isSafeInteger(minor) && minor <= MAX_AMOUNT ? minor : null;
 }

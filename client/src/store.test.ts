@@ -738,11 +738,16 @@ describe('organizer', () => {
     expect(order).toEqual(['trip', 'organizer']);
     expect(shown(s)?.budgetPlanned).toBe(5);
   });
-  test('changing the currency keeps every amount', async () => {
-    const s = await loaded(org({ expenses: [{ id: 1, label: 'A', amount: 4500, category: 'food', paid: false }] }), { updateOrganizer: async (_id, b) => org({ ...b, expenses: [{ id: 1, label: 'A', amount: 4500, category: 'food', paid: false }] }) });
-    await s.getState().updateOrganizer(1, { currency: 'JPY' });
-    expect(shown(s)).toMatchObject({ currency: 'JPY', budgetPlanned: 100000 });
-    expect(shown(s)?.expenses[0].amount).toBe(4500);
+  test('changing the currency keeps every number shown: amounts move to its decimals, at once and once answered', async () => {
+    const answer = deferred<Org>();
+    const s = await loaded(org({ expenses: [{ id: 1, label: 'A', amount: 4550, category: 'food', paid: false }] }), { updateOrganizer: () => answer.promise });
+    const done = s.getState().updateOrganizer(1, { currency: 'JPY' });
+    expect(shown(s)).toMatchObject({ currency: 'JPY', budgetPlanned: 1000 });   // 1 000,00 € → ¥1 000
+    expect(shown(s)?.expenses[0].amount).toBe(46);                             // 45,50 € → ¥46
+    answer.resolve(org({ currency: 'JPY', budgetPlanned: 1000, expenses: [{ id: 1, label: 'A', amount: 46, category: 'food', paid: false }] }));
+    await done;
+    expect(shown(s)).toMatchObject({ currency: 'JPY', budgetPlanned: 1000 });
+    expect(shown(s)?.expenses[0].amount).toBe(46);
   });
 
   describe('deleting, with undo', () => {

@@ -5,6 +5,7 @@ import type { FeatureCollection } from 'geojson';
 import { api, type AlbumKind, type BookingFields, type ExpenseFields, type OrganizerFields, type StepFields, type TripFields } from './api.ts';
 import type { AcceptItem } from './import.ts';
 import { appendPage, hasMore, refreshPage, type Album } from './photos.ts';
+import { withCurrency } from '../../server/src/budget.ts';
 import type { AppConfig, Booking, Expense, Me, MemberEntry, Organizer, Step, Todo, Trip } from './types.ts';
 
 /** Whose trips: `null` for the viewer's own, else a member's id. */
@@ -517,10 +518,11 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
         }
       }),
       updateOrganizer(tripId, patch) {
-        const entry = stage(tripId, (o) => ({ ...o, ...patch }));
+        // A new currency keeps the numbers shown: amounts move to its decimals, as the server does.
+        const entry = stage(tripId, (o) => ({ ...(patch.currency ? withCurrency(o, patch.currency) : o), ...patch }));
         if (!entry) return Promise.resolve(false);
         return sendOrg(tripId, entry, () => d.updateOrganizer(tripId, patch),
-          (o, a) => ({ ...o, currency: a.currency, budgetPlanned: a.budgetPlanned, notePrivate: a.notePrivate }));
+          (o, a) => ({ ...withCurrency(o, a.currency), budgetPlanned: a.budgetPlanned, notePrivate: a.notePrivate }));
       },
       addBooking: (tripId, b) => addItem<'bookings', Booking>(tripId, 'bookings',
         { stepId: null, type: 'other', url: null, startDate: null, endDate: null, price: null, paid: false, note: '', ...b }, () => d.addBooking(tripId, b)),

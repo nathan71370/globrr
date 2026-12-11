@@ -4,7 +4,7 @@ import type { Context, Hono } from 'hono';
 import type { DatabaseSync } from 'node:sqlite';
 import { body, type Ctx } from './app.ts';
 import { viewerOf } from './auth.ts';
-import { BOOKING_TYPES, EXPENSE_CATEGORIES, MAX_AMOUNT } from './budget.ts';
+import { BOOKING_TYPES, EXPENSE_CATEGORIES, MAX_AMOUNT, convertMinor } from './budget.ts';
 import { m, type Msg } from './i18n.ts';
 import { atomically, bad, checkRange, date, guard, has, id, notFound, text } from './trips.ts';
 import type { Booking, BookingType, Expense, ExpenseCategory, Organizer, Todo } from './types.ts';
@@ -63,17 +63,20 @@ function longText(v: unknown, max: number): string {
   if (typeof v !== 'string' || v.length > max) bad(m(`La note est trop longue (${max} caractères au plus).`, `The note is too long (${max} characters at most).`));
   return v as string;
 }
-/** A booking link: http(s) only, at most 500 characters; empty or null clears it. */
+/** A booking link, stored as the URL parser writes it: http(s) only, no user name or password, at most 500 characters; empty or null clears it. */
 function link(v: unknown): string | null {
   if (v === null) return null;
   const s = typeof v === 'string' ? v.trim() : null;
   if (s === '') return null;
-  let ok = s !== null && s.length <= MAX_URL && /^https?:\/\/[^\s]+$/i.test(s);
-  if (ok) {
-    try { ok = !!new URL(s!).hostname; } catch { ok = false; }
+  let href: string | null = null;
+  if (s !== null && /^https?:\/\/[^\s\p{Cc}]+$/iu.test(s)) {
+    try {
+      const u = new URL(s);
+      if (u.hostname && !u.username && !u.password) href = u.href;
+    } catch { /* not a URL */ }
   }
-  if (!ok) bad(m('Le lien doit être une adresse http:// ou https:// de 500 caractères au plus.', 'The link must be an http:// or https:// address of at most 500 characters.'));
-  return s;
+  if (href === null || href.length > MAX_URL) bad(m('Le lien doit être une adresse http:// ou https:// de 500 caractères au plus, sans identifiant.', 'The link must be an http:// or https:// address of at most 500 characters, without credentials.'));
+  return href;
 }
 function currency(v: unknown): string {
   const code = typeof v === 'string' ? v.trim().toUpperCase() : '';
@@ -99,22 +102,46 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
     return v as number;
   };
 
+  // Private answers: never kept by a browser or a proxy, whatever their status.
+  const PRIVATE = /^\/api\/(?:trips\/[^/]+\/(?:organizer|bookings|expenses|todos)(?:\/order)?|bookings\/[^/]+|expenses\/[^/]+|todos\/[^/]+)$/;
+  app.use('/api/*', async (c, next) => {
+    await next();
+    if (PRIVATE.test(c.req.path)) c.res.headers.set('Cache-Control', 'private, no-store');
+  });
+
   app.get('/api/trips/:id/organizer', (c) => {
     const tid = ownTrip(c);
     return tid === null ? notFound(c) : c.json({ organizer: organizerOf(db, tid) });
   });
 
+  // Every write reads its body first, then the current row: nothing it decides on is older than the request it answers.
+
   app.patch('/api/trips/:id/organizer', (c) => guard(c, async () => {
+    const b = await body(c);
     const tid = ownTrip(c);
     if (tid === null) return notFound(c);
-    const b = await body(c);
     const cur = organizerOf(db, tid);
     const nextCurrency = has(b, 'currency') ? currency(b.currency) : cur.currency;
-    const budget = has(b, 'budgetPlanned') ? nullableAmount(b.budgetPlanned, BUDGET) : cur.budgetPlanned;
     const notePrivate = has(b, 'notePrivate') ? longText(b.notePrivate, MAX_PRIVATE_NOTE) : cur.notePrivate;
-    db.prepare(`INSERT INTO trip_plans (trip_id, currency, budget_planned, note_private) VALUES (?, ?, ?, ?)
-      ON CONFLICT (trip_id) DO UPDATE SET currency = excluded.currency, budget_planned = excluded.budget_planned, note_private = excluded.note_private`)
-      .run(tid, nextCurrency, budget, notePrivate);
+    // A new currency keeps the numbers shown: amounts move to its decimals (a budget sent along is already in them).
+    const rescale = (v: number) => {
+      const out = convertMinor(v, cur.currency, nextCurrency);
+      if (out > MAX_AMOUNT) bad(m('Un montant devient trop grand dans cette devise.', 'An amount becomes too large in this currency.'));
+      return out;
+    };
+    const budget = has(b, 'budgetPlanned') ? nullableAmount(b.budgetPlanned, BUDGET) : cur.budgetPlanned === null ? null : rescale(cur.budgetPlanned);
+    const prices = cur.bookings.filter((x) => x.price !== null).map((x) => [rescale(x.price!), x.id]);
+    const spent = cur.expenses.map((x) => [rescale(x.amount), x.id]);
+    atomically(db, () => {
+      db.prepare(`INSERT INTO trip_plans (trip_id, currency, budget_planned, note_private) VALUES (?, ?, ?, ?)
+        ON CONFLICT (trip_id) DO UPDATE SET currency = excluded.currency, budget_planned = excluded.budget_planned, note_private = excluded.note_private`)
+        .run(tid, nextCurrency, budget, notePrivate);
+      if (nextCurrency === cur.currency) return;
+      const price = db.prepare('UPDATE bookings SET price = ? WHERE id = ?');
+      for (const [v, x] of prices) price.run(v, x);
+      const spend = db.prepare('UPDATE expenses SET amount = ? WHERE id = ?');
+      for (const [v, x] of spent) spend.run(v, x);
+    });
     return c.json({ organizer: organizerOf(db, tid) });
   }));
 
@@ -139,9 +166,9 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
   const getBooking = (bid: number) => bookingOf(db.prepare('SELECT * FROM bookings WHERE id = ?').get(bid) as Row);
 
   app.post('/api/trips/:id/bookings', (c) => guard(c, async () => {
+    const b = await body(c);
     const tid = ownTrip(c);
     if (tid === null) return notFound(c);
-    const b = await body(c);
     if (!has(b, 'title')) b.title = '';
     const f = bookingFields(b, { stepId: null, type: 'other', title: '', url: null, startDate: null, endDate: null, price: null, paid: false, note: '' }, tid);
     const r = db.prepare('INSERT INTO bookings (trip_id, step_id, type, title, url, start_date, end_date, price, paid, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -150,9 +177,10 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
   }));
 
   app.patch('/api/bookings/:id', (c) => guard(c, async () => {
+    const b = await body(c);
     const row = own(c, 'bookings');
     if (!row) return notFound(c);
-    const f = bookingFields(await body(c), bookingOf(row), row.trip_id);
+    const f = bookingFields(b, bookingOf(row), row.trip_id);
     db.prepare('UPDATE bookings SET step_id = ?, type = ?, title = ?, url = ?, start_date = ?, end_date = ?, price = ?, paid = ?, note = ? WHERE id = ?')
       .run(f.stepId, f.type, f.title, f.url, f.startDate, f.endDate, f.price, f.paid ? 1 : 0, f.note, row.id);
     return c.json({ booking: getBooking(row.id) });
@@ -169,29 +197,31 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
   const getExpense = (eid: number) => expenseOf(db.prepare('SELECT * FROM expenses WHERE id = ?').get(eid) as Row);
 
   app.post('/api/trips/:id/expenses', (c) => guard(c, async () => {
+    const b = await body(c);
     const tid = ownTrip(c);
     if (tid === null) return notFound(c);
-    const b = await body(c);
     const f = expenseFields({ label: '', amount: undefined, ...b }, { label: '', category: 'other', amount: 0, paid: false });
     const r = db.prepare('INSERT INTO expenses (trip_id, label, category, amount, paid) VALUES (?, ?, ?, ?, ?)').run(tid, f.label, f.category, f.amount, f.paid ? 1 : 0);
     return c.json({ expense: getExpense(Number(r.lastInsertRowid)) }, 201);
   }));
 
   app.patch('/api/expenses/:id', (c) => guard(c, async () => {
+    const b = await body(c);
     const row = own(c, 'expenses');
     if (!row) return notFound(c);
-    const f = expenseFields(await body(c), expenseOf(row));
+    const f = expenseFields(b, expenseOf(row));
     db.prepare('UPDATE expenses SET label = ?, category = ?, amount = ?, paid = ? WHERE id = ?').run(f.label, f.category, f.amount, f.paid ? 1 : 0, row.id);
     return c.json({ expense: getExpense(row.id) });
   }));
 
   // Todos.
-  const getTodo = (tid: number) => todoOf(db.prepare('SELECT * FROM todos WHERE id = ?').get(tid) as Row);
+  const getTodo = (todoId: number) => todoOf(db.prepare('SELECT * FROM todos WHERE id = ?').get(todoId) as Row);
 
   app.post('/api/trips/:id/todos', (c) => guard(c, async () => {
+    const b = await body(c);
     const tid = ownTrip(c);
     if (tid === null) return notFound(c);
-    const label = text((await body(c)).label, LABEL);
+    const label = text(b.label, LABEL);
     const r = atomically(db, () => {
       const pos = (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM todos WHERE trip_id = ?').get(tid) as Row).p;
       return db.prepare('INSERT INTO todos (trip_id, position, label, done) VALUES (?, ?, ?, 0)').run(tid, pos, label);
@@ -200,9 +230,9 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
   }));
 
   app.patch('/api/todos/:id', (c) => guard(c, async () => {
+    const b = await body(c);
     const row = own(c, 'todos');
     if (!row) return notFound(c);
-    const b = await body(c);
     const label = has(b, 'label') ? text(b.label, LABEL) : row.label;
     const done = has(b, 'done') ? flag(b.done) : !!row.done;
     db.prepare('UPDATE todos SET label = ?, done = ? WHERE id = ?').run(label, done ? 1 : 0, row.id);
@@ -210,9 +240,9 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
   }));
 
   app.put('/api/trips/:id/todos/order', (c) => guard(c, async () => {
+    const { ids } = await body(c);
     const tid = ownTrip(c);
     if (tid === null) return notFound(c);
-    const { ids } = await body(c);
     const have = (db.prepare('SELECT id FROM todos WHERE trip_id = ?').all(tid) as Row[]).map((r) => r.id as number).sort((a, b) => a - b);
     const want = Array.isArray(ids) && ids.every((x) => Number.isInteger(x)) ? [...(ids as number[])].sort((a, b) => a - b) : null;
     if (!want || want.length !== have.length || want.some((x, i) => x !== have[i])) bad(m('La liste doit contenir exactement les choses à faire du voyage.', 'The list must contain exactly the trip’s todos.'));

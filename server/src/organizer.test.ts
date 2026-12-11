@@ -32,7 +32,7 @@ test('organizer PATCH: currency, budget, private note; only what is sent changes
   o = (await r.patch(`/api/trips/${id}/organizer`, { notePrivate: 'Door code 1234' })).body.organizer;
   assert.deepEqual([o.currency, o.budgetPlanned, o.notePrivate], ['EUR', 250000, 'Door code 1234']);
   o = (await r.patch(`/api/trips/${id}/organizer`, { currency: 'jpy' })).body.organizer;
-  assert.deepEqual([o.currency, o.budgetPlanned, o.notePrivate], ['JPY', 250000, 'Door code 1234']);
+  assert.deepEqual([o.currency, o.budgetPlanned, o.notePrivate], ['JPY', 2500, 'Door code 1234']);   // 2 500,00 € → ¥2 500
   o = (await r.patch(`/api/trips/${id}/organizer`, { budgetPlanned: null })).body.organizer;
   assert.equal(o.budgetPlanned, null);
   for (const bad of [{ currency: 'XXQ' }, { currency: 'euro' }, { currency: 12 }, { currency: '' }, { budgetPlanned: -1 }, { budgetPlanned: 12.5 }, { budgetPlanned: '100' }, { budgetPlanned: 1e15 }, { notePrivate: 'x'.repeat(5001) }, { notePrivate: null }]) {
@@ -44,7 +44,7 @@ test('organizer PATCH: currency, budget, private note; only what is sent changes
   assert.equal((await r.patch(`/api/trips/${id}/organizer`, { budgetPlanned: 0 })).body.organizer.budgetPlanned, 0);
 });
 
-test('changing the currency keeps every amount as it is (no conversion)', async () => {
+test('changing to a currency with the same decimals keeps every amount as it is (no conversion)', async () => {
   const r = rig();
   const { id } = await trip(r);
   await r.patch(`/api/trips/${id}/organizer`, { budgetPlanned: 100000 });
@@ -79,6 +79,7 @@ test('bookings: validation', async () => {
   const other = await trip(r, 'Peru');
   const bads = [
     {}, { title: ' ' }, { title: 'x'.repeat(121) }, { title: 'A', type: 'flight' }, { title: 'A', note: 'x'.repeat(1001) },
+    { title: 'A', url: 'https://user:pw@example.com/' }, { title: 'A', url: 'https://user@example.com/' }, { title: 'A', url: 'https://example.com/\u0007' }, { title: 'A', url: 'https://example.com/\u0000x' },
     { title: 'A', url: 'javascript:alert(1)' }, { title: 'A', url: 'ftp://example.com' }, { title: 'A', url: 'https://' + 'a'.repeat(500) }, { title: 'A', url: 'not a link' }, { title: 'A', url: 42 },
     { title: 'A', startDate: '2027-02-30' }, { title: 'A', startDate: '2027-04-05', endDate: '2027-04-04' },
     { title: 'A', price: -1 }, { title: 'A', price: 12.5 }, { title: 'A', price: '12' }, { title: 'A', price: 1e15 },
