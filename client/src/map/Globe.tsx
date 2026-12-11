@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import maplibregl, { type Map as MapLibre, type MapMouseEvent, type PaddingOptions } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FeatureCollection } from 'geojson';
@@ -31,6 +31,8 @@ type Props = {
   focus?: Focus;
   /** Room taken over the map by other panels (the phone's bottom sheet), kept clear when flying. */
   inset?: Inset;
+  /** drawn over the map (e.g. the placing-mode hint) */
+  children?: ReactNode;
 };
 
 const SPIN_DEG_PER_S = 3;
@@ -60,7 +62,7 @@ const pad = (inset: Inset | undefined, extra: number): Required<PaddingOptions> 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Everyone's trips on a MapLibre globe. Keeps its camera across theme switches. */
-export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSelectStep, onPick, focus = null, inset }: Props) {
+export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSelectStep, onPick, focus = null, inset, children }: Props) {
   const t = tr(M);
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
@@ -173,7 +175,14 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
 
   useEffect(() => { if (ready && mapRef.current) showTrips(mapRef.current, trips, selectedId); }, [ready, trips, selectedId]);
   useEffect(() => { if (ready && mapRef.current) showTilesDown(mapRef.current, theme, tilesDown); }, [ready, theme, tilesDown]);
-  useEffect(() => { if (mapRef.current) mapRef.current.getCanvas().style.cursor = onPick ? 'crosshair' : ''; }, [onPick]);
+  const picking = !!onPick;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.getCanvas().style.cursor = picking ? 'crosshair' : '';
+    // A camera still flying swallows the first tap on touch screens: placing starts from a still globe.
+    if (picking) { spinning.current = false; map.stop(); }
+  }, [picking]);
   // The phone's sheet comes and goes with the 760 px breakpoint: keep the camera's padding in step.
   useEffect(() => { mapRef.current?.setPadding(pad(inset, 0)); }, [inset]);
   useEffect(() => { if (!tilesDown) setNoticeClosed(false); }, [tilesDown]);
@@ -212,6 +221,7 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
   return (
     <div className="globe">
       <div ref={box} className="globe-map" role="region" aria-label={t.map} />
+      {children}
       {tilesDown && !noticeClosed && (
         <p className="globe-notice" role="status">
           {t.tilesDown}

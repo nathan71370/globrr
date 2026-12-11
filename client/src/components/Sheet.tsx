@@ -24,9 +24,10 @@ export function usePhone(): boolean {
 /**
  * The panel beside the globe: a column on wide screens, a bottom sheet on phones that is dragged
  * (or tapped) between a low "peek" position and full height. It lowers itself when `lowerKey` changes,
- * so the globe can be seen flying to what was just chosen.
+ * so the globe can be seen flying to what was just chosen, and raises itself when `raiseKey` changes to
+ * something other than null (a screen that needs room, like the trip editor); raising wins when both change.
  */
-export function Sheet({ phone, lowerKey, label, children }: { phone: boolean; lowerKey: unknown; label: string; children: ReactNode }) {
+export function Sheet({ phone, lowerKey, raiseKey = null, label, children }: { phone: boolean; lowerKey: unknown; raiseKey?: unknown; label: string; children: ReactNode }) {
   const t = tr(M);
   const el = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -35,6 +36,7 @@ export function Sheet({ phone, lowerKey, label, children }: { phone: boolean; lo
   const [offset, setOffset] = useState<number | null>(null); // px from the top position while dragging
 
   useLayoutEffect(() => { setOpen(false); }, [lowerKey]);
+  useLayoutEffect(() => { if (raiseKey !== null) setOpen(true); }, [raiseKey]);
   // Lowered, the body shows its top only: never leave it scrolled.
   useLayoutEffect(() => { if (!open && body.current) body.current.scrollTop = 0; }, [open]);
 

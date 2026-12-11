@@ -53,3 +53,117 @@ describe('trips', () => {
     expect(s.getState().trips?.map((t) => t.id)).toEqual([1]);
   });
 });
+
+describe('editing trips', () => {
+  type Tr = import('./types.ts').Trip;
+  const step = (id: number, name = `S${id}`) => ({ id, name, lat: 0, lng: id, countryCode: null, arriveDate: null, leaveDate: null, note: '' });
+  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', steps: [], ...over });
+  const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+  const loaded = async (trips: Tr[], deps: Parameters<typeof createAppStore>[0] = {}) => {
+    const s = createAppStore({ trips: async () => trips, ...deps });
+    await s.getState().loadTrips();
+    return s;
+  };
+  const title = (s: ReturnType<typeof createAppStore>, id = 1) => s.getState().trips?.find((t) => t.id === id)?.title;
+
+  test('createTrip adds the new trip in the server’s order and returns it', async () => {
+    const s = await loaded([trip(1, { startDate: '2024-01-01' }), trip(2)], { createTrip: async (b) => trip(3, { title: b.title, startDate: '2025-05-01' }) });
+    const t = await s.getState().createTrip({ title: 'Lisbon' });
+    expect(t?.title).toBe('Lisbon');
+    expect(s.getState().trips?.map((x) => x.id)).toEqual([3, 1, 2]);
+  });
+  test('a failed creation is reported and adds nothing', async () => {
+    const s = await loaded([trip(1)], { createTrip: async () => { throw new Error('Title too long.'); } });
+    expect(await s.getState().createTrip({ title: 'x' })).toBeNull();
+    expect(s.getState().error).toBe('Title too long.');
+    expect(s.getState().trips).toHaveLength(1);
+  });
+  test('an edit shows at once, then the server’s trip replaces it', async () => {
+    const d = deferred<Tr>();
+    const s = await loaded([trip(1)], { updateTrip: () => d.promise });
+    const done = s.getState().updateTrip(1, { title: 'Lisbon' });
+    expect(title(s)).toBe('Lisbon');
+    expect(s.getState().saving).toBe(1);
+    d.resolve(trip(1, { title: 'Lisbon', state: 'done' }));
+    expect(await done).toBe(true);
+    expect(s.getState().trips?.[0].state).toBe('done');
+    expect(s.getState().saving).toBe(0);
+  });
+  test('a failed edit restores the previous value and says why', async () => {
+    const s = await loaded([trip(1)], { updateTrip: async () => { throw new Error('Could not save.'); } });
+    expect(await s.getState().updateTrip(1, { title: 'Lisbon' })).toBe(false);
+    expect(title(s)).toBe('T1');
+    expect(s.getState().error).toBe('Could not save.');
+  });
+  test('edits of a trip are sent one after the other, and a late answer does not undo a newer edit', async () => {
+    const first = deferred<Tr>();
+    const second = deferred<Tr>();
+    const sent: string[] = [];
+    const s = await loaded([trip(1)], { updateTrip: (_id, p) => { sent.push(p.title!); return sent.length === 1 ? first.promise : second.promise; } });
+    const a = s.getState().updateTrip(1, { title: 'A' });
+    const b = s.getState().updateTrip(1, { title: 'B' });
+    await Promise.resolve();
+    expect(sent).toEqual(['A']); // B waits for A
+    expect(title(s)).toBe('B');
+    first.resolve(trip(1, { title: 'A' }));
+    await a;
+    expect(title(s)).toBe('B');
+    expect(sent).toEqual(['A', 'B']);
+    second.resolve(trip(1, { title: 'B' }));
+    await b;
+    expect(title(s)).toBe('B');
+  });
+  test('an older edit that fails keeps the newer one', async () => {
+    const second = deferred<Tr>();
+    let n = 0;
+    const s = await loaded([trip(1)], { updateTrip: () => (++n === 1 ? Promise.reject(new Error('nope')) : second.promise) });
+    const a = s.getState().updateTrip(1, { notePublic: 'note' });
+    s.getState().updateTrip(1, { title: 'B' });
+    await a;
+    expect(s.getState().trips?.[0]).toMatchObject({ title: 'B', notePublic: '' });
+    second.resolve(trip(1, { title: 'B' }));
+  });
+  test('step edits, removals and reordering show at once and come back on failure', async () => {
+    const t = trip(1, { steps: [step(1), step(2), step(3)] });
+    const s = await loaded([t], {
+      updateStep: async () => { throw new Error('a'); },
+      deleteStep: async () => { throw new Error('b'); },
+      reorderSteps: async () => { throw new Error('c'); },
+    });
+    const names = () => s.getState().trips?.[0].steps.map((x) => x.name);
+    const p1 = s.getState().updateStep(1, 2, { name: 'Lisbon' });
+    expect(names()).toEqual(['S1', 'Lisbon', 'S3']);
+    await p1;
+    expect(names()).toEqual(['S1', 'S2', 'S3']);
+    const p2 = s.getState().deleteStep(1, 1);
+    expect(names()).toEqual(['S2', 'S3']);
+    await p2;
+    expect(names()).toEqual(['S1', 'S2', 'S3']);
+    const p3 = s.getState().reorderSteps(1, [3, 1, 2]);
+    expect(names()).toEqual(['S3', 'S1', 'S2']);
+    await p3;
+    expect(names()).toEqual(['S1', 'S2', 'S3']);
+    expect(s.getState().error).toBe('c');
+  });
+  test('addStep waits for its turn and takes the server’s trip', async () => {
+    const order: string[] = [];
+    const s = await loaded([trip(1)], {
+      updateTrip: async (_id, p) => { order.push('title'); return trip(1, { title: p.title }); },
+      addStep: async (_id, b) => { order.push('step'); return trip(1, { title: 'Lisbon', steps: [step(7, b.name)] }); },
+    });
+    s.getState().updateTrip(1, { title: 'Lisbon' });
+    const added = await s.getState().addStep(1, { name: 'Belém', lat: 38.7, lng: -9.2 });
+    expect(order).toEqual(['title', 'step']);
+    expect(added?.steps.map((x) => x.name)).toEqual(['Belém']);
+    expect(s.getState().trips?.[0].steps).toHaveLength(1);
+  });
+  test('deleteTrip removes it from the list; a failure keeps it', async () => {
+    let fail = true;
+    const s = await loaded([trip(1), trip(2)], { deleteTrip: async () => { if (fail) throw new Error('no'); } });
+    expect(await s.getState().deleteTrip(1)).toBe(false);
+    expect(s.getState().trips).toHaveLength(2);
+    fail = false;
+    expect(await s.getState().deleteTrip(1)).toBe(true);
+    expect(s.getState().trips?.map((x) => x.id)).toEqual([2]);
+  });
+});

@@ -4,8 +4,8 @@
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import type { Trip } from '../types.ts';
-import { countryTints, tripsToGeoJSON } from './layers.ts';
-import { PALETTE } from './style.ts';
+import { countryTints, stepZones, tripsToGeoJSON } from './layers.ts';
+import { PALETTE, PLACE_FILTER, PLACE_LABELS } from './style.ts';
 
 export type Theme = 'light' | 'dark';
 
@@ -103,7 +103,11 @@ export function showTrips(map: MapLibre, trips: Trip[], selectedId: number | nul
   (map.getSource('trip-points') as GeoJSONSource | undefined)?.setData(points);
   if (map.getLayer('countries-visited')) map.setFilter('countries-visited', ['in', ['get', 'code'], ['literal', countryTints(trips).visited]]);
   // With a trip selected, the others step back.
-  const dim = selectedId !== null && trips.some((t) => t.id === selectedId);
+  const selected = selectedId === null ? undefined : trips.find((t) => t.id === selectedId);
+  const dim = !!selected;
+  // The selected trip names its own steps: the base map's labels for the same places make way.
+  const zones = stepZones(selected?.steps ?? []);
+  if (map.getLayer(PLACE_LABELS)) map.setFilter(PLACE_LABELS, zones ? ['all', PLACE_FILTER, ['!', ['within', zones]]] as ExpressionSpecification : PLACE_FILTER);
   for (const id of ['trip-lines', 'trip-lines-planned']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', dim ? 0.3 : 1);
   if (map.getLayer('trip-dots')) {
     map.setPaintProperty('trip-dots', 'circle-opacity', dim ? 0.3 : 1);

@@ -1,4 +1,4 @@
-import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
+import type { FilterSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 
 // Neutral greys only, the same ones as the design tokens in index.css (paper, surface, sunk, line, muted, ink).
 export const PALETTE = {
@@ -8,6 +8,9 @@ export const PALETTE = {
 
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const FONT = ['Noto Sans Regular'];
+/** The base map's place labels; globeLayers.ts narrows this filter around the selected trip's steps. */
+export const PLACE_LABELS = 'place-labels';
+export const PLACE_FILTER: FilterSpecification = ['in', ['get', 'class'], ['literal', ['country', 'state', 'city', 'town']]];
 
 /**
  * The house-made monochrome map (OpenMapTiles schema, e.g. OpenFreeMap), drawn on a globe.
@@ -49,12 +52,12 @@ function tiledStyle(theme: 'light' | 'dark', tilesUrl: string): StyleSpecificati
         paint: { 'line-color': c.road, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 12, 1.5] },
       },
       {
-        id: 'place-labels',
+        id: PLACE_LABELS,
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'place',
         minzoom: 3,
-        filter: ['in', ['get', 'class'], ['literal', ['country', 'state', 'city', 'town']]],
+        filter: PLACE_FILTER,
         layout: { 'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']], 'text-font': FONT, 'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10, 8, 13], 'text-max-width': 8 },
         paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.2 },
       },

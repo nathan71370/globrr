@@ -5,7 +5,11 @@ const M = msgs(
   { network: 'Connexion impossible. Vérifie ton réseau.', error: (status: number) => `Erreur ${status}` },
   { network: 'Could not connect. Check your network.', error: (status) => `Error ${status}` },
 );
-import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary, Trip } from './types.ts';
+import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary, Place, Step, Trip } from './types.ts';
+
+/** What a trip is made with; a date sent as `null` clears it. */
+export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic'>;
+export type StepFields = Pick<Step, 'name' | 'lat' | 'lng' | 'arriveDate' | 'leaveDate' | 'note'>;
 
 export class ApiError extends Error {
   status: number;
@@ -51,6 +55,14 @@ export const api = {
   accounts: async (): Promise<MemberSummary[]> => (await call<{ accounts: { userId: number; pseudo: string }[] }>('GET', '/api/local/accounts')).accounts.map((a) => ({ ...a, avatarUrl: null })),
   members: async (): Promise<MemberSummary[]> => (await call<{ members: MemberEntry[] }>('GET', '/api/members')).members,
   trips: async (userId?: number): Promise<Trip[]> => (await call<{ trips: Trip[] }>('GET', `/api/trips${userId ? `?user=${userId}` : ''}`)).trips,
+  createTrip: async (b: Pick<TripFields, 'title'> & Partial<TripFields>): Promise<Trip> => (await call<{ trip: Trip }>('POST', '/api/trips', b)).trip,
+  updateTrip: async (id: number, b: Partial<TripFields>): Promise<Trip> => (await call<{ trip: Trip }>('PATCH', `/api/trips/${id}`, b)).trip,
+  deleteTrip: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/trips/${id}`); },
+  addStep: async (tripId: number, b: Pick<StepFields, 'name' | 'lat' | 'lng'> & Partial<StepFields>): Promise<Trip> => (await call<{ trip: Trip }>('POST', `/api/trips/${tripId}/steps`, b)).trip,
+  updateStep: async (id: number, b: Partial<StepFields>): Promise<Trip> => (await call<{ trip: Trip }>('PATCH', `/api/steps/${id}`, b)).trip,
+  deleteStep: async (id: number): Promise<Trip> => (await call<{ trip: Trip }>('DELETE', `/api/steps/${id}`)).trip,
+  reorderSteps: async (tripId: number, ids: number[]): Promise<Trip> => (await call<{ trip: Trip }>('PUT', `/api/trips/${tripId}/steps/order`, { ids })).trip,
+  geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
 /** The bundled country outlines (GeoJSON), loaded by the map itself. */
 export const COUNTRIES_URL = '/api/countries.geojson';

@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { api } from './api.ts';
-import type { Me, Trip } from './types.ts';
+import { api, type StepFields, type TripFields } from './api.ts';
+import type { Me, Step, Trip } from './types.ts';
 
 export type AppState = {
   /** message to show the member, already written in their language */
@@ -17,34 +17,132 @@ export type AppState = {
   tripsFailed: boolean;
   /** The open trip is not kept here: the route (`#/trip/:id`) is the one source of truth. */
   loadTrips(userId?: number): Promise<void>;
+
+  /** edits sent and not answered yet */
+  saving: number;
+  /** Each action below replaces the trip with the one the server answers; on failure it says why and returns null / false. */
+  createTrip(b: Pick<TripFields, 'title'> & Partial<TripFields>): Promise<Trip | null>;
+  /** Edits show at once; a failed one is taken back (newer edits stay). */
+  updateTrip(id: number, patch: Partial<TripFields>): Promise<boolean>;
+  deleteTrip(id: number): Promise<boolean>;
+  addStep(tripId: number, b: Pick<StepFields, 'name' | 'lat' | 'lng'> & Partial<StepFields>): Promise<Trip | null>;
+  updateStep(tripId: number, stepId: number, patch: Partial<StepFields>): Promise<boolean>;
+  deleteStep(tripId: number, stepId: number): Promise<boolean>;
+  reorderSteps(tripId: number, ids: number[]): Promise<boolean>;
 };
 
-type Deps = { trips: (userId?: number) => Promise<Trip[]> };
+type Deps = Pick<typeof api, 'trips' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps'>;
 
-export function createAppStore(deps: Deps = { trips: api.trips }): StoreApi<AppState> {
-  return createStore<AppState>((set, get) => ({
-    error: null,
-    notify: (message) => set({ error: message }),
-    clearError: () => set({ error: null }),
+/** The server's order: dated trips by start date, newest first, then undated ones, newest first. */
+const sortTrips = (trips: Trip[]): Trip[] => [...trips].sort((a, b) => {
+  if (!a.startDate !== !b.startDate) return a.startDate ? -1 : 1;
+  if (a.startDate && b.startDate && a.startDate !== b.startDate) return a.startDate < b.startDate ? 1 : -1;
+  return b.id - a.id;
+});
 
-    trips: null,
-    tripsOf: null,
-    tripsFailed: false,
-    async loadTrips(userId) {
-      const owner = userId ?? null;
-      // Another member's globe: do not show the previous one while loading.
-      if (owner !== get().tripsOf) set({ trips: null, tripsOf: owner });
-      set({ tripsFailed: false });
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * The edits of one trip in flight. They reach the server one after the other, so each answer is the trip with
+ * every earlier edit applied; what is shown is the last answer plus the edits still waiting (`pending`).
+ */
+type Queue = { base: Trip; pending: { apply(t: Trip): Trip }[]; inFlight: number; tail: Promise<unknown> };
+
+export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
+  const d: Deps = { ...api, ...deps };
+  const queues = new Map<number, Queue>();
+
+  return createStore<AppState>((set, get) => {
+    const put = (trip: Trip) => {
+      const trips = get().trips;
+      if (trips?.some((t) => t.id === trip.id)) set({ trips: sortTrips(trips.map((t) => (t.id === trip.id ? trip : t))) });
+    };
+
+    /** Sends `request` after the trip's earlier edits; `apply` (if any) shows the edit before the answer. */
+    async function edit(tripId: number, apply: ((t: Trip) => Trip) | null, request: () => Promise<Trip>): Promise<Trip | null> {
+      const current = get().trips?.find((t) => t.id === tripId);
+      if (!current) return null;
+      let q = queues.get(tripId);
+      if (!q) { q = { base: current, pending: [], inFlight: 0, tail: Promise.resolve() }; queues.set(tripId, q); }
+      const entry = apply ? { apply } : null;
+      if (entry) { q.pending.push(entry); put(entry.apply(current)); }
+      q.inFlight++;
+      set((s) => ({ saving: s.saving + 1 }));
+      const run = q.tail.then(request);
+      q.tail = run.catch(() => {});
+      let answer: Trip | null = null;
       try {
-        const trips = await deps.trips(userId);
-        if (get().tripsOf === owner) set({ trips });
+        answer = await run;
+        q.base = answer;
       } catch (err) {
-        if (get().tripsOf !== owner) return;
-        set({ tripsFailed: true });
-        get().notify(err instanceof Error ? err.message : String(err));
+        get().notify(messageOf(err));
       }
-    },
-  }));
+      if (entry) q.pending.splice(q.pending.indexOf(entry), 1);
+      put(q.pending.reduce((t, p) => p.apply(t), q.base));
+      if (--q.inFlight === 0) queues.delete(tripId);
+      set((s) => ({ saving: s.saving - 1 }));
+      return answer;
+    }
+    const mapSteps = (fn: (steps: Step[]) => Step[]) => (t: Trip): Trip => ({ ...t, steps: fn(t.steps) });
+
+    return {
+      error: null,
+      notify: (message) => set({ error: message }),
+      clearError: () => set({ error: null }),
+
+      trips: null,
+      tripsOf: null,
+      tripsFailed: false,
+      async loadTrips(userId) {
+        const owner = userId ?? null;
+        // Another member's globe: do not show the previous one while loading.
+        if (owner !== get().tripsOf) set({ trips: null, tripsOf: owner });
+        set({ tripsFailed: false });
+        try {
+          const trips = await d.trips(userId);
+          if (get().tripsOf === owner) set({ trips });
+        } catch (err) {
+          if (get().tripsOf !== owner) return;
+          set({ tripsFailed: true });
+          get().notify(messageOf(err));
+        }
+      },
+
+      saving: 0,
+      async createTrip(b) {
+        try {
+          const trip = await d.createTrip(b);
+          const trips = get().trips;
+          if (trips && get().tripsOf === null) set({ trips: sortTrips([...trips, trip]) });
+          return trip;
+        } catch (err) {
+          get().notify(messageOf(err));
+          return null;
+        }
+      },
+      updateTrip: async (id, patch) => !!(await edit(id, (t) => ({ ...t, ...patch }), () => d.updateTrip(id, patch))),
+      async deleteTrip(id) {
+        try {
+          await d.deleteTrip(id);
+          set((s) => ({ trips: s.trips?.filter((t) => t.id !== id) ?? null }));
+          return true;
+        } catch (err) {
+          get().notify(messageOf(err));
+          return false;
+        }
+      },
+      addStep: (tripId, b) => edit(tripId, null, () => d.addStep(tripId, b)),
+      updateStep: async (tripId, stepId, patch) =>
+        !!(await edit(tripId, mapSteps((steps) => steps.map((s) => (s.id === stepId ? { ...s, ...patch } : s))), () => d.updateStep(stepId, patch))),
+      deleteStep: async (tripId, stepId) =>
+        !!(await edit(tripId, mapSteps((steps) => steps.filter((s) => s.id !== stepId)), () => d.deleteStep(stepId))),
+      reorderSteps: async (tripId, ids) => !!(await edit(
+        tripId,
+        mapSteps((steps) => [...steps].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))),
+        () => d.reorderSteps(tripId, ids),
+      )),
+    };
+  });
 }
 
 export const appStore = createAppStore();

@@ -34,13 +34,13 @@ type T = typeof M.fr;
 
 type Tab = { key: string; label: string; href: string; routes: Route['name'][] };
 const tabs = (t: T): Tab[] => [
-  { key: 'globe', label: t.globe, href: '#/', routes: ['home', 'trip'] },
+  { key: 'globe', label: t.globe, href: '#/', routes: ['home', 'trip', 'edit', 'new'] },
   { key: 'members', label: t.members, href: '#/members', routes: ['members'] },
 ];
 
-const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, members: t.members, settings: t.settings });
+const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, settings: t.settings });
 /** Screens drawn on the full-bleed globe: no page title, the tools float over the map. */
-const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip';
+const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip' || r.name === 'edit' || r.name === 'new';
 
 function Screen({ route }: { route: Route }) {
   switch (route.name) {

@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { Sheet, PEEK_PX, usePhone } from '../components/Sheet.tsx';
 import { count, yearOf } from '../format.ts';
-import { msgs, tr } from '../i18n.ts';
+import { stepName } from '../editing.ts';
+import { getLang, msgs, tr } from '../i18n.ts';
 import { Globe, type Focus } from '../map/Globe.tsx';
 import { go, useRoute } from '../nav.ts';
 import { appStore, useApp, useMe } from '../store.ts';
 import { useTheme } from '../theme.ts';
 import type { Step, Trip } from '../types.ts';
 import { statsOf } from '../../../server/src/stats.ts';
+import { NewTrip } from './NewTrip.tsx';
+import { TripEditor, type Placing } from './TripEditor.tsx';
 import { TripPanel } from './TripPanel.tsx';
 
 const M = msgs(
@@ -16,13 +19,19 @@ const M = msgs(
     title: 'Mon globe', panel: 'Voyages', loading: 'Chargement des voyages', failed: 'Les voyages n’ont pas pu être chargés.', retry: 'Réessayer',
     empty: 'Ton globe est vide pour l’instant.', hint: 'Ajoute un voyage : il sera tracé sur le globe.',
     countries: (_n: number) => 'pays', trips: (n: number) => (n > 1 ? 'voyages' : 'voyage'),
-    planned: 'prévu', newTrip: 'Voyage', soon: 'La création et la modification des voyages arrivent bientôt.', notFound: 'Ce voyage n’existe pas ou plus.',
+    planned: 'prévu', newTrip: 'Voyage', notFound: 'Ce voyage n’existe pas ou plus.',
+    pickNew: (n: number, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va l’étape ${n}.`,
+    pickMove: (name: string, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va « ${name} ».`,
+    cancel: 'Annuler',
   },
   {
     title: 'My globe', panel: 'Trips', loading: 'Loading trips', failed: 'The trips could not be loaded.', retry: 'Try again',
     empty: 'Your globe is empty for now.', hint: 'Add a trip: it will be drawn on the globe.',
     countries: (n) => (n === 1 ? 'country' : 'countries'), trips: (n) => (n === 1 ? 'trip' : 'trips'),
-    planned: 'planned', newTrip: 'Trip', soon: 'Creating and editing trips is coming soon.', notFound: 'This trip does not exist (any more).',
+    planned: 'planned', newTrip: 'Trip', notFound: 'This trip does not exist (any more).',
+    pickNew: (n, touch) => `${touch ? 'Tap' : 'Click on'} the globe where step ${n} goes.`,
+    pickMove: (name, touch) => `${touch ? 'Tap' : 'Click on'} the globe where “${name}” goes.`,
+    cancel: 'Cancel',
   },
 );
 type T = typeof M.fr;
@@ -72,7 +81,24 @@ function TripList({ trips, t, activeId, onHover }: { trips: Trip[]; t: T; active
   );
 }
 
-/** The Globe tab: one's trips drawn on the globe, the list (or the chosen trip) in the panel beside it. */
+/** Over the globe while placing a step: what to do, and a way out (Escape works too). */
+function PlaceHint({ text, onCancel }: { text: string; onCancel(): void }) {
+  const t = tr(M);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onCancel]);
+  return (
+    <div className="place-hint" role="status">
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="3" fill="currentColor" /><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+      <span>{text}</span>
+      <button type="button" className="btn btn-small" onClick={onCancel}>{t.cancel}</button>
+    </div>
+  );
+}
+
+/** The Globe tab: one's trips drawn on the globe, the list (or the chosen trip, or its editor) in the panel beside it. */
 export function Home() {
   const t = tr(M);
   const me = useMe();
@@ -81,38 +107,64 @@ export function Home() {
   const phone = usePhone();
   const trips = useApp((s) => s.trips);
   const failed = useApp((s) => s.tripsFailed);
-  const notify = useApp((s) => s.notify);
   const [tiles, setTiles] = useState<string | null | undefined>(undefined); // undefined: still asking
   const [hovered, setHovered] = useState<number | null>(null);
   const [step, setStep] = useState<{ tripId: number; id: number } | null>(null);
   const [focus, setFocus] = useState<Focus>(null);
+  // the editor's state that the globe also needs
+  const [placing, setPlacing] = useState<Placing | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [renameId, setRenameId] = useState<number | null>(null);
 
-  const selectedId = route.name === 'trip' ? route.id : null;
+  const selectedId = route.name === 'trip' || route.name === 'edit' ? route.id : null;
   const selected = trips?.find((x) => x.id === selectedId) ?? null;
+  const editing = route.name === 'edit' && selected !== null && selected.userId === me.userId ? selected : null;
+  const creating = route.name === 'new';
 
   useEffect(() => { appStore.getState().loadTrips(); }, []);
   useEffect(() => { loadTilesUrl().then(setTiles); }, []);
   // The route says which trip is open; the globe flies to it whenever it changes.
   useEffect(() => {
     setHovered(null);
+    setOpenId(null);
     if (selectedId !== null) setFocus({ tripId: selectedId });
   }, [selectedId]);
+  // Leaving the editor (or switching trips) ends placing.
+  useEffect(() => { setPlacing(null); }, [selectedId, route.name]);
 
   const inset = useMemo(() => (phone ? { bottom: PEEK_PX } : undefined), [phone]);
-  const showStep = (tripId: number, s: Step) => { setStep({ tripId, id: s.id }); setFocus({ lat: s.lat, lng: s.lng, zoom: STEP_ZOOM }); };
-  const soon = () => notify(t.soon);
+  const fly = (at: { lat: number; lng: number }) => setFocus({ lat: at.lat, lng: at.lng, zoom: STEP_ZOOM });
+  const showStep = (tripId: number, s: Step) => { setStep({ tripId, id: s.id }); fly(s); };
+  const openStep = (s: Step | null) => { setOpenId(s?.id ?? null); if (s) fly(s); };
+  const cancelPlacing = useCallback(() => setPlacing(null), []);
+
+  const pick = async (lat: number, lng: number) => {
+    const p = placing;
+    if (!editing || !p) return;
+    setPlacing(null);
+    const store = appStore.getState();
+    if (p.kind === 'move') { store.updateStep(editing.id, p.stepId, { lat, lng }); return; }
+    const updated = await store.addStep(editing.id, { name: stepName(editing.steps.length, getLang()), lat, lng });
+    const added = updated?.steps.at(-1);
+    if (added) { setOpenId(added.id); setRenameId(added.id); }
+  };
+  const movingName = placing?.kind === 'move' ? editing?.steps.find((s) => s.id === placing.stepId)?.name : undefined;
 
   let body;
-  if (selectedId !== null && trips) {
-    body = selected
-      ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onEdit={selected.userId === me.userId ? soon : undefined} />
-      : <div className="panel-empty"><p>{t.notFound}</p><a className="link" href="#/">{t.title}</a></div>;
+  if (creating) {
+    body = <NewTrip />;
+  } else if (selectedId !== null && trips) {
+    body = editing
+      ? <TripEditor trip={editing} placing={placing} onPlacing={setPlacing} onShowTrip={() => setFocus({ tripId: editing.id })} openId={openId} onOpen={openStep} renameId={renameId} onRenamed={() => setRenameId(null)} />
+      : selected
+        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onEdit={selected.userId === me.userId ? () => go(`#/trip/${selected.id}/edit`) : undefined} />
+        : <div className="panel-empty"><p>{t.notFound}</p><a className="link" href="#/">{t.title}</a></div>;
   } else {
     body = (
       <>
         <header className="panel-head">
           <h1>{t.title}</h1>
-          <button type="button" className="btn btn-small" onClick={soon}><span aria-hidden="true">+</span> {t.newTrip}</button>
+          <a className="btn btn-small" href="#/new"><span aria-hidden="true">+</span> {t.newTrip}</a>
         </header>
         {failed && !trips ? (
           <div className="panel-empty"><p>{t.failed}</p><button type="button" className="btn btn-quiet" onClick={() => appStore.getState().loadTrips()}>{t.retry}</button></div>
@@ -130,19 +182,29 @@ export function Home() {
     );
   }
 
+  // On a phone the editor needs room: the sheet rises for it, and lowers while a step is being placed on the globe.
+  const lowerKey = `${selectedId}:${placing ? 'placing' : ''}`;
+  const raiseKey = (editing || creating) && !placing ? `${route.name}:${selectedId}` : null;
+
   return (
-    <div className="home">
-      <Sheet phone={phone} lowerKey={selectedId} label={selected?.title ?? t.panel}>{body}</Sheet>
+    <div className="home" data-placing={placing ? 'true' : undefined}>
+      <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? t.panel}>{body}</Sheet>
       {tiles !== undefined ? (
         <Globe
           trips={trips ?? []} selectedId={selectedId ?? hovered} theme={theme} tilesUrl={tiles} focus={focus} inset={inset}
+          onPick={placing && editing ? pick : undefined}
           onSelectTrip={(id) => go(`#/trip/${id}`)}
           onSelectStep={(tripId, id) => {
             const s = trips?.find((x) => x.id === tripId)?.steps.find((x) => x.id === id);
             if (tripId !== selectedId) { setStep({ tripId, id }); go(`#/trip/${tripId}`); } // the route change flies to the whole trip
+            else if (s && editing) openStep(s);
             else if (s) showStep(tripId, s);
           }}
-        />
+        >
+          {placing && editing && (
+            <PlaceHint onCancel={cancelPlacing} text={placing.kind === 'new' ? t.pickNew(editing.steps.length + 1, phone) : t.pickMove(movingName ?? '', phone)} />
+          )}
+        </Globe>
       ) : <div className="globe" />}
     </div>
   );

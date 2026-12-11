@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import type { Step, Trip } from '../types.ts';
-import { countryTints, tripsToGeoJSON } from './layers.ts';
+import { countryTints, stepZones, tripsToGeoJSON, ZONE_DEG } from './layers.ts';
 
 const step = (id: number, name: string, lat: number, lng: number, countryCode: string | null): Step => ({ id, name, lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '' });
 const trip = (id: number, state: Trip['state'], steps: Step[]): Trip => ({ id, userId: 1, title: `Trip ${id}`, startDate: null, endDate: null, state, notePublic: '', steps });
@@ -30,4 +30,27 @@ test('points carry step properties; lines are MultiLineStrings of great-circle l
 test('countryTints ignores planned trips, null codes and counts ongoing ones', () => {
   const O = trip(4, 'ongoing', [step(30, 'Sea', 0, 0, null), step(31, 'Rome', 41.9, 12.5, 'IT')]);
   expect(countryTints([B, O]).visited).toEqual(['IT']);
+});
+
+describe('stepZones', () => {
+  test('nothing to hide without steps', () => {
+    expect(stepZones([])).toBeNull();
+  });
+  test('a small box around each step, wider in longitude far from the equator', () => {
+    const z = stepZones([{ lat: 0, lng: 10 }, { lat: 60, lng: -20 }])!;
+    expect(z.type).toBe('MultiPolygon');
+    expect(z.coordinates).toHaveLength(2);
+    const [[ring]] = z.coordinates;
+    expect(ring).toHaveLength(5);
+    expect(ring[0]).toEqual(ring[4]);
+    const xs = (i: number) => z.coordinates[i][0].map((p) => p[0]);
+    const ys = (i: number) => z.coordinates[i][0].map((p) => p[1]);
+    expect(Math.min(...ys(0))).toBeCloseTo(-ZONE_DEG);
+    expect(Math.max(...xs(0)) - Math.min(...xs(0))).toBeCloseTo(2 * ZONE_DEG);
+    expect(Math.max(...xs(1)) - Math.min(...xs(1))).toBeCloseTo(4 * ZONE_DEG); // cos 60° = 1/2
+  });
+  test('stays on the map near the poles and the date line', () => {
+    const z = stepZones([{ lat: 89.99, lng: 179.99 }])!;
+    for (const [x, y] of z.coordinates[0][0]) { expect(Math.abs(x)).toBeLessThanOrEqual(180); expect(Math.abs(y)).toBeLessThanOrEqual(90); }
+  });
 });

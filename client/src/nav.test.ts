@@ -10,9 +10,17 @@ describe('parse', () => {
   test('a trip by id', () => {
     expect(parse('#/trip/12')).toEqual({ name: 'trip', id: 12 });
   });
+  test('editing a trip', () => {
+    expect(parse('#/trip/12/edit')).toEqual({ name: 'edit', id: 12 });
+    expect(parse('#/trip/12/other')).toEqual({ name: 'trip', id: 12 });
+  });
+  test('a new trip', () => {
+    expect(parse('#/new')).toEqual({ name: 'new' });
+  });
   test('a malformed trip id falls back to the globe', () => {
     expect(parse('#/trip/abc')).toEqual({ name: 'home' });
     expect(parse('#/trip/')).toEqual({ name: 'home' });
+    expect(parse('#/trip/abc/edit')).toEqual({ name: 'home' });
   });
   test('members and settings', () => {
     expect(parse('#/members')).toEqual({ name: 'members' });

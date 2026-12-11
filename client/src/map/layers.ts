@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection, MultiLineString, Point } from 'geojson';
+import type { Feature, FeatureCollection, MultiLineString, MultiPolygon, Point } from 'geojson';
 import type { Trip } from '../types.ts';
 import { greatCircle } from './arcs.ts';
 
@@ -36,4 +36,24 @@ export function countryTints(trips: Trip[]): { visited: string[] } {
     for (const s of t.steps) if (s.countryCode) visited.add(s.countryCode);
   }
   return { visited: [...visited] };
+}
+
+/** Half the side of the box around a step in which the base map's own place labels are hidden, in degrees of latitude. */
+export const ZONE_DEG = 0.15;
+
+/**
+ * Boxes around the given steps (about 17 km each way), so the base map's label for the same city
+ * ("Lisboa") does not sit on the step's own name ("Lisbon"). `null` without steps.
+ */
+export function stepZones(steps: { lat: number; lng: number }[]): MultiPolygon | null {
+  if (!steps.length) return null;
+  const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+  return {
+    type: 'MultiPolygon',
+    coordinates: steps.map(({ lat, lng }) => {
+      const dx = ZONE_DEG / Math.max(0.05, Math.cos((lat * Math.PI) / 180));
+      const [w, e, s, n] = [clamp(lng - dx, 180), clamp(lng + dx, 180), clamp(lat - ZONE_DEG, 90), clamp(lat + ZONE_DEG, 90)];
+      return [[[w, s], [e, s], [e, n], [w, n], [w, s]]];
+    }),
+  };
 }
