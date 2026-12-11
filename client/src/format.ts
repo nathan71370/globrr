@@ -1,0 +1,23 @@
+// Dates and numbers written for the current language (fr-FR / en-GB, see i18n.ts).
+import { locale } from './i18n.ts';
+
+/** `YYYY-MM-DD` read as a calendar day, whatever the device time zone. */
+const day = (s: string): Date => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+};
+const dayFmt = (loc: string) => new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** "3 – 17 mars 2025", "28 Feb – 3 Mar 2025", or a single day; `null` without any date. */
+export function dateRange(start: string | null, end: string | null, loc = locale()): string | null {
+  const a = start ?? end;
+  if (!a) return null;
+  const b = start && end ? end : a;
+  return a === b ? dayFmt(loc).format(day(a)) : dayFmt(loc).formatRange(day(a), day(b));
+}
+
+/** Whole numbers with the language's thousands separator: "48 200" / "48,200". */
+export const count = (n: number, loc = locale()): string => new Intl.NumberFormat(loc, { maximumFractionDigits: 0 }).format(n);
+
+/** The year of a `YYYY-MM-DD` date. */
+export const yearOf = (date: string): string => date.slice(0, 4);

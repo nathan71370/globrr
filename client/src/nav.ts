@@ -1,12 +1,19 @@
 import { useSyncExternalStore } from 'react';
 
-export type Route = { name: 'home' } | { name: 'members' } | { name: 'settings' };
+export type Route =
+  | { name: 'home' }
+  | { name: 'trip'; id: number }
+  | { name: 'members' }
+  | { name: 'settings' };
+
+const num = (s: string | undefined): number | null => (s && /^\d+$/.test(s) ? Number(s) : null);
 
 export function parse(hash: string): Route {
-  const [, a] = hash.replace(/^#/, '').split('/');
+  const [, a, b] = hash.replace(/^#/, '').split('/');
   switch (a) {
-    case 'membres': return { name: 'members' };
-    case 'reglages': return { name: 'settings' };
+    case 'trip': { const id = num(b); return id === null ? { name: 'home' } : { name: 'trip', id }; }
+    case 'members': return { name: 'members' };
+    case 'settings': return { name: 'settings' };
     default: return { name: 'home' };
   }
 }

@@ -5,7 +5,7 @@ const M = msgs(
   { network: 'Connexion impossible. Vérifie ton réseau.', error: (status: number) => `Erreur ${status}` },
   { network: 'Could not connect. Check your network.', error: (status) => `Error ${status}` },
 );
-import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary } from './types.ts';
+import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary, Trip } from './types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -50,5 +50,8 @@ export const api = {
   changePassword: (current: string, next: string) => call<{ ok: true }>('POST', '/api/auth/password', { current, next }),
   accounts: async (): Promise<MemberSummary[]> => (await call<{ accounts: { userId: number; pseudo: string }[] }>('GET', '/api/local/accounts')).accounts.map((a) => ({ ...a, avatarUrl: null })),
   members: async (): Promise<MemberSummary[]> => (await call<{ members: MemberEntry[] }>('GET', '/api/members')).members,
+  trips: async (userId?: number): Promise<Trip[]> => (await call<{ trips: Trip[] }>('GET', `/api/trips${userId ? `?user=${userId}` : ''}`)).trips,
 };
+/** The bundled country outlines (GeoJSON), loaded by the map itself. */
+export const COUNTRIES_URL = '/api/countries.geojson';
 export type Api = typeof api;

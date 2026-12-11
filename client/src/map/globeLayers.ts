@@ -1,0 +1,123 @@
+// What Globrr draws on top of the base map: the countries (bundled outlines, so they do not depend
+// on the tile server) and the trips. Everything here is lost when the style is replaced (theme switch),
+// so `installLayers` is called again on every `style.load`.
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibre } from 'maplibre-gl';
+import type { FeatureCollection } from 'geojson';
+import type { Trip } from '../types.ts';
+import { countryTints, tripsToGeoJSON } from './layers.ts';
+import { PALETTE } from './style.ts';
+
+export type Theme = 'light' | 'dark';
+
+/** The one colour of the app: the selected trip. Same values as --score / --score-ink in index.css. */
+const ACCENT = '#f5b921';
+const ACCENT_INK = '#2a1f00';
+
+const INK = {
+  light: { ...PALETTE.light, route: '#0a0a0a', planned: '#666666', dot: '#ffffff', hatch: [10, 10, 10, 120], casing: '#ffffff', halo: '#ffffff' },
+  dark: { ...PALETTE.dark, route: '#ffffff', planned: '#a3a3a3', dot: '#000000', hatch: [255, 255, 255, 110], casing: '#000000', halo: '#000000' },
+} as const;
+
+const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
+const HATCH = 'globrr-hatch';
+/** Layer ids the map listens to for clicks, top first. */
+export const DOT_LAYERS = ['sel-dots', 'trip-dots'];
+export const LINE_LAYERS = ['sel-line', 'sel-line-planned', 'trip-lines', 'trip-lines-planned'];
+
+/** Pencil hatching for visited countries: thin diagonal strokes, drawn at twice the pixel density. */
+function hatch(rgba: readonly number[]): { width: number; height: number; data: Uint8Array } {
+  const size = 12;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // One stroke per tile along x + y = size, 2 device pixels wide; it tiles seamlessly.
+      const d = (x + y) % size;
+      if (d === 0 || d === size - 1) data.set(rgba, (y * size + x) * 4);
+    }
+  }
+  return { width: size, height: size, data };
+}
+
+const width = (base: number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], 1, base, 6, base * 1.4];
+
+/** Adds the countries and trips sources and layers to the current style. */
+export function installLayers(map: MapLibre, theme: Theme): void {
+  const c = INK[theme];
+  if (!map.hasImage(HATCH)) map.addImage(HATCH, hatch(c.hatch), { pixelRatio: 2 });
+  map.addSource('countries', { type: 'geojson', data: EMPTY });
+  map.addSource('trip-lines', { type: 'geojson', data: EMPTY });
+  map.addSource('trip-points', { type: 'geojson', data: EMPTY });
+
+  // Countries: above the water, under the borders, roads and labels of the tiles.
+  const under = map.getLayer('boundary-country') ? 'boundary-country' : undefined;
+  // Plain land, only shown when the tiles are unreachable (the background then turns to water).
+  map.addLayer({ id: 'countries-land', type: 'fill', source: 'countries', layout: { visibility: 'none' }, paint: { 'fill-color': c.land } }, under);
+  map.addLayer({
+    id: 'countries-visited', type: 'fill', source: 'countries', filter: ['in', ['get', 'code'], ['literal', []]],
+    paint: { 'fill-pattern': HATCH, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 1, 8, 0.45] },
+  }, under);
+  map.addLayer({ id: 'countries-outline', type: 'line', source: 'countries', layout: { visibility: 'none' }, paint: { 'line-color': c.border, 'line-width': 0.6 } }, under);
+
+  // Trips, on top of everything. The selected one is drawn last, in the accent colour.
+  const notSel: ExpressionSpecification = ['!', ['get', 'selected']];
+  const sel: ExpressionSpecification = ['get', 'selected'];
+  const done: ExpressionSpecification = ['!', ['get', 'planned']];
+  const planned: ExpressionSpecification = ['get', 'planned'];
+  const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
+  map.addLayer({ id: 'trip-lines', type: 'line', source: 'trip-lines', filter: ['all', notSel, done], layout: round, paint: { 'line-color': c.route, 'line-width': width(2) } });
+  map.addLayer({ id: 'trip-lines-planned', type: 'line', source: 'trip-lines', filter: ['all', notSel, planned], layout: { 'line-join': 'round' }, paint: { 'line-color': c.planned, 'line-width': width(2), 'line-dasharray': [2, 2] } });
+  map.addLayer({
+    id: 'trip-dots', type: 'circle', source: 'trip-points', filter: notSel,
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 3, 6, 4.5],
+      'circle-color': c.dot,
+      'circle-stroke-color': ['case', planned, c.planned, c.route],
+      'circle-stroke-width': 1.5,
+      'circle-pitch-alignment': 'viewport',
+    },
+  });
+  map.addLayer({ id: 'sel-casing', type: 'line', source: 'trip-lines', filter: sel, layout: round, paint: { 'line-color': c.casing, 'line-width': width(6) } });
+  map.addLayer({ id: 'sel-line', type: 'line', source: 'trip-lines', filter: ['all', sel, done], layout: round, paint: { 'line-color': ACCENT, 'line-width': width(3) } });
+  map.addLayer({ id: 'sel-line-planned', type: 'line', source: 'trip-lines', filter: ['all', sel, planned], layout: { 'line-join': 'round' }, paint: { 'line-color': ACCENT, 'line-width': width(3), 'line-dasharray': [1.5, 1.5] } });
+  map.addLayer({
+    id: 'sel-dots', type: 'circle', source: 'trip-points', filter: sel,
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 4.5, 6, 6.5],
+      'circle-color': ACCENT,
+      'circle-stroke-color': theme === 'light' ? ACCENT_INK : c.casing,
+      'circle-stroke-width': 2,
+      'circle-pitch-alignment': 'viewport',
+    },
+  });
+  map.addLayer({
+    id: 'sel-names', type: 'symbol', source: 'trip-points', filter: sel, minzoom: 2.5,
+    layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12.5, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
+    paint: { 'text-color': c.route, 'text-halo-color': c.halo, 'text-halo-width': 1.6 },
+  });
+}
+
+/** Feeds the trips (and the countries they tint) to the layers added by `installLayers`. */
+export function showTrips(map: MapLibre, trips: Trip[], selectedId: number | null): void {
+  const { lines, points } = tripsToGeoJSON(trips, selectedId);
+  (map.getSource('trip-lines') as GeoJSONSource | undefined)?.setData(lines);
+  (map.getSource('trip-points') as GeoJSONSource | undefined)?.setData(points);
+  if (map.getLayer('countries-visited')) map.setFilter('countries-visited', ['in', ['get', 'code'], ['literal', countryTints(trips).visited]]);
+  // With a trip selected, the others step back.
+  const dim = selectedId !== null && trips.some((t) => t.id === selectedId);
+  for (const id of ['trip-lines', 'trip-lines-planned']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', dim ? 0.3 : 1);
+  if (map.getLayer('trip-dots')) {
+    map.setPaintProperty('trip-dots', 'circle-opacity', dim ? 0.3 : 1);
+    map.setPaintProperty('trip-dots', 'circle-stroke-opacity', dim ? 0.3 : 1);
+  }
+}
+
+export function showCountries(map: MapLibre, data: FeatureCollection): void {
+  (map.getSource('countries') as GeoJSONSource | undefined)?.setData(data);
+}
+
+/** Without tiles there is no water layer: the background becomes the sea and the bundled countries the land. */
+export function showTilesDown(map: MapLibre, theme: Theme, down: boolean): void {
+  const c = INK[theme];
+  if (map.getLayer('background')) map.setPaintProperty('background', 'background-color', down ? c.water : c.land);
+  for (const id of ['countries-land', 'countries-outline']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', down ? 'visible' : 'none');
+}

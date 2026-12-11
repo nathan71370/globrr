@@ -1,5 +1,5 @@
-/* Globrr. Les jaquettes portent la couleur ; l'interface reste en retrait.
-   Un seul élément marqué : la pastille de note, façon étiquette collée sur la boîte. */
+/* Globrr. The globe is the hero; panels stay quiet, in neutral black and white.
+   One coloured element only: the selected trip (its route, its steps, its row, its sticker), in --score. */
 :root {
   --paper: #ffffff;
   --surface: #f3f3f3;
@@ -10,6 +10,8 @@
   --action: #0a0a0a;
   --on-action: #ffffff;
   --danger: #b3261e;
+  --score: #f5b921;
+  --score-ink: #2a1f00;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.12);
   --display: 'Bricolage Grotesque Variable', 'Figtree Variable', system-ui, sans-serif;
   --body: 'Figtree Variable', system-ui, sans-serif;
@@ -55,13 +57,10 @@ img { display: block; max-width: 100%; }
 a.nav-me:hover, a.nav-me[aria-current='page'] { color: var(--ink); background: var(--surface); }
 .nav-me img, .avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
 .avatar { display: grid; place-items: center; background: var(--sunk); color: var(--ink); font: 700 13px var(--display); }
-.avatar-lg { width: 44px; height: 44px; font-size: 18px; }
 
 .main { overflow-y: auto; padding: 28px clamp(16px, 3vw, 40px) 48px; }
 .top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 20px; }
 .top h1 { font: 800 clamp(26px, 3.2vw, 36px)/1.05 var(--display); letter-spacing: -0.03em; font-stretch: 85%; }
-.pill { padding: 5px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 13px; }
-.pill:hover { border-color: var(--ink); }
 
 /* ---- clair / sombre ---- */
 .theme-toggle { margin-left: auto; align-self: center; display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); }
@@ -86,11 +85,9 @@ a.nav-me:hover, a.nav-me[aria-current='page'] { color: var(--ink); background: v
 /* ---- fields ---- */
 .field, .textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .field::placeholder, .textarea::placeholder { color: var(--muted); }
-.filters-row { display: flex; gap: 10px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; font-size: 13.5px; font-weight: 500; color: var(--muted); }
 .chip:hover { color: var(--ink); border-color: var(--muted); }
 .chip[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.count { color: var(--muted); font-size: 13.5px; }
 .link { padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; font-size: 14px; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
 .link:hover { text-decoration-color: currentColor; }
 .danger { color: var(--danger); }
@@ -134,9 +131,6 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .members .avatar { width: 44px; height: 44px; font-size: 18px; }
 .member-name { font: 700 18px/1.2 var(--display); }
 
-/* ---- home: the globe fills the main area ---- */
-.globe-stage { display: grid; place-items: center; min-height: 50vh; }
-
 /* ---- connexion (comptes tenus par Globrr) ---- */
 .signin { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; padding: 16px; }
 .signin .theme-toggle { justify-self: end; }
@@ -156,3 +150,95 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .lang-switch { display: flex; gap: 6px; }
 .signin-tools { display: flex; gap: 10px; align-items: center; justify-self: end; }
 .signin-tools .theme-toggle { margin-left: 0; }
+
+/* ---- globe screens: the map fills the main area, the panel sits beside it ---- */
+.main-globe { position: relative; padding: 0; overflow: hidden; }
+.map-tools { position: absolute; z-index: 5; top: 16px; right: 16px; }
+.map-tools .chip, .map-tools .theme-toggle { background: var(--paper); }
+.map-tools .chip[aria-pressed='true'] { background: var(--ink); }
+.home { --peek: 168px; /* = PEEK_PX in Sheet.tsx */ display: grid; grid-template-columns: 372px minmax(0, 1fr); height: 100%; }
+.panel { display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-right: 1px solid var(--line); }
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 24px 24px; scrollbar-width: thin; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.panel-head h1 { font: 800 clamp(26px, 3.2vw, 34px)/1.05 var(--display); letter-spacing: -0.03em; font-stretch: 85%; }
+.panel-empty { display: grid; gap: 10px; justify-items: start; padding: 28px 0; }
+.panel-loading { padding: 28px 0; }
+.btn-small { padding: 7px 14px; font-size: 14px; }
+
+.stats { display: flex; flex-wrap: wrap; align-items: baseline; margin: 14px 0 18px; color: var(--muted); font-size: 14px; }
+.stats span + span::before { content: '·'; margin: 0 9px; }
+.stats b { margin-right: 3px; color: var(--ink); font: 800 21px/1 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+.trips { display: grid; margin: 0 -12px; }
+.trip-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; }
+.trip-row:hover { background: var(--surface); }
+.trip-marker { color: var(--ink); fill: currentColor; overflow: visible; transition: color 0.15s; }
+.trip-row[data-planned='true'] .trip-marker { color: var(--muted); }
+/* the trip under the pointer is the one lit on the globe */
+.trip-row:hover .trip-marker, .trip-row:focus-visible .trip-marker { color: var(--score); }
+.trip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.trip-year { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+
+/* ---- one trip ---- */
+.trip-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 18px; }
+.back { display: inline-flex; align-items: center; gap: 4px; margin-left: -4px; color: var(--muted); font-weight: 600; font-size: 14px; }
+.back:hover { color: var(--ink); }
+.trip-head h2 { margin: 12px 0 6px; font: 800 30px/1.05 var(--display); letter-spacing: -0.03em; font-stretch: 85%; overflow-wrap: anywhere; }
+/* the sticker: the one hand-placed touch of the design */
+.sticker { display: inline-block; padding: 4px 10px 5px; border-radius: 8px 8px 8px 3px; background: var(--score); color: var(--score-ink); font: 700 13px/1 var(--display); transform: rotate(-3deg); }
+.trip-when { font-weight: 600; }
+.trip-figures { margin-top: 2px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.trip-note { margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; }
+.trip-route { margin-top: 22px; }
+.empty-steps { padding: 4px 0; }
+
+.route { display: grid; padding: 0; list-style: none; }
+.route li { position: relative; padding-bottom: 6px; }
+/* the thread between two steps */
+.route li:not(:last-child)::before { content: ''; position: absolute; left: 12px; top: 34px; bottom: -6px; border-left: 2px solid var(--line); }
+.route-step { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 14px; align-items: center; width: 100%; padding: 6px 0; border: 0; background: none; text-align: left; }
+.route-n { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); font: 700 12px/1 var(--display); font-variant-numeric: tabular-nums; }
+.route-name { font-weight: 600; overflow-wrap: anywhere; }
+.route-when { color: var(--muted); font-size: 13.5px; }
+.route-step:hover .route-name { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.route li[aria-current='true'] .route-n { border-color: var(--score-ink); background: var(--score); color: var(--score-ink); }
+.route-note { margin: 0 0 6px 40px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- the globe ---- */
+.globe { position: relative; min-width: 0; min-height: 0; background: var(--paper); }
+/* more specific than MapLibre’s own .maplibregl-map { position: relative } */
+.globe .globe-map { position: absolute; inset: 0; }
+.globe-map:focus-visible { outline-offset: -2px; }
+.globe-notice { position: absolute; z-index: 2; left: 16px; bottom: 16px; max-width: min(340px, calc(100% - 32px)); padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--muted); font-size: 13px; }
+.globe .maplibregl-ctrl.maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--paper) 85%, transparent); color: var(--muted); font: 11px/1.4 var(--body); }
+.globe .maplibregl-ctrl-attrib a { color: inherit; }
+.globe .maplibregl-ctrl-attrib.maplibregl-compact { border-radius: 12px; }
+:root[data-theme='dark'] .globe .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
+/* ---- phone: the panel becomes a bottom sheet over the globe ---- */
+@media (max-width: 760px) {
+  .home { display: block; position: relative; }
+  .home > .globe { position: absolute; inset: 0; }
+  .map-tools { top: 12px; right: 12px; }
+  .sheet-phone {
+    position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; height: calc(100% - 64px);
+    border-right: 0; border-radius: 20px 20px 0 0; box-shadow: 0 -1px 0 var(--line), 0 -10px 30px rgb(0 0 0 / 0.12);
+    transform: translateY(calc(100% - var(--peek))); transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .sheet-phone[data-open='true'] { transform: none; }
+  .sheet-handle { flex: none; display: grid; place-items: center; width: 100%; height: 26px; padding: 0; border: 0; background: none; touch-action: none; cursor: grab; }
+  .sheet-handle span { width: 40px; height: 5px; border-radius: 999px; background: var(--line); }
+  /* lowered: what goes below the peek edge fades out instead of being cut mid-line */
+  .sheet-phone .panel-body { padding: 2px 18px 18px; overflow: hidden; mask-image: linear-gradient(to bottom, #000 calc(var(--peek) - 64px), transparent calc(var(--peek) - 30px)); }
+  .sheet-phone[data-open='true'] .panel-body { mask-image: none; }
+  .sheet-phone[data-open='true'] .panel-body { overflow-y: auto; }
+  .sheet-phone .panel-head h1 { font-size: 26px; }
+  .sheet-phone .stats { margin: 10px 0 12px; }
+  .sheet-phone .trip-bar { margin-bottom: 8px; }
+  .sheet-phone .trip-head h2 { font-size: 26px; margin-top: 8px; }
+  .home .maplibregl-ctrl-bottom-right, .home .maplibregl-ctrl-bottom-left { bottom: var(--peek); }
+  .globe-notice { top: 60px; bottom: auto; left: 12px; max-width: calc(100% - 24px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-phone, .trip-marker { transition: none; }
+}

@@ -8,6 +8,7 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': 'http://localhost:3009' },
   },
-  build: { sourcemap: false },
+  // MapLibre alone weighs about 1 MB minified; the globe is the home screen, so it is not split off.
+  build: { sourcemap: false, chunkSizeWarningLimit: 1400 },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

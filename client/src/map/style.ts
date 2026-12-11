@@ -1,9 +1,9 @@
 import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 
 // Neutral greys only, the same ones as the design tokens in index.css (paper, surface, sunk, line, muted, ink).
-const PALETTE = {
-  light: { land: '#f3f3f3', water: '#e1e1e1', border: '#bdbdbd', road: '#dcdcdc', label: '#666666', halo: '#ffffff', sky: '#ffffff', horizon: '#e8e8e8' },
-  dark: { land: '#1a1a1a', water: '#000000', border: '#3d3d3d', road: '#2b2b2b', label: '#a3a3a3', halo: '#000000', sky: '#000000', horizon: '#141414' },
+export const PALETTE = {
+  light: { land: '#f3f3f3', water: '#d6d6d6', border: '#bdbdbd', road: '#dcdcdc', label: '#666666', halo: '#ffffff', sky: '#ffffff', horizon: '#e8e8e8' },
+  dark: { land: '#242424', water: '#0e0e0e', border: '#3d3d3d', road: '#2b2b2b', label: '#a3a3a3', halo: '#000000', sky: '#000000', horizon: '#141414' },
 };
 
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';

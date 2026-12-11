@@ -34,11 +34,13 @@ type T = typeof M.fr;
 
 type Tab = { key: string; label: string; href: string; routes: Route['name'][] };
 const tabs = (t: T): Tab[] => [
-  { key: 'globe', label: t.globe, href: '#/', routes: ['home'] },
-  { key: 'members', label: t.members, href: '#/membres', routes: ['members'] },
+  { key: 'globe', label: t.globe, href: '#/', routes: ['home', 'trip'] },
+  { key: 'members', label: t.members, href: '#/members', routes: ['members'] },
 ];
 
-const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, members: t.members, settings: t.settings });
+const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, members: t.members, settings: t.settings });
+/** Screens drawn on the full-bleed globe: no page title, the tools float over the map. */
+const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip';
 
 function Screen({ route }: { route: Route }) {
   switch (route.name) {
@@ -75,16 +77,18 @@ export function App() {
               <li key={tab.key}><a href={tab.href} aria-current={tab.routes.includes(route.name) ? 'page' : undefined}><Icon name={tab.key} /><span>{tab.label}</span></a></li>
             ))}
           </ul>
-          <a className="nav-me" href="#/reglages" aria-current={route.name === 'settings' ? 'page' : undefined} aria-label={t.settingsOf(me.pseudo)}>
+          <a className="nav-me" href="#/settings" aria-current={route.name === 'settings' ? 'page' : undefined} aria-label={t.settingsOf(me.pseudo)}>
             {me.avatarUrl ? <img src={me.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{me.pseudo.slice(0, 1).toUpperCase()}</span>}
             <span>{me.pseudo}</span>
           </a>
         </nav>
-        <main className="main">
-          <header className="top">
-            <h1>{titles(t)[route.name]}</h1>
-            <div className="top-tools"><LangSwitch /><ThemeToggle /></div>
-          </header>
+        <main className={onGlobe(route) ? 'main main-globe' : 'main'}>
+          {onGlobe(route) ? <div className="top-tools map-tools"><LangSwitch /><ThemeToggle /></div> : (
+            <header className="top">
+              <h1>{titles(t)[route.name]}</h1>
+              <div className="top-tools"><LangSwitch /><ThemeToggle /></div>
+            </header>
+          )}
           <Screen route={route} />
         </main>
         <Notices />
