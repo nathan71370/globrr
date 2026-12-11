@@ -20,10 +20,19 @@ export class BlockedAddress extends Error {
 
 export type SafeFetch = (
   url: string,
-  init?: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; maxBytes?: number; redirect?: 'follow' | 'manual' },
+  init?: {
+    method?: 'GET' | 'POST';
+    headers?: Record<string, string>;
+    body?: string;
+    maxBytes?: number;
+    redirect?: 'follow' | 'manual';
+    /** a longer (or shorter) limit for this call than the default, at most MAX_TIMEOUT_MS */
+    timeoutMs?: number;
+  },
 ) => Promise<Response>;
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+const MAX_TIMEOUT_MS = 90_000;
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
@@ -245,7 +254,8 @@ export function createSafeFetch(opts: {
 
   return async (input, init = {}) => {
     const maxBytes = init.maxBytes ?? DEFAULT_MAX_BYTES;
-    const signal = AbortSignal.timeout(timeoutMs);
+    const limit = typeof init.timeoutMs === 'number' && init.timeoutMs > 0 ? Math.min(init.timeoutMs, MAX_TIMEOUT_MS) : timeoutMs;
+    const signal = AbortSignal.timeout(limit);
     let method: string = init.method ?? 'GET';
     let body = init.body;
     const headers = new Headers();

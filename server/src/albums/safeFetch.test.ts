@@ -117,3 +117,10 @@ test('the real transport connects to the address that was checked, not to a fres
     server.close();
   }
 });
+test('a call may ask for a longer time limit, within a ceiling', async () => {
+  const hang = ((_u: any, init: any) => new Promise((_r, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))))) as any;
+  const f = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], timeoutMs: 20, fetch: hang });
+  const t0 = Date.now();
+  await assert.rejects(f('https://ok.example.com/a', { timeoutMs: 120 }));
+  assert.ok(Date.now() - t0 >= 100, 'waited for the longer limit');
+});
