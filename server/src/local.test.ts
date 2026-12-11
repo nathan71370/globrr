@@ -225,3 +225,10 @@ test('mode sans compte : un seul utilisateur, admin, toujours connecté', async 
   assert.deepEqual((await b.get('/api/auth/state')).body, { mode: 'none' });
   assert.equal((await b.post('/api/auth/signup', { pseudo: 'Camille', password: 'correct horse' })).status, 404);
 });
+
+test('the admin lists every local account, even without a trip; a member cannot', async () => {
+  const s = setup();
+  const { admin, friend } = await group(s);
+  assert.deepEqual((await admin.get('/api/local/accounts')).body, { accounts: [{ userId: 1, pseudo: 'Camille' }, { userId: 2, pseudo: 'Sacha' }] });
+  assert.equal((await friend.get('/api/local/accounts')).status, 403);
+});

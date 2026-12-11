@@ -48,6 +48,7 @@ export const api = {
   logout: () => call<{ ok: true }>('POST', '/api/auth/logout', {}),
   createInvite: (userId?: number) => call<{ token: string; expiresAt: number }>('POST', '/api/auth/invites', userId ? { userId } : {}),
   changePassword: (current: string, next: string) => call<{ ok: true }>('POST', '/api/auth/password', { current, next }),
+  accounts: async (): Promise<MemberSummary[]> => (await call<{ accounts: { userId: number; pseudo: string }[] }>('GET', '/api/local/accounts')).accounts.map((a) => ({ ...a, avatarUrl: null })),
   members: async (): Promise<MemberSummary[]> => (await call<{ members: MemberEntry[] }>('GET', '/api/members')).members,
 };
 export type Api = typeof api;

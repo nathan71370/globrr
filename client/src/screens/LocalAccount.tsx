@@ -66,7 +66,7 @@ export function LocalAccount() {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
-  useEffect(() => { if (me.isAdmin) api.members().then(setMembers).catch(() => {}); }, [me.isAdmin]);
+  useEffect(() => { if (me.isAdmin) api.accounts().then(setMembers).catch(() => {}); }, [me.isAdmin]);
 
   const make = async (label: string, userId?: number) => {
     setInviteError(null);

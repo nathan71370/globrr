@@ -182,6 +182,13 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
     },
 
     privateRoutes(app, viewerOf) {
+      // Every account, trips or not: members without a trip are hidden from /api/members.
+      app.get('/api/local/accounts', (c) => {
+        if (!viewerOf(c).isAdmin) return fail(c, 403, 'admin_requis', m('Réservé aux admins.', 'Admins only.'));
+        const rows = db.prepare('SELECT id, pseudo FROM users').all() as { id: number; pseudo: string }[];
+        const accounts = rows.map((r) => ({ userId: r.id, pseudo: r.pseudo })).sort((a, b) => a.pseudo.localeCompare(b.pseudo, 'fr'));
+        return c.json({ accounts });
+      });
       // Sans userId : invitation à rejoindre. Avec : lien pour que ce membre choisisse un nouveau mot de passe.
       app.post('/api/auth/invites', async (c) => {
         const me = viewerOf(c);
