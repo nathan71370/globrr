@@ -17,14 +17,17 @@ import { authModeFrom } from './mode.ts';
 
 export const DEMO_PASSWORD = 'globrr-demo';
 
-type Stop = { name: string; lat: number; lng: number; arrive?: number; leave?: number; note?: string };
-type Demo = { owner: 1 | 2 | 3; title: string; start?: number; end?: number; note?: string; stops: Stop[] };
+type Stop = { name: string; lat: number; lng: number; arrive?: number; leave?: number; note?: string; album?: string };
+type Demo = { owner: 1 | 2 | 3; title: string; start?: number; end?: number; note?: string; album?: string; stops: Stop[] };
+
+// Album links that open a page only (no provider Globrr reads): the feature shows without reaching any server.
+const DEMO_ALBUM = 'https://photos.example.com/share/demo';
 
 // Offsets are days from today.
 const TRIPS: Demo[] = [
-  { owner: 1, title: 'Cherry blossoms and the West Coast', start: -245, end: -222, note: 'Three weeks of temples and trains, then the long flight over the Pacific to the coast road.', stops: [
+  { owner: 1, title: 'Cherry blossoms and the West Coast', start: -245, end: -222, note: 'Three weeks of temples and trains, then the long flight over the Pacific to the coast road.', album: DEMO_ALBUM, stops: [
     { name: 'Tokyo', lat: 35.68, lng: 139.76, arrive: -245, leave: -240, note: 'Jet lag, ramen and Shinjuku at night.' },
-    { name: 'Kyoto', lat: 35.01, lng: 135.77, arrive: -240, leave: -235, note: 'Hanami under the trees along the river.' },
+    { name: 'Kyoto', lat: 35.01, lng: 135.77, arrive: -240, leave: -235, note: 'Hanami under the trees along the river.', album: `${DEMO_ALBUM}-kyoto` },
     { name: 'Osaka', lat: 34.69, lng: 135.5, arrive: -235, leave: -233 },
     { name: 'Los Angeles', lat: 34.05, lng: -118.24, arrive: -232, leave: -228 },
     { name: 'San Francisco', lat: 37.77, lng: -122.42, arrive: -228, leave: -222, note: 'Fog, hills and a borrowed bike.' },
@@ -96,15 +99,15 @@ export async function seed(db: DatabaseSync, opts: { mode: AuthMode; now?: numbe
   db.exec('BEGIN IMMEDIATE');
   try {
     if (local) for (const m of MEMBERS) db.prepare('INSERT INTO users (id, pseudo, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)').run(m.id, m.pseudo, hash, m.admin, now);
-    const insertTrip = db.prepare('INSERT INTO trips (user_id, title, start_date, end_date, note_public, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    const insertStep = db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const insertTrip = db.prepare('INSERT INTO trips (user_id, title, start_date, end_date, note_public, album_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    const insertStep = db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note, album_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const day = (n: number | undefined) => (n === undefined ? null : dayOf(now, n));
     TRIPS.forEach((t, i) => {
       const owner = mode === 'none' ? 1 : t.owner;
       // Created in order, a minute apart, so lists that tie on dates keep a stable order.
       const at = now - (TRIPS.length - i) * 60_000;
-      const trip = insertTrip.run(owner, t.title, day(t.start), day(t.end), t.note ?? '', at, at);
-      t.stops.forEach((s, pos) => insertStep.run(Number(trip.lastInsertRowid), pos, s.name, s.lat, s.lng, countryAt(s.lat, s.lng), day(s.arrive), day(s.leave), s.note ?? ''));
+      const trip = insertTrip.run(owner, t.title, day(t.start), day(t.end), t.note ?? '', t.album ?? null, at, at);
+      t.stops.forEach((s, pos) => insertStep.run(Number(trip.lastInsertRowid), pos, s.name, s.lat, s.lng, countryAt(s.lat, s.lng), day(s.arrive), day(s.leave), s.note ?? '', s.album ?? null));
     });
     db.exec('COMMIT');
   } catch (e) {

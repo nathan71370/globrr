@@ -8,6 +8,7 @@ import { createOidcIdentities } from './oidc.ts';
 import { tripsOf } from './trips.ts';
 import { todayOf } from './dates.ts';
 import { countryAt } from './countries.ts';
+import { detectAlbum } from './albums/detect.ts';
 
 const NOW = Date.parse('2026-12-11T12:00:00');
 const n = (db: ReturnType<typeof openDb>, table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
@@ -80,4 +81,18 @@ test('a database that already has accounts is refused in local mode', async () =
   db.prepare("INSERT INTO users (pseudo, password_hash, is_admin, created_at) VALUES ('Me', 'x', 1, 0)").run();
   await assert.rejects(seed(db, { mode: 'local', now: NOW }), /not empty/);
   assert.equal(n(db, 'trips'), 0);
+});
+
+test('seed: one trip and one of its steps carry a link-only album (no network needed to show it)', async () => {
+  const db = openDb(':memory:');
+  await seed(db, { mode: 'oidc', now: NOW });
+  const trips = db.prepare('SELECT id, album_url FROM trips WHERE album_url IS NOT NULL').all() as { id: number; album_url: string }[];
+  const steps = db.prepare('SELECT trip_id, album_url FROM steps WHERE album_url IS NOT NULL').all() as { trip_id: number; album_url: string }[];
+  assert.equal(trips.length, 1);
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0].trip_id, trips[0].id);
+  for (const url of [trips[0].album_url, steps[0].album_url]) {
+    assert.equal(new URL(url).hostname.endsWith('example.com'), true, url);
+    assert.equal(detectAlbum(url).provider, 'link', url);
+  }
 });

@@ -75,7 +75,7 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 
 ## Photos
 
-A trip or a step can carry an album link, readable by every member. For an **Immich** shared link (`https://<your-immich>/share/<key>` or `/s/<slug>`, without a password) and an **iCloud** shared album with *Public Website* on, the Globrr server reads the album and passes the images through; it keeps a listing in memory for ten minutes and never stores a photo. Google Photos and any other link get an "Open album" button only, which is always there anyway.
+A trip or a step can carry an album link, readable by every member. For an **Immich** shared link (`https://<your-immich>/share/<key>` or `/s/<slug>`, without a password) and an **iCloud** shared album with *Public Website* on, the Globrr server reads the album and passes the images through; it keeps a listing in memory for ten minutes and never stores a photo. Google Photos and any other link get an "Open album" button only, which is always there anyway. Password-protected Immich links are not supported: the Photos tab says so and keeps the button.
 
 Because the server fetches addresses that members type, it only goes to public addresses over https: loopback, private, link-local, CGNAT (`100.64.0.0/10`), unique-local and multicast addresses are refused, bare IP addresses too, and redirects are checked again at each hop. An Immich reachable only on your local network (or over Tailscale) is therefore refused until you list its host name in `PHOTO_ALLOWED_HOSTS`, for example `PHOTO_ALLOWED_HOSTS=photos.home.example` (port 443), or `photos.home.example:2283` for an Immich served on another port.
 
@@ -90,7 +90,7 @@ To try Globrr with invented trips, on an empty database (it refuses to touch one
 npm run seed
 ```
 
-It creates three members (Camille, Bob and Alice) and eight trips, one of them ongoing and two planned. Sign-in follows `AUTH_MODE`: in `local` the three accounts exist with the password `globrr-demo` (for trying only); in `oidc` they are the ids 1 to 3 that `npm run dev` hands out; in `none` every trip belongs to the single user.
+It creates three members (Camille, Bob and Alice) and eight trips, one of them ongoing and two planned; one trip and one of its steps carry an example album link (an "Open album" button only, nothing is fetched). Sign-in follows `AUTH_MODE`: in `local` the three accounts exist with the password `globrr-demo` (for trying only); in `oidc` they are the ids 1 to 3 that `npm run dev` hands out; in `none` every trip belongs to the single user.
 
 ## Development
 
