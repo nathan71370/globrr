@@ -27,6 +27,8 @@ services:
       MAP_GLYPHS_URL: "${MAP_GLYPHS_URL:-}"
       # Place search (Photon server).
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
+      # Host names (comma-separated) of private album servers Globrr may read, e.g. your Immich on the LAN.
+      PHOTO_ALLOWED_HOSTS: "${PHOTO_ALLOWED_HOSTS:-}"
       # Time zone of the container: decides which day "today" is for ongoing trips.
       TZ: "${TZ:-UTC}"
     volumes:

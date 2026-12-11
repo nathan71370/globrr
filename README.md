@@ -17,6 +17,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Trips made of steps**: place a step by searching for a place or by tapping the globe, drag to reorder, add dates and notes. The country of each step is found for you.
 - **A 3D globe**: routes follow the shortest path, even across the Pacific, and the trip you open is highlighted.
 - **Done, ongoing, planned**: decided by the dates; a trip without dates is simply a plan.
+- **Photos**: put an album link on a trip or a step. Immich shared links and iCloud shared albums (public website) show their photos right in Globrr; Google Photos and any other link open the album. Globrr stores no photo.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered.
 - **In English or French**, light and dark themes, installable as an app on a phone.
 
@@ -67,9 +68,19 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `MAP_TILES_URL` | `https://tiles.openfreemap.org/planet` | Vector tiles of the map (OpenFreeMap by default). Must be a TileJSON address serving the OpenMapTiles schema |
 | `MAP_GLYPHS_URL` | `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` | Font files of the map labels (`Noto Sans Regular` is requested). Set it, with `MAP_TILES_URL`, to run the map entirely from your own server |
 | `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it |
+| `PHOTO_ALLOWED_HOSTS` | | Comma-separated host names (exact, optionally `host:port`) of private album servers Globrr may read. See [Photos](#photos) |
 | `TZ` | `UTC` | Time zone of the server: decides which day is "today", so the day a trip becomes ongoing, then done |
 | `DATA_DIR` | `/data` in the image | Where `globrr.db` lives |
 | `PORT` | `3000` | Port the server listens on (in Compose, `GLOBRR_PORT` is the published one) |
+
+## Photos
+
+A trip or a step can carry an album link, readable by every member. For an **Immich** shared link (`https://<your-immich>/share/<key>` or `/s/<slug>`, without a password) and an **iCloud** shared album with *Public Website* on, the Globrr server reads the album and passes the images through; it keeps a listing in memory for ten minutes and never stores a photo. Google Photos and any other link get an "Open album" button only, which is always there anyway.
+
+Because the server fetches addresses that members type, it only goes to public addresses over https: loopback, private, link-local, CGNAT (`100.64.0.0/10`), unique-local and multicast addresses are refused, bare IP addresses too, and redirects are checked again at each hop. An Immich reachable only on your local network (or over Tailscale) is therefore refused until you list its host name in `PHOTO_ALLOWED_HOSTS`, for example `PHOTO_ALLOWED_HOSTS=photos.home.example`.
+
+> [!WARNING]
+> Listing a host lets any member make the Globrr server send requests to it: in practice its shared-link API (album listings and thumbnails, with keys the member supplies). List only your own album server, never a host that serves anything else.
 
 ## Demo data
 

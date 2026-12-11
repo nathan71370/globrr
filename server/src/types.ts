@@ -14,3 +14,18 @@ export type Geocoder = (q: string, lang: 'fr' | 'en') => Promise<Place[]>;
 
 export type Step = { id: number; name: string; lat: number; lng: number; countryCode: string | null; arriveDate: string | null; leaveDate: string | null; note: string; albumUrl: string | null };
 export type Trip = { id: number; userId: number; title: string; startDate: string | null; endDate: string | null; state: TripState; notePublic: string; albumUrl: string | null; steps: Step[] };
+
+/** One photo of an album (no image: the image is asked for by id). */
+export type Photo = { id: string; width: number | null; height: number | null; takenAt: string | null; video: boolean };
+export type AlbumError = 'gone' | 'protected' | 'unreachable' | 'blocked';
+/** GET /api/trips/:id/photos and /api/steps/:id/photos. `photos` is null when there is nothing to show inside Globrr. */
+export type PhotosResponse = {
+  provider: 'immich' | 'icloud' | 'google' | 'link' | null;
+  openUrl: string | null;
+  title: string | null;
+  total: number;
+  page: number;
+  pages: number;
+  photos: Photo[] | null;
+  error: AlbumError | null;
+};

@@ -9,6 +9,7 @@ import { langOf, m, say, type Msg } from './i18n.ts';
 import type { LocalAuth } from './local.ts';
 import type { Member, MembersResolver } from './members.ts';
 import { registerGeocode } from './geocode.ts';
+import { registerPhotos, type Albums } from './photos.ts';
 import { registerSocial } from './social.ts';
 import { registerTrips } from './trips.ts';
 import type { Geocoder } from './types.ts';
@@ -39,6 +40,8 @@ export interface AppOptions {
   random?: () => number;
   /** place search for the trip editor; absent: no search */
   geocoder?: Geocoder;
+  /** album sources (Immich, iCloud) whose photos are listed and proxied; absent: album links are links only */
+  albums?: Albums;
   /** vector tiles address given to the map */
   tilesUrl?: string;
   /** address of the map's font files (`{fontstack}` and `{range}` are filled in by the map) */
@@ -46,7 +49,7 @@ export interface AppOptions {
 }
 
 /** What the route modules receive. */
-export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random'>> & Pick<AppOptions, 'geocoder'> & {
+export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random'>> & Pick<AppOptions, 'geocoder' | 'albums'> & {
   /** app members by id; `null` if the identity service does not answer */
   group(c: Context): Promise<Map<number, Member> | null>;
   /**
@@ -126,6 +129,7 @@ export function createApp(opts: AppOptions): Hono {
   const ctx: Ctx = {
     db, now, random,
     geocoder: opts.geocoder,
+    albums: opts.albums,
     group,
     async target(c) {
       const me = viewerOf(c).userId;
@@ -161,4 +165,4 @@ const CTX = new WeakMap<Hono, Ctx>();
 export const ctxOf = (app: Hono): Ctx => CTX.get(app)!;
 
 /** Route modules, added as features come. */
-const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerGeocode];
+const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerGeocode, registerPhotos];

@@ -193,6 +193,16 @@ const pinnedTransport: Transport = (url, addresses, init) =>
     req.end(init.body);
   });
 
+/** `p`, or a rejection as soon as `signal` aborts. */
+function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 /** A stream that fails once more than `max` bytes went through it. */
 function capped(body: ReadableStream<Uint8Array>, max: number): ReadableStream<Uint8Array> {
   let seen = 0;
@@ -229,7 +239,7 @@ export function createSafeFetch(opts: {
   };
 
   /** The addresses to connect to, or a refusal. `exempt`: the allow-list applies to this hop. */
-  async function check(raw: string | URL, exempt: (url: URL) => boolean): Promise<{ url: URL; addresses: string[] }> {
+  async function check(raw: string | URL, exempt: (url: URL) => boolean, signal: AbortSignal): Promise<{ url: URL; addresses: string[] }> {
     let url: URL;
     try {
       url = new URL(raw);
@@ -245,7 +255,8 @@ export function createSafeFetch(opts: {
       if (!listed) throw new BlockedAddress('bare IP address');
       return { url, addresses: [host] };
     }
-    const addresses = await resolve(host);
+    // The name lookup counts in the time limit too.
+    const addresses = await abortable(resolve(host), signal);
     if (!Array.isArray(addresses) || addresses.length === 0) throw new Error(`${host} does not resolve`);
     if (!listed && !addresses.every(isPublicAddress)) throw new BlockedAddress('private address');
     if (!addresses.every((a) => isIP(a))) throw new BlockedAddress('lookup returned a non-address');
@@ -263,7 +274,7 @@ export function createSafeFetch(opts: {
     if (!headers.has('user-agent')) headers.set('user-agent', USER_AGENT);
     if (!injected) headers.set('accept-encoding', 'identity');
 
-    const first = await check(input, isAllowed);
+    const first = await check(input, isAllowed, signal);
     const firstHost = first.url.host;
     // A redirect may only rely on the allow-list while it stays on the host first asked for:
     // a public address must not be able to bounce the server into an allow-listed private one.
@@ -287,7 +298,7 @@ export function createSafeFetch(opts: {
           body = undefined;
           headers.delete('content-type');
         }
-        hop = await check(next, sameListedHost);
+        hop = await check(next, sameListedHost, signal);
         continue;
       }
       const length = Number(res.headers.get('content-length'));

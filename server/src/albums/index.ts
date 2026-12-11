@@ -1,10 +1,10 @@
 // What an album source gives the photo routes: a listing (ids and shapes, no image) and one image at a time.
+import type { AlbumError, Photo } from '../types.ts';
 import { BlockedAddress } from './safeFetch.ts';
 
-export type Photo = { id: string; width: number | null; height: number | null; takenAt: string | null; video: boolean };
+export type { AlbumError, Photo };
 /** `photos`: at most MAX_PHOTOS, oldest first; `total`: how many the album really holds. */
 export type AlbumListing = { photos: Photo[]; total: number; title: string | null };
-export type AlbumError = 'gone' | 'protected' | 'unreachable' | 'blocked';
 
 export const MAX_PHOTOS = 2000;
 

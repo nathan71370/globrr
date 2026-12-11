@@ -124,3 +124,9 @@ test('a call may ask for a longer time limit, within a ceiling', async () => {
   await assert.rejects(f('https://ok.example.com/a', { timeoutMs: 120 }));
   assert.ok(Date.now() - t0 >= 100, 'waited for the longer limit');
 });
+test('a name lookup that hangs is bounded by the time limit too', async () => {
+  let sent = 0;
+  const f = createSafeFetch({ allowedHosts: [], timeoutMs: 30, lookup: () => new Promise<string[]>(() => {}), fetch: (async () => { sent++; return new Response('x'); }) as any });
+  await assert.rejects(f('https://ok.example.com/a'));
+  assert.equal(sent, 0);
+});
