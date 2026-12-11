@@ -120,8 +120,14 @@ export function createAppStore(deps: Partial<Deps> = {}): StoreApi<AppState> {
       async createTrip(b) {
         try {
           const trip = await d.createTrip(b);
-          const trips = get().trips;
-          if (trips && get().tripsOf === null) set({ trips: sortTrips([...trips, trip]) });
+          const { trips, tripsOf } = get();
+          if (trips && tripsOf === null) set({ trips: sortTrips([...trips, trip]) });
+          else {
+            // The list is not there (still loading, failed, or another member's): show the new trip alone for now
+            // and load the real list, so the editor finds the trip it is asked to open.
+            if (tripsOf === null) set({ trips: [trip] });
+            void get().loadTrips();
+          }
           return trip;
         } catch (err) {
           get().notify(messageOf(err));

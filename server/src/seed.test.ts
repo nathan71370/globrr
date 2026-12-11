@@ -4,6 +4,7 @@ import { openDb } from './db.ts';
 import { seed } from './seed.ts';
 import { createApp } from './app.ts';
 import { createLocalAuth } from './local.ts';
+import { createOidcIdentities } from './oidc.ts';
 import { tripsOf } from './trips.ts';
 import { todayOf } from './dates.ts';
 import { countryAt } from './countries.ts';
@@ -60,6 +61,16 @@ test('a second run refuses and changes nothing', async () => {
     const [trips, steps] = [n(db, 'trips'), n(db, 'steps')];
     await assert.rejects(seed(db, { mode, now: NOW }), /not empty/);
     assert.deepEqual([n(db, 'trips'), n(db, 'steps')], [trips, steps]);
+  }
+});
+
+test('a database that already has OpenID Connect identities is refused in every mode', async () => {
+  for (const mode of ['oidc', 'local', 'none'] as const) {
+    const db = openDb(':memory:');
+    createOidcIdentities({ db, issuer: 'https://idp.test' });
+    db.prepare("INSERT INTO oidc_users (issuer, sub, user_id, name, created_at) VALUES ('https://idp.test', 'abc', 1, 'Me', 0)").run();
+    await assert.rejects(seed(db, { mode, now: NOW }), /not empty/);
+    assert.equal(n(db, 'trips'), 0);
   }
 });
 

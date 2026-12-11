@@ -38,7 +38,7 @@ test('GET /api/countries.geojson', async () => {
   const r = rig();
   const res = await r.get('/api/countries.geojson');
   assert.equal(res.status, 200);
-  assert.equal(res.headers.get('cache-control'), 'public, max-age=604800');
+  assert.equal(res.headers.get('cache-control'), 'private, max-age=604800');
   assert.equal(res.body.type, 'FeatureCollection');
   assert.deepEqual(Object.keys(res.body.features[0].properties).sort(), ['code', 'continent', 'nameEn', 'nameFr', 'sovereign']);
   r.setAuth({ status: 'signedOut' });

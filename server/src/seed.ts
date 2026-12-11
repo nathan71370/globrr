@@ -88,8 +88,9 @@ function dayOf(now: number, days: number): string {
 export async function seed(db: DatabaseSync, opts: { mode: AuthMode; now?: number; password?: string }): Promise<number> {
   const { mode, now = Date.now() } = opts;
   const local = mode === 'local' ? createLocalAuth({ db }) : null;
-  const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
-  if (count('trips') > 0 || (local && count('users') > 0)) throw new Error('the database is not empty: nothing done (delete the data folder to start over)');
+  // Trips, and any account or identity table (they exist only once a sign-in mode has run on this database).
+  const count = (table: string) => (db.prepare('SELECT name FROM sqlite_master WHERE type = \'table\' AND name = ?').get(table) ? (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n : 0);
+  if (['trips', 'users', 'oidc_users'].some((t) => count(t) > 0)) throw new Error('the database is not empty: nothing done (delete the data folder to start over)');
   const hash = local ? await hashPassword(opts.password ?? DEMO_PASSWORD) : '';
 
   db.exec('BEGIN IMMEDIATE');

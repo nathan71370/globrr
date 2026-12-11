@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createAppStore } from './store.ts';
 
 describe('app store', () => {
@@ -71,6 +71,25 @@ describe('editing trips', () => {
     const t = await s.getState().createTrip({ title: 'Lisbon' });
     expect(t?.title).toBe('Lisbon');
     expect(s.getState().trips?.map((x) => x.id)).toEqual([3, 1, 2]);
+  });
+  test('createTrip works before the list has loaded, then reloads it', async () => {
+    let loads = 0;
+    const s = createAppStore({ trips: async () => { loads++; return [trip(3, { title: 'Lisbon' }), trip(1)]; }, createTrip: async (b) => trip(3, { title: b.title }) });
+    const t = await s.getState().createTrip({ title: 'Lisbon' });
+    expect(t?.id).toBe(3);
+    expect(s.getState().trips?.map((x) => x.id)).toContain(3);
+    await vi.waitFor(() => expect(loads).toBe(1));
+    await vi.waitFor(() => expect(s.getState().trips?.map((x) => x.id)).toEqual([3, 1]));
+  });
+  test('createTrip works after the list failed to load', async () => {
+    let fail = true;
+    const s = createAppStore({ trips: async () => { if (fail) throw new Error('down'); return [trip(3), trip(1)]; }, createTrip: async (b) => trip(3, { title: b.title }) });
+    await s.getState().loadTrips();
+    expect(s.getState().tripsFailed).toBe(true);
+    fail = false;
+    expect((await s.getState().createTrip({ title: 'x' }))?.id).toBe(3);
+    expect(s.getState().trips?.some((x) => x.id === 3)).toBe(true);
+    await vi.waitFor(() => expect(s.getState().tripsFailed).toBe(false));
   });
   test('a failed creation is reported and adds nothing', async () => {
     const s = await loaded([trip(1)], { createTrip: async () => { throw new Error('Title too long.'); } });

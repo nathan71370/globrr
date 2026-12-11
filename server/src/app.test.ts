@@ -26,11 +26,11 @@ test('/api/me describes the member', async () => {
 
 test('config gives the default tiles address', async () => {
   const r = rig();
-  assert.deepEqual((await r.get('/api/config')).body, { tilesUrl: 'https://tiles.openfreemap.org/planet' });
+  assert.deepEqual((await r.get('/api/config')).body, { tilesUrl: 'https://tiles.openfreemap.org/planet', glyphsUrl: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf' });
 });
 test('config gives the tiles address it was started with', async () => {
-  const r = rig({ tilesUrl: 'https://tiles.example/planet' });
-  assert.deepEqual((await r.get('/api/config')).body, { tilesUrl: 'https://tiles.example/planet' });
+  const r = rig({ tilesUrl: 'https://tiles.example/planet', glyphsUrl: 'https://tiles.example/fonts/{fontstack}/{range}.pbf' });
+  assert.deepEqual((await r.get('/api/config')).body, { tilesUrl: 'https://tiles.example/planet', glyphsUrl: 'https://tiles.example/fonts/{fontstack}/{range}.pbf' });
 });
 test('no game route survived the copy', async () => {
   const r = rig();

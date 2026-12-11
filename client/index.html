@@ -5,16 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="description" content="Globrr — your trips on a 3D globe, to share with friends" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Globrr" />
-    <!-- crossorigin=use-credentials : le manifest part avec les cookies de session. -->
+    <!-- crossorigin=use-credentials: the manifest is fetched with the session cookies. -->
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Globrr</title>
-    <!-- Thème posé avant le premier affichage (même calcul que src/theme.ts) : pas d'éclair de la mauvaise couleur. -->
+    <!-- Theme set before the first paint (same computation as src/theme.ts): no flash of the wrong colour. -->
     <script>
       (function () {
         var t = null;

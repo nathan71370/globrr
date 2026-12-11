@@ -1,8 +1,21 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { stampServiceWorker } from './src/swStamp.ts';
+
+// Ties the service worker's cache name to the build, so a new build drops the old hashed files from the devices.
+const stampSw = () => ({
+  name: 'stamp-sw',
+  apply: 'build' as const,
+  closeBundle() {
+    const sw = join('dist', 'sw.js');
+    writeFileSync(sw, stampServiceWorker(readFileSync(sw, 'utf8'), readdirSync(join('dist', 'assets'))));
+  },
+});
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), stampSw()],
   server: {
     port: 5189,
     strictPort: true,

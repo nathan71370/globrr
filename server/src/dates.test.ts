@@ -22,5 +22,7 @@ test('tripState', () => {
   assert.equal(tripState('2026-04-01', null, t), 'done');              // no end: start in the past
   assert.equal(tripState('2026-12-11', null, t), 'ongoing');           // no end: starts today
   assert.equal(tripState(null, null, t), 'planned');
-  assert.equal(tripState(null, '2026-01-01', t), 'planned');           // an end alone decides nothing
+  assert.equal(tripState(null, '2026-01-01', t), 'done');              // no start, end in the past
+  assert.equal(tripState(null, '2027-01-01', t), 'planned');           // no start, end to come
+  assert.equal(tripState(null, t, t), 'planned');                      // ends today: not yet over
 });

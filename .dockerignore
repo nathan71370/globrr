@@ -5,3 +5,6 @@ data
 .git
 docs
 *.db
+.env
+.superpowers
+docs

@@ -23,6 +23,8 @@ type Props = {
   theme: Theme;
   /** `null`: no tile server known (the config could not be read), countries and trips only. */
   tilesUrl: string | null;
+  /** where the label fonts come from (default: OpenFreeMap's) */
+  glyphsUrl?: string;
   onSelectTrip(id: number): void;
   onSelectStep(tripId: number, stepId: number): void;
   /** When set, the globe is in "placing" mode: a click reports the point instead of selecting. */
@@ -62,7 +64,7 @@ const pad = (inset: Inset | undefined, extra: number): Required<PaddingOptions> 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Everyone's trips on a MapLibre globe. Keeps its camera across theme switches. */
-export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSelectStep, onPick, focus = null, inset, children }: Props) {
+export function Globe({ trips, selectedId, theme, tilesUrl, glyphsUrl, onSelectTrip, onSelectStep, onPick, focus = null, inset, children }: Props) {
   const t = tr(M);
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
@@ -79,7 +81,7 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
     const el = box.current!;
     const map = new maplibregl.Map({
       container: el,
-      style: mapStyle(live.current.theme, tilesUrl),
+      style: mapStyle(live.current.theme, tilesUrl, glyphsUrl),
       center: [10, 28],
       zoom: worldZoom(el.clientWidth, el.clientHeight - (inset?.bottom ?? 0)),
       attributionControl: { compact: true },
@@ -170,8 +172,8 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
     const map = mapRef.current;
     if (!map || shownTheme.current === theme) return;
     shownTheme.current = theme;
-    map.setStyle(mapStyle(theme, tilesUrl), { diff: false });
-  }, [theme, tilesUrl]);
+    map.setStyle(mapStyle(theme, tilesUrl, glyphsUrl), { diff: false });
+  }, [theme, tilesUrl, glyphsUrl]);
 
   useEffect(() => { if (ready && mapRef.current) showTrips(mapRef.current, trips, selectedId); }, [ready, trips, selectedId]);
   useEffect(() => { if (ready && mapRef.current) showTilesDown(mapRef.current, theme, tilesDown); }, [ready, theme, tilesDown]);

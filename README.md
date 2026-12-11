@@ -47,6 +47,9 @@ Behind Traefik, use [`compose.traefik.yaml`](compose.traefik.yaml) with `GLOBRR_
 | `none` | No sign-in, a single user (named by `GLOBRR_USER`). Anyone who reaches the address reads and changes everything: keep it on a private network. |
 | `oidc` | Sign-in through your own OpenID Connect provider (Authentik, Keycloak, Authelia, Pocket ID...). Add [`compose.oidc.yaml`](compose.oidc.yaml) and register the redirect URI `<APP_URL>/auth/callback`. |
 
+> [!WARNING]
+> A fresh `local` instance has no account yet, and the first visitor creates the admin one. Create yours before exposing Globrr to the internet, or use `oidc`.
+
 ## Settings
 
 Everything is optional except what `oidc` needs. Template: [`.env.example`](.env.example).
@@ -61,9 +64,10 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `OIDC_SCOPES` | `openid profile email` | Add the scope that makes your provider send groups |
 | `OIDC_GROUPS_CLAIM`, `OIDC_ADMIN_GROUP` | `groups`, `admin` | Members of that group are Globrr admins |
 | `OIDC_ALLOWED_GROUPS` | (everyone the provider lets in) | Comma-separated groups allowed to sign in |
-| `MAP_TILES_URL` | `https://tiles.openfreemap.org/planet` | Vector tiles of the map (OpenFreeMap by default) |
+| `MAP_TILES_URL` | `https://tiles.openfreemap.org/planet` | Vector tiles of the map (OpenFreeMap by default). Must be a TileJSON address serving the OpenMapTiles schema |
+| `MAP_GLYPHS_URL` | `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` | Font files of the map labels (`Noto Sans Regular` is requested). Set it, with `MAP_TILES_URL`, to run the map entirely from your own server |
 | `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it |
-| `TZ` | `UTC` | Time zone of the server: decides which day is "today", so which trip is ongoing |
+| `TZ` | `UTC` | Time zone of the server: decides which day is "today", so the day a trip becomes ongoing, then done |
 | `DATA_DIR` | `/data` in the image | Where `globrr.db` lives |
 | `PORT` | `3000` | Port the server listens on (in Compose, `GLOBRR_PORT` is the published one) |
 

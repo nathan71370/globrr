@@ -6,7 +6,7 @@ export type MeResponse = { me: Me; authMode: 'oidc' | 'local' | 'none'; logoutHr
 export type MemberSummary = { userId: number; pseudo: string; avatarUrl: string | null };
 export type Stats = { trips: number; countries: string[]; km: number };
 export type MemberEntry = MemberSummary & { stats: Stats; planned: number };
-export type AppConfig = { tilesUrl: string };
+export type AppConfig = { tilesUrl: string; glyphsUrl: string };
 
 /** A place found by name. `label` is the context line (region, country). */
 export type Place = { name: string; label: string; lat: number; lng: number; countryCode: string | null };

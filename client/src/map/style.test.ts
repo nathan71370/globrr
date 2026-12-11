@@ -17,6 +17,10 @@ test('style is valid in both themes and has no colour', () => {
   }
 });
 
+test('fonts come from the given glyphs address', () => {
+  expect(mapStyle('light', 'https://t.test/planet', 'https://f.test/{fontstack}/{range}.pbf').glyphs).toBe('https://f.test/{fontstack}/{range}.pbf');
+});
+
 test('without a tile server, only the background is left', () => {
   const s = mapStyle('light', null);
   expect(validateStyleMin(s)).toEqual([]);

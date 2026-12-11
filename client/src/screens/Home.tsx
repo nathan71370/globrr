@@ -43,8 +43,9 @@ const STEP_ZOOM = 8;
 
 // The tile server, from /api/config. If that fails the globe still comes up, with countries and trips only
 // (`null`), and the next visit to the screen asks again.
-let tilesUrl: Promise<string | null> | null = null;
-const loadTilesUrl = () => (tilesUrl ??= api.config().then((c) => c.tilesUrl).catch(() => { tilesUrl = null; return null; }));
+type MapAddresses = { tilesUrl: string; glyphsUrl: string };
+let mapAddresses: Promise<MapAddresses | null> | null = null;
+const loadMapAddresses = () => (mapAddresses ??= api.config().then((c) => ({ tilesUrl: c.tilesUrl, glyphsUrl: c.glyphsUrl })).catch(() => { mapAddresses = null; return null; }));
 
 /** A short route sample: solid for trips made or under way, dashed for planned ones. */
 const Marker = ({ planned }: { planned: boolean }) => (
@@ -116,7 +117,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   // Never another person's trips (still in the store from the previous screen) under this name.
   const trips = useApp((s) => (s.tripsOf === ownerId ? s.trips : null));
   const failed = useApp((s) => s.tripsOf === ownerId && s.tripsFailed);
-  const [tiles, setTiles] = useState<string | null | undefined>(undefined); // undefined: still asking
+  const [tiles, setTiles] = useState<MapAddresses | null | undefined>(undefined); // undefined: still asking
   const [hovered, setHovered] = useState<number | null>(null);
   const [step, setStep] = useState<{ tripId: number; id: number } | null>(null);
   const [focus, setFocus] = useState<Focus>(null);
@@ -131,7 +132,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   const creating = !owner && route.name === 'new';
 
   useEffect(() => { appStore.getState().loadTrips(owner?.userId); }, [owner?.userId]);
-  useEffect(() => { loadTilesUrl().then(setTiles); }, []);
+  useEffect(() => { loadMapAddresses().then(setTiles); }, []);
   // The route says which trip is open; the globe flies to it whenever it changes.
   useEffect(() => {
     setHovered(null);
@@ -207,7 +208,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
       <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? (owner ? t.globeOf(owner.pseudo) : t.panel)}>{body}</Sheet>
       {tiles !== undefined ? (
         <Globe
-          trips={trips ?? []} selectedId={selectedId ?? hovered} theme={theme} tilesUrl={tiles} focus={focus} inset={inset}
+          trips={trips ?? []} selectedId={selectedId ?? hovered} theme={theme} tilesUrl={tiles?.tilesUrl ?? null} glyphsUrl={tiles?.glyphsUrl} focus={focus} inset={inset}
           onPick={placing && editing ? pick : undefined}
           onSelectTrip={(id) => go(`${base}/trip/${id}`)}
           onSelectStep={(tripId, id) => {

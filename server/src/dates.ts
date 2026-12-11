@@ -15,8 +15,9 @@ export function todayOf(nowMs: number): string {
   return `${String(d.getFullYear()).padStart(4, '0')}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** An end date alone decides nothing; the last day still counts as ongoing. */
+/** The last day still counts as ongoing; a trip with an end date but no start is done once that end has passed. */
 export function tripState(start: string | null, end: string | null, today: string): TripState {
-  if (!start || start > today) return 'planned';
+  if (!start) return end !== null && end < today ? 'done' : 'planned';
+  if (start > today) return 'planned';
   return (end ?? start) >= today ? 'ongoing' : 'done';
 }

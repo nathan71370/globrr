@@ -1,9 +1,11 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import type { DatabaseSync } from 'node:sqlite';
 import { countriesGeojson } from './countries.ts';
 import { authGuard, viewerOf, type AuthResolver } from './auth.ts';
-import { langOf, say, type Msg } from './i18n.ts';
+import { langOf, m, say, type Msg } from './i18n.ts';
 import type { LocalAuth } from './local.ts';
 import type { Member, MembersResolver } from './members.ts';
 import { registerGeocode } from './geocode.ts';
@@ -12,6 +14,9 @@ import { registerTrips } from './trips.ts';
 import type { Geocoder } from './types.ts';
 
 export const DEFAULT_TILES_URL = 'https://tiles.openfreemap.org/planet';
+export const DEFAULT_GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+/** Largest request body the API reads. */
+export const MAX_BODY_BYTES = 64 * 1024;
 
 export type AuthMode = 'oidc' | 'local' | 'none';
 
@@ -36,6 +41,8 @@ export interface AppOptions {
   geocoder?: Geocoder;
   /** vector tiles address given to the map */
   tilesUrl?: string;
+  /** address of the map's font files (`{fontstack}` and `{range}` are filled in by the map) */
+  glyphsUrl?: string;
 }
 
 /** What the route modules receive. */
@@ -49,7 +56,7 @@ export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random'>> & Pick<App
   target(c: Context): Promise<number | null>;
 };
 
-export const fail = (c: Context, status: 400 | 403 | 404 | 409 | 429 | 503, error: string, message?: Msg | string) => c.json({ error, message: message ? say(message, langOf(c)) : error }, status);
+export const fail = (c: Context, status: 400 | 403 | 404 | 409 | 413 | 415 | 429 | 503, error: string, message?: Msg | string) => c.json({ error, message: message ? say(message, langOf(c)) : error }, status);
 
 export async function body(c: Context): Promise<Record<string, unknown>> {
   try {
@@ -61,8 +68,26 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
 }
 
 export function createApp(opts: AppOptions): Hono {
-  const { db, auth, members, staticDir, publicOrigin, logoutHref = null, authRoutes, authMode = 'oidc', local, now = () => Date.now(), random = Math.random, tilesUrl = DEFAULT_TILES_URL } = opts;
+  const { db, auth, members, staticDir, publicOrigin, logoutHref = null, authRoutes, authMode = 'oidc', local, now = () => Date.now(), random = Math.random, tilesUrl = DEFAULT_TILES_URL, glyphsUrl = DEFAULT_GLYPHS_URL } = opts;
   const app = new Hono();
+  // Responses are compressed when the client accepts it (the API's JSON and the static files alike).
+  app.use('*', compress());
+  // Pages cannot be put in a frame (clickjacking).
+  app.use('*', async (c, next) => {
+    await next();
+    if (c.res.headers.get('content-type')?.startsWith('text/html')) {
+      c.res.headers.set('X-Frame-Options', 'DENY');
+      c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+    }
+  });
+  // The API reads small JSON bodies only: a form post from another site cannot reach it.
+  app.use('/api/*', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => fail(c, 413, 'trop volumineux', m('Requête trop volumineuse.', 'Request too large.')) }));
+  app.use('/api/*', async (c, next) => {
+    if (['POST', 'PUT', 'PATCH'].includes(c.req.method) && !/^application\/json\b/i.test(c.req.header('content-type') ?? '')) {
+      return fail(c, 415, 'type non pris en charge', m('Envoie du JSON (content-type: application/json).', 'Send JSON (content-type: application/json).'));
+    }
+    return next();
+  });
   app.get('/api/health', (c) => c.json({ ok: true }));
 
   /** Serves files from `staticDir`, imposing their cache policy. */
@@ -114,9 +139,9 @@ export function createApp(opts: AppOptions): Hono {
     },
   };
 
-  app.get('/api/config', (c) => c.json({ tilesUrl }));
+  app.get('/api/config', (c) => c.json({ tilesUrl, glyphsUrl }));
 
-  app.get('/api/countries.geojson', (c) => c.body(countriesGeojson(), 200, { 'Content-Type': 'application/geo+json', 'Cache-Control': 'public, max-age=604800' }));
+  app.get('/api/countries.geojson', (c) => c.body(countriesGeojson(), 200, { 'Content-Type': 'application/geo+json', 'Cache-Control': 'private, max-age=604800' }));
 
   registerSocial(app, ctx, { authMode, logoutHref });
   for (const register of ROUTES) register(app, ctx);
