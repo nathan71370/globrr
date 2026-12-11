@@ -9,8 +9,17 @@ export const PALETTE = {
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 const FONT = ['Noto Sans Regular'];
 
-/** The house-made monochrome map (OpenMapTiles schema, e.g. OpenFreeMap), drawn on a globe. */
-export function mapStyle(theme: 'light' | 'dark', tilesUrl: string): StyleSpecification {
+/**
+ * The house-made monochrome map (OpenMapTiles schema, e.g. OpenFreeMap), drawn on a globe.
+ * `tilesUrl` null (tile server unknown): the background alone, Globrr's own layers do the rest.
+ */
+export function mapStyle(theme: 'light' | 'dark', tilesUrl: string | null): StyleSpecification {
+  const style = tiledStyle(theme, tilesUrl ?? '');
+  if (tilesUrl !== null) return style;
+  return { ...style, sources: {}, layers: style.layers.filter((l) => l.type === 'background') };
+}
+
+function tiledStyle(theme: 'light' | 'dark', tilesUrl: string): StyleSpecification {
   const c = PALETTE[theme];
   return {
     version: 8,

@@ -29,11 +29,14 @@ export function usePhone(): boolean {
 export function Sheet({ phone, lowerKey, label, children }: { phone: boolean; lowerKey: unknown; label: string; children: ReactNode }) {
   const t = tr(M);
   const el = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const drag = useRef<{ y0: number; t0: number; from: number; moved: boolean } | null>(null);
   const [offset, setOffset] = useState<number | null>(null); // px from the top position while dragging
 
   useLayoutEffect(() => { setOpen(false); }, [lowerKey]);
+  // Lowered, the body shows its top only: never leave it scrolled.
+  useLayoutEffect(() => { if (!open && body.current) body.current.scrollTop = 0; }, [open]);
 
   if (!phone) return <aside className="panel" aria-label={label}><div className="panel-body">{children}</div></aside>;
 
@@ -72,7 +75,9 @@ export function Sheet({ phone, lowerKey, label, children }: { phone: boolean; lo
         // Keyboard activation (Enter, Space) arrives as a click without a pointer; pointers are handled above.
         onClick={(e) => { if (e.detail === 0) setOpen((o) => !o); }}
       ><span /></button>
-      <div className="panel-body">{children}</div>
+      {/* Keyboard focus reaching below the peek edge raises the sheet, so the focused element is in view.
+          Taps are left alone: a tapped row opens its trip, which lowers the sheet anyway. */}
+      <div ref={body} className="panel-body" onFocus={(e) => { if (!open && e.target.matches(':focus-visible')) setOpen(true); }}>{children}</div>
     </aside>
   );
 }

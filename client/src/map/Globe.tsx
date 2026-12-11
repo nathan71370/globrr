@@ -10,8 +10,8 @@ import { DOT_LAYERS, installLayers, LINE_LAYERS, showCountries, showTilesDown, s
 import { mapStyle } from './style.ts';
 
 const M = msgs(
-  { tilesDown: 'Carte détaillée indisponible : seuls les pays et les voyages sont affichés.', map: 'Globe des voyages' },
-  { tilesDown: 'Detailed map unavailable: only countries and trips are shown.', map: 'Trips globe' },
+  { tilesDown: 'Carte détaillée indisponible : seuls les pays et les voyages sont affichés.', map: 'Globe des voyages', close: 'Fermer' },
+  { tilesDown: 'Detailed map unavailable: only countries and trips are shown.', map: 'Trips globe', close: 'Close' },
 );
 
 export type Focus = { tripId: number } | { lat: number; lng: number; zoom: number } | null;
@@ -21,7 +21,8 @@ type Props = {
   trips: Trip[];
   selectedId: number | null;
   theme: Theme;
-  tilesUrl: string;
+  /** `null`: no tile server known (the config could not be read), countries and trips only. */
+  tilesUrl: string | null;
   onSelectTrip(id: number): void;
   onSelectStep(tripId: number, stepId: number): void;
   /** When set, the globe is in "placing" mode: a click reports the point instead of selecting. */
@@ -35,6 +36,9 @@ type Props = {
 const SPIN_DEG_PER_S = 3;
 const SPIN_BELOW_ZOOM = 3;
 const HIT_PX = 6;
+/** Tile failures in a row (with no tile loading in between) before the detailed map is declared down. */
+const TILE_FAILURES = 3;
+const TILE_RETRY_MS = 20_000;
 const STEP_ZOOM = 6;
 const FIT_MARGIN = 56;
 const FIT_MAX_ZOOM = 7;
@@ -61,7 +65,8 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
   const [ready, setReady] = useState(false);
-  const [tilesDown, setTilesDown] = useState(false);
+  const [tilesDown, setTilesDown] = useState(tilesUrl === null);
+  const [noticeClosed, setNoticeClosed] = useState(false);
   const spinning = useRef(!reducedMotion());
   // Latest props, read by the map's own event handlers.
   const live = useRef({ trips, selectedId, theme, tilesDown, onSelectTrip, onSelectStep, onPick, countries: null as FeatureCollection | null });
@@ -82,7 +87,6 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
       touchPitch: false,
     });
     map.touchZoomRotate.disableRotation();
-    if (inset) map.setPadding(pad(inset, 0));
     mapRef.current = map;
 
     const install = () => {
@@ -99,9 +103,16 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
       if (map.getSource('countries')) showCountries(map, data);
     }).catch(() => { /* the globe still works without the outlines */ });
 
+    // The detailed map is down when its TileJSON fails (an error without a tile: the source cannot load at all)
+    // or when several tiles fail in a row; any tile that loads brings it back. A 404 tile is no error in MapLibre.
+    let failures = 0;
     map.on('error', (e) => {
-      if ((e as { sourceId?: string }).sourceId === 'openmaptiles') setTilesDown(true);
+      const { sourceId, tile } = e as { sourceId?: string; tile?: unknown };
+      if (sourceId === 'openmaptiles') { if (!tile || ++failures >= TILE_FAILURES) setTilesDown(true); }
       else if (!/glyphs|fonts|\.pbf/.test(String(e.error?.message))) console.warn(e.error);
+    });
+    map.on('sourcedata', (e) => {
+      if (e.sourceId === 'openmaptiles' && e.tile) { failures = 0; setTilesDown(false); }
     });
 
     // What is under the pointer: a step first (dots are small), then a route.
@@ -163,6 +174,17 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
   useEffect(() => { if (ready && mapRef.current) showTrips(mapRef.current, trips, selectedId); }, [ready, trips, selectedId]);
   useEffect(() => { if (ready && mapRef.current) showTilesDown(mapRef.current, theme, tilesDown); }, [ready, theme, tilesDown]);
   useEffect(() => { if (mapRef.current) mapRef.current.getCanvas().style.cursor = onPick ? 'crosshair' : ''; }, [onPick]);
+  // The phone's sheet comes and goes with the 760 px breakpoint: keep the camera's padding in step.
+  useEffect(() => { mapRef.current?.setPadding(pad(inset, 0)); }, [inset]);
+  useEffect(() => { if (!tilesDown) setNoticeClosed(false); }, [tilesDown]);
+  // While the detailed map is down, ask for its tiles again now and then: one that loads clears the flag
+  // (MapLibre does not retry failed tiles by itself until the view needs new ones).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!tilesDown || !map || tilesUrl === null) return;
+    const id = setInterval(() => { try { if (map.getSource('openmaptiles')) map.refreshTiles('openmaptiles'); } catch { /* not loaded yet */ } }, TILE_RETRY_MS);
+    return () => clearInterval(id);
+  }, [tilesDown, tilesUrl]);
 
   // Fly to the focus once the map and the trip are there.
   const flown = useRef<Focus>(null);
@@ -190,7 +212,14 @@ export function Globe({ trips, selectedId, theme, tilesUrl, onSelectTrip, onSele
   return (
     <div className="globe">
       <div ref={box} className="globe-map" role="region" aria-label={t.map} />
-      {tilesDown && <p className="globe-notice" role="status">{t.tilesDown}</p>}
+      {tilesDown && !noticeClosed && (
+        <p className="globe-notice" role="status">
+          {t.tilesDown}
+          <button type="button" className="globe-notice-close" aria-label={t.close} onClick={() => setNoticeClosed(true)}>
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+          </button>
+        </p>
+      )}
     </div>
   );
 }

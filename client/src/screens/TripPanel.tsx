@@ -28,7 +28,8 @@ export function TripPanel({ trip, stepId, onStep, onEdit }: { trip: Trip; stepId
 
   // A step chosen on the globe is brought into view.
   useEffect(() => {
-    if (stepId !== null) list.current?.querySelector(`[data-step="${stepId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (stepId !== null) list.current?.querySelector(`[data-step="${stepId}"]`)?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
   }, [stepId]);
 
   return (

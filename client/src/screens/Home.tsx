@@ -29,8 +29,10 @@ type T = typeof M.fr;
 
 const STEP_ZOOM = 8;
 
-let tilesUrl: Promise<string> | null = null;
-const loadTilesUrl = () => (tilesUrl ??= api.config().then((c) => c.tilesUrl).catch((e) => { tilesUrl = null; throw e; }));
+// The tile server, from /api/config. If that fails the globe still comes up, with countries and trips only
+// (`null`), and the next visit to the screen asks again.
+let tilesUrl: Promise<string | null> | null = null;
+const loadTilesUrl = () => (tilesUrl ??= api.config().then((c) => c.tilesUrl).catch(() => { tilesUrl = null; return null; }));
 
 /** A short route sample: solid for trips made or under way, dashed for planned ones. */
 const Marker = ({ planned }: { planned: boolean }) => (
@@ -51,14 +53,14 @@ function Stats({ trips, t }: { trips: Trip[]; t: T }) {
   );
 }
 
-function TripList({ trips, t, onHover }: { trips: Trip[]; t: T; onHover(id: number | null): void }) {
+function TripList({ trips, t, activeId, onHover }: { trips: Trip[]; t: T; activeId: number | null; onHover(id: number | null): void }) {
   return (
     <ul className="trips" onMouseLeave={() => onHover(null)}>
       {trips.map((trip) => {
         const planned = trip.state === 'planned';
         return (
           <li key={trip.id}>
-            <a className="trip-row" href={`#/trip/${trip.id}`} data-planned={planned} onMouseEnter={() => onHover(trip.id)} onFocus={() => onHover(trip.id)} onBlur={() => onHover(null)}>
+            <a className="trip-row" href={`#/trip/${trip.id}`} data-planned={planned} aria-current={trip.id === activeId ? 'true' : undefined} onMouseEnter={() => onHover(trip.id)} onFocus={() => onHover(trip.id)} onBlur={() => onHover(null)}>
               <Marker planned={planned} />
               <span className="trip-name">{trip.title}</span>
               <span className="trip-year">{planned || !trip.startDate ? t.planned : yearOf(trip.startDate)}</span>
@@ -80,7 +82,7 @@ export function Home() {
   const trips = useApp((s) => s.trips);
   const failed = useApp((s) => s.tripsFailed);
   const notify = useApp((s) => s.notify);
-  const [tiles, setTiles] = useState<string | null>(null);
+  const [tiles, setTiles] = useState<string | null | undefined>(undefined); // undefined: still asking
   const [hovered, setHovered] = useState<number | null>(null);
   const [step, setStep] = useState<{ tripId: number; id: number } | null>(null);
   const [focus, setFocus] = useState<Focus>(null);
@@ -89,10 +91,9 @@ export function Home() {
   const selected = trips?.find((x) => x.id === selectedId) ?? null;
 
   useEffect(() => { appStore.getState().loadTrips(); }, []);
-  useEffect(() => { loadTilesUrl().then(setTiles).catch((e) => notify(e.message)); }, [notify]);
+  useEffect(() => { loadTilesUrl().then(setTiles); }, []);
   // The route says which trip is open; the globe flies to it whenever it changes.
   useEffect(() => {
-    appStore.getState().selectTrip(selectedId);
     setHovered(null);
     if (selectedId !== null) setFocus({ tripId: selectedId });
   }, [selectedId]);
@@ -122,7 +123,7 @@ export function Home() {
         ) : (
           <>
             <Stats trips={trips} t={t} />
-            <TripList trips={trips} t={t} onHover={phone ? () => {} : setHovered} />
+            <TripList trips={trips} t={t} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
           </>
         )}
       </>
@@ -132,7 +133,7 @@ export function Home() {
   return (
     <div className="home">
       <Sheet phone={phone} lowerKey={selectedId} label={selected?.title ?? t.panel}>{body}</Sheet>
-      {tiles !== null ? (
+      {tiles !== undefined ? (
         <Globe
           trips={trips ?? []} selectedId={selectedId ?? hovered} theme={theme} tilesUrl={tiles} focus={focus} inset={inset}
           onSelectTrip={(id) => go(`#/trip/${id}`)}

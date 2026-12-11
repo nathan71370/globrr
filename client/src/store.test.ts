@@ -52,11 +52,4 @@ describe('trips', () => {
     await slow;
     expect(s.getState().trips?.map((t) => t.id)).toEqual([1]);
   });
-  test('selectTrip', () => {
-    const s = createAppStore({ trips: async () => [] });
-    s.getState().selectTrip(3);
-    expect(s.getState().selectedTripId).toBe(3);
-    s.getState().selectTrip(null);
-    expect(s.getState().selectedTripId).toBeNull();
-  });
 });

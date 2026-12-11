@@ -1,3 +1,5 @@
+// Also bundled into the client (see client/src/shared.test.ts): keep this file and its imports free of
+// Node-only modules (`node:*`, packages); relative imports of other such pure files only.
 import { haversineKm } from './geo.ts';
 import type { Stats, Trip } from './types.ts';
 

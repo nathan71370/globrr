@@ -17,6 +17,14 @@ test('style is valid in both themes and has no colour', () => {
   }
 });
 
+test('without a tile server, only the background is left', () => {
+  const s = mapStyle('light', null);
+  expect(validateStyleMin(s)).toEqual([]);
+  expect(s.sources).toEqual({});
+  expect(s.layers.map((l) => l.id)).toEqual(['background']);
+  expect(s.projection).toEqual({ type: 'globe' });
+});
+
 test('land reads slightly different from water, and layers come in drawing order', () => {
   for (const theme of ['light', 'dark'] as const) {
     const s = mapStyle(theme, 'https://t.test/planet');

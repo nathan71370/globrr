@@ -15,9 +15,8 @@ export type AppState = {
   /** whose trips they are (`null`: the viewer's own) */
   tripsOf: number | null;
   tripsFailed: boolean;
-  selectedTripId: number | null;
+  /** The open trip is not kept here: the route (`#/trip/:id`) is the one source of truth. */
   loadTrips(userId?: number): Promise<void>;
-  selectTrip(id: number | null): void;
 };
 
 type Deps = { trips: (userId?: number) => Promise<Trip[]> };
@@ -31,7 +30,6 @@ export function createAppStore(deps: Deps = { trips: api.trips }): StoreApi<AppS
     trips: null,
     tripsOf: null,
     tripsFailed: false,
-    selectedTripId: null,
     async loadTrips(userId) {
       const owner = userId ?? null;
       // Another member's globe: do not show the previous one while loading.
@@ -46,7 +44,6 @@ export function createAppStore(deps: Deps = { trips: api.trips }): StoreApi<AppS
         get().notify(err instanceof Error ? err.message : String(err));
       }
     },
-    selectTrip: (id) => set({ selectedTripId: id }),
   }));
 }
 
