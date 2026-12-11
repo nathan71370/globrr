@@ -319,6 +319,35 @@ describe('editing trips', () => {
     expect(s.getState().error).toBe('Title too long.');
     expect(mine(s)).toHaveLength(1);
   });
+  test('importTrips sends the items, then reads the trips again', async () => {
+    let server = [trip(1)];
+    const sent: unknown[] = [];
+    const s = await loaded([], { trips: async () => server, acceptImport: async (items) => { sent.push(items); server = [trip(2), trip(1)]; return 1; } });
+    expect(await s.getState().importTrips([{ ids: ['3-1'] }])).toBe(1);
+    expect(sent).toEqual([[{ ids: ['3-1'] }]]);
+    expect(mine(s)?.map((x) => x.id)).toEqual([2, 1]);
+  });
+  test('importTrips: a list read while importing is read again afterwards', async () => {
+    let server = [trip(1)];
+    const read = deferred<Tr[]>();
+    let first = true;
+    const s = createAppStore({
+      trips: async () => { if (first) { first = false; return read.promise; } return server; },
+      acceptImport: async () => { server = [trip(2), trip(1)]; return 1; },
+    });
+    const loading = s.getState().loadTrips();
+    const importing = s.getState().importTrips([{ ids: ['3-1'] }]);
+    await Promise.resolve();
+    read.resolve([trip(1)]); // the old list, read before the import
+    expect(await importing).toBe(1);
+    await loading;
+    await vi.waitFor(() => expect(mine(s)?.map((x) => x.id)).toEqual([2, 1]));
+  });
+  test('a failed import is reported and returns null', async () => {
+    const s = await loaded([trip(1)], { acceptImport: async () => { throw new Error('These proposals are out of date.'); } });
+    expect(await s.getState().importTrips([{ ids: ['x'] }])).toBeNull();
+    expect(s.getState().error).toBe('These proposals are out of date.');
+  });
   test('an edit shows at once, then the server’s trip replaces it', async () => {
     const d = deferred<Tr>();
     const s = await loaded([trip(1)], { updateTrip: () => d.promise });

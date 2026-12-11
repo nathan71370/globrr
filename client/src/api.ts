@@ -6,7 +6,8 @@ const M = msgs(
   { network: 'Could not connect. Check your network.', error: (status) => `Error ${status}` },
 );
 import type { FeatureCollection } from 'geojson';
-import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary, PhotosResponse, Place, Step, Trip } from './types.ts';
+import type { AcceptItem } from './import.ts';
+import type { AppConfig, ImportState, MemberEntry, MeResponse, Me, MemberSummary, PhotosResponse, Place, Step, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl'>;
@@ -72,6 +73,11 @@ export const api = {
   },
   /** One page (120) of the photo listing of a trip's or a step's album. */
   photos: (kind: AlbumKind, id: number, page: number) => call<PhotosResponse>('GET', `/api/${kind}/${id}/photos?page=${page}`),
+  /** The Immich import (one per member, kept an hour by the server). The key goes in this one request only. */
+  importState: () => call<ImportState>('GET', '/api/import/immich'),
+  startImport: (b: { url: string; apiKey: string; homes: { lat: number; lng: number }[]; awayKm?: number }) => call<{ ok: true }>('POST', '/api/import/immich/scan', b),
+  acceptImport: async (items: AcceptItem[]): Promise<number> => (await call<{ created: number }>('POST', '/api/import/immich/accept', { items })).created,
+  dropImport: async (): Promise<void> => { await call<{ ok: true }>('DELETE', '/api/import/immich'); },
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
 /** One photo's image, through Globrr (same origin: the session cookie goes with it; the browser caches it). */

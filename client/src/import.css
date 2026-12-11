@@ -1,0 +1,175 @@
+/* Import from Immich (screens/Import.tsx): the panel beside the globe. Neutral like the rest; the one coloured
+   element stays the trip being looked at — here the proposal on the globe, and its row's mark. */
+
+.imp { display: grid; gap: 14px; }
+.imp > .trip-bar { margin-bottom: 0; }
+.imp .kicker { margin-bottom: -10px; }
+.imp-title { font: 800 30px/1.05 var(--display); letter-spacing: -0.03em; font-stretch: 85%; text-wrap: balance; }
+.imp-lede { color: var(--muted); font-size: 14.5px; text-wrap: pretty; }
+.imp-again { font-size: 13.5px; }
+
+/* ---- the form ---- */
+.imp-form { gap: 18px; }
+.imp-form .imp-lede { margin-top: -8px; }
+.imp-field { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.imp-field > legend { padding: 0; margin-bottom: 6px; }
+.imp-form .field { transition: border-color 0.12s, background-color 0.12s; }
+.imp-form .field:hover { border-color: var(--muted); }
+.imp-form .field:focus { outline: none; border-color: var(--ink); background: var(--paper); }
+.imp-form .field[aria-invalid='true'] { border-color: var(--danger); }
+.imp-key { font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.08em; }
+.imp-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.imp-help-toggle {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600;
+}
+.imp-help-toggle:hover { color: var(--ink); }
+.imp-help-toggle svg { transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.imp-help-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.imp-help { padding: 12px 14px; border-radius: 14px; background: var(--surface); font-size: 14px; animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.imp-help[hidden] { display: none; }
+.imp-help ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: help; }
+.imp-help li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: baseline; counter-increment: help; }
+.imp-help li::before {
+  content: counter(help); display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--ink); border-radius: 50%;
+  font: 700 11.5px/1 var(--display); transform: translateY(-1px);
+}
+.imp-perm { padding: 2px 7px; border-radius: 6px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; white-space: nowrap; }
+.imp-perm[data-wanted] { background: var(--ink); color: var(--paper); box-shadow: none; }
+.imp-hint { display: flex; align-items: flex-start; gap: 7px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.imp-hint svg { flex: none; margin-top: 1px; }
+.imp-problem { color: var(--danger); font-size: 13px; font-weight: 500; }
+.imp-error {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--danger); border-radius: 12px;
+  font-size: 14px; font-weight: 500; animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.imp-error svg { flex: none; margin-top: 1px; color: var(--danger); }
+
+.imp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.home-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 4px 4px 10px; border-radius: 999px; background: var(--ink); color: var(--paper);
+  font-size: 14px; font-weight: 600; animation: chip-in 0.26s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+.home-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-chip svg { flex: none; }
+.home-chip button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: 0.7; }
+.home-chip button:hover { opacity: 1; background: color-mix(in srgb, var(--paper) 18%, transparent); }
+.home-chip button:focus-visible { outline-color: var(--paper); outline-offset: 0; }
+@keyframes chip-in { from { opacity: 0; transform: scale(0.85); } }
+.imp-search { display: grid; gap: 8px; }
+
+.imp-adjust { display: grid; gap: 10px; justify-items: start; margin-top: -6px; }
+.imp-adjust-body { display: grid; gap: 8px; width: 100%; animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.imp-adjust-body[hidden] { display: none; }
+.imp-away-row { display: grid; gap: 8px; }
+.imp-away-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.imp-away-chips .chip { font-variant-numeric: tabular-nums; }
+.imp-go { width: 100%; padding: 12px 18px; font-size: 15.5px; }
+
+/* ---- reading ---- */
+.imp-running { gap: 16px; justify-items: start; }
+.imp-running > * { width: 100%; }
+.imp-running > .btn { width: auto; }
+.imp-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 600; }
+.imp-count b { font: 800 52px/1 var(--display); letter-spacing: -0.04em; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+.imp-progress { position: relative; height: 6px; overflow: hidden; border-radius: 999px; background: var(--sunk); }
+.imp-progress span { position: absolute; inset: 0; border-radius: inherit; background: var(--ink); transform-origin: left; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.imp-progress[data-unknown] span { transition: none; animation: sweep 1.3s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+@keyframes sweep { from { translate: -100% 0; } to { translate: 340% 0; } }
+
+/* ---- the trips found ---- */
+.imp-done { gap: 12px; }
+.imp-done .imp-lede { margin-top: -6px; }
+.imp-none { display: grid; gap: 14px; justify-items: start; padding: 18px; border: 1px dashed var(--muted); border-radius: 14px; font-size: 14.5px; }
+/* the count and the button stay in reach while the list scrolls */
+.imp-actions {
+  position: sticky; top: -28px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 2px -24px 0; padding: 12px 24px; background: var(--paper); box-shadow: 0 1px 0 var(--line);
+}
+.imp-actions-count { display: grid; gap: 1px; min-width: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.imp-actions-count .link { justify-self: start; color: var(--muted); font-size: 13px; font-weight: 500; }
+.imp-import { flex: none; }
+
+.imp-year + .imp-year { margin-top: 4px; }
+.imp-year-label { margin: 14px 0 4px; font: 800 22px/1 var(--display); letter-spacing: -0.03em; font-stretch: 85%; color: var(--muted); font-variant-numeric: tabular-nums; }
+.imp-year ul { display: grid; gap: 6px; margin: 0 -12px; }
+.imp-row {
+  position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; padding: 12px 12px 12px 12px; border-radius: 14px;
+  cursor: pointer; transition: background-color 0.15s; animation: rise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 22ms);
+}
+.imp-row:hover { background: var(--surface); }
+/* the row of the trip on the globe: its mark is the one colour, like the route drawn there */
+.imp-row[aria-current='true'] { background: var(--surface); }
+.imp-row[aria-current='true']::before {
+  content: ''; position: absolute; left: -2px; top: 14px; bottom: 14px; width: 4px; border-radius: 999px; background: var(--score);
+  animation: mark-in 0.3s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+@keyframes mark-in { from { transform: scaleY(0.2); opacity: 0; } }
+
+.imp-check-wrap { position: relative; display: grid; place-items: center; width: 24px; height: 24px; margin-top: 2px; cursor: pointer; }
+.imp-box {
+  display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--muted); border-radius: 7px; background: var(--paper); color: var(--paper);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.imp-box svg { transform: scale(0); transition: transform 0.24s cubic-bezier(0.34, 1.4, 0.64, 1); }
+.imp-check:checked + .imp-box { border-color: var(--ink); background: var(--ink); }
+.imp-check:checked + .imp-box svg { transform: none; }
+.imp-check-wrap:hover .imp-box { border-color: var(--ink); }
+.imp-check:focus-visible + .imp-box { outline: 2px solid var(--action); outline-offset: 2px; }
+
+.imp-row-main { display: grid; gap: 3px; min-width: 0; transition: opacity 0.2s; }
+.imp-row[data-checked='false'] .imp-row-main { opacity: 0.6; }
+.imp-row[data-checked='false']:hover .imp-row-main, .imp-row[data-checked='false']:focus-within .imp-row-main, .imp-row[data-checked='false'][aria-current='true'] .imp-row-main { opacity: 0.85; }
+.imp-title-input {
+  width: calc(100% + 12px); margin: -2px -6px 0; padding: 1px 6px 2px; border: 1px dashed transparent; border-radius: 8px; background: transparent;
+  font: 700 17px/1.25 var(--display); letter-spacing: -0.01em; text-overflow: ellipsis; transition: border-color 0.12s, background-color 0.12s;
+}
+.imp-title-input:hover { border-color: var(--line); }
+.imp-title-input:focus { outline: none; border: 1px solid var(--ink); background: var(--paper); }
+.imp-when { display: flex; flex-wrap: wrap; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.imp-when span + span::before { content: '·'; margin: 0 6px; }
+.imp-route { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.imp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.imp-tag { display: inline-flex; align-items: center; gap: 8px; padding: 2px 9px; border: 1px dashed var(--muted); border-radius: 999px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.imp-tag-merged { border-style: solid; border-color: var(--line); color: var(--ink); }
+.imp-tag .link { font-size: 12.5px; }
+
+/* "Merge" sits on the seam between a row and the one below it */
+.imp-join {
+  position: absolute; z-index: 1; left: 50%; bottom: -14px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 9px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 12.5px; font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); opacity: 0; pointer-events: none; transform: translate(-50%, -3px) scale(0.94);
+  transition: opacity 0.15s, transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1), border-color 0.12s;
+}
+.imp-join:hover { border-color: var(--ink); }
+.imp-row:hover .imp-join, .imp-row[aria-current='true'] .imp-join, .imp-join:focus-visible { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.imp-row:has(.imp-join:hover) + .imp-row, .imp-row:has(.imp-join:focus-visible) + .imp-row, .imp-row:has(.imp-join:hover) { background: var(--surface); }
+
+/* ---- settings entry ---- */
+.settings-import p { max-width: 52ch; font-size: 14.5px; }
+
+/* ---- phone: the bottom sheet ---- */
+@media (max-width: 760px) {
+  .sheet-phone .imp .kicker { display: none; }
+  .sheet-phone .imp-title { font-size: 25px; }
+  .sheet-phone .imp { gap: 12px; }
+  .sheet-phone .imp-form { gap: 16px; }
+  .sheet-phone .imp-actions { top: -2px; margin: 0 -18px; padding: 10px 18px; }
+  .sheet-phone .imp-count b { font-size: 44px; }
+  /* no hover on touch: the actions of a row show once it is chosen */
+  .imp-row:hover:not([aria-current='true']) .imp-join { opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .imp-help, .imp-error, .home-chip, .imp-adjust-body, .imp-row, .imp-row[aria-current='true']::before { animation: none; }
+  .imp-help-toggle svg, .imp-box, .imp-box svg, .imp-row, .imp-row-main, .imp-join, .imp-progress span, .imp-title-input { transition: none; }
+  .imp-progress[data-unknown] span { animation: none; translate: 100% 0; opacity: 0.4; }
+}
+
+/* phone only: under the count, the trip the globe shows (what the lowered sheet still lets through) */
+.imp-onglobe { display: none; }
+@media (max-width: 760px) {
+  .sheet-phone .imp-done .imp-lede { display: none; }
+  .sheet-phone .imp-done > .trip-bar { min-height: 28px; }
+  .sheet-phone .imp-onglobe { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: -4px; font-size: 14px; font-weight: 600; }
+  .sheet-phone .imp-onglobe > span:last-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .imp-onglobe-mark { flex: none; width: 4px; height: 16px; border-radius: 999px; background: var(--score); }
+}

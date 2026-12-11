@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { FeatureCollection } from 'geojson';
 import { api, type AlbumKind, type StepFields, type TripFields } from './api.ts';
+import type { AcceptItem } from './import.ts';
 import { appendPage, hasMore, refreshPage, type Album } from './photos.ts';
 import type { AppConfig, Me, MemberEntry, Step, Trip } from './types.ts';
 
@@ -67,9 +68,11 @@ export type AppState = {
   updateStep(tripId: number, stepId: number, patch: Partial<StepFields>): Promise<boolean>;
   deleteStep(tripId: number, stepId: number): Promise<boolean>;
   reorderSteps(tripId: number, ids: number[]): Promise<boolean>;
+  /** Creates the trips chosen on the Import screen, then reads the trips again; the number created, or null (said why). */
+  importTrips(items: AcceptItem[]): Promise<number | null>;
 };
 
-type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps'>;
+type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps' | 'acceptImport'>;
 
 /**
  * An album as the photo routes reach it: whose link (a trip's or a step's), and the link itself. `tripId`: the trip
@@ -406,6 +409,19 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
         mapSteps((steps) => [...steps].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))),
         () => d.reorderSteps(tripId, ids),
       )),
+      async importTrips(items) {
+        // A list read across the import may predate it: `changes` makes it read again (see fetchTrips).
+        changes++;
+        let created: number | null = null;
+        try {
+          created = await d.acceptImport(items);
+        } catch (err) {
+          get().notify(messageOf(err));
+        }
+        settled(created !== null);
+        if (created !== null) await get().loadTrips();
+        return created;
+      },
     };
   });
 }

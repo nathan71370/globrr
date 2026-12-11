@@ -9,6 +9,7 @@ import { Home } from './screens/Home.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Members } from './screens/Members.tsx';
 import { Stage } from './map/Stage.tsx';
+import { Import } from './screens/Import.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { MeContext } from './store.ts';
@@ -40,9 +41,9 @@ const tabs = (t: T): Tab[] => [
   { key: 'members', label: t.members, href: '#/members', routes: ['members', 'member', 'memberTrip'] },
 ];
 
-const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, member: t.members, memberTrip: t.members, settings: t.settings });
+const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, member: t.members, memberTrip: t.members, settings: t.settings, import: t.settings });
 /** Screens drawn on the full-bleed globe: no page title, the tools float over the map. */
-const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip' || r.name === 'edit' || r.name === 'new' || r.name === 'member' || r.name === 'memberTrip';
+const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip' || r.name === 'edit' || r.name === 'new' || r.name === 'member' || r.name === 'memberTrip' || r.name === 'import';
 
 function Screen({ route }: { route: Route }) {
   switch (route.name) {
@@ -50,6 +51,7 @@ function Screen({ route }: { route: Route }) {
     case 'member':
     case 'memberTrip': return <Profile userId={route.userId} />;
     case 'settings': return <Settings />;
+    case 'import': return <Import />;
     default: return <Home />;
   }
 }
@@ -81,7 +83,7 @@ export function App() {
               <li key={tab.key}><a href={tab.href} aria-current={tab.routes.includes(route.name) ? 'page' : undefined}><Icon name={tab.key} /><span>{tab.label}</span></a></li>
             ))}
           </ul>
-          <a className="nav-me" href="#/settings" aria-current={route.name === 'settings' ? 'page' : undefined} aria-label={t.settingsOf(me.pseudo)}>
+          <a className="nav-me" href="#/settings" aria-current={route.name === 'settings' || route.name === 'import' ? 'page' : undefined} aria-label={t.settingsOf(me.pseudo)}>
             {me.avatarUrl ? <img src={me.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{me.pseudo.slice(0, 1).toUpperCase()}</span>}
             <span>{me.pseudo}</span>
           </a>

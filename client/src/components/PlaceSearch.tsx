@@ -30,9 +30,10 @@ type State =
 
 /**
  * `Add a step`: a place search (debounced, the latest query wins). Choosing a result calls `onChoose`
- * and empties the field for the next one. When the search fails, it says so and points to placing on the map.
+ * and empties the field for the next one. When the search fails, it says so and points to placing on the map
+ * (when `onFallback` is given). `label` and `placeholder` name what is searched for (a step by default).
  */
-export function PlaceSearch({ onChoose, onFallback }: { onChoose(place: Place): void; onFallback(): void }) {
+export function PlaceSearch({ onChoose, onFallback, label, placeholder, disabled }: { onChoose(place: Place): void; onFallback?(): void; label?: string; placeholder?: string; disabled?: boolean }) {
   const t = useT(M);
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -72,7 +73,7 @@ export function PlaceSearch({ onChoose, onFallback }: { onChoose(place: Place): 
       <div className="search-box">
         <svg className="search-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="m13 13 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
         <input
-          ref={input} className="field search-input" type="search" value={q} placeholder={t.placeholder} aria-label={t.label}
+          ref={input} className="field search-input" type="search" value={q} placeholder={placeholder ?? t.placeholder} aria-label={label ?? t.label} disabled={disabled}
           role="combobox" aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list"
           aria-activedescendant={open ? `${id}-${active}` : undefined} autoComplete="off" enterKeyHint="search"
           onChange={(e) => setQ(e.target.value)}
@@ -85,7 +86,7 @@ export function PlaceSearch({ onChoose, onFallback }: { onChoose(place: Place): 
         />
         {(state.status === 'loading' || stale) && <span className="search-spin" aria-hidden="true" />}
       </div>
-      <ul id={`${id}-list`} className="search-results" role="listbox" aria-label={t.label} hidden={!open} aria-busy={stale || undefined}>
+      <ul id={`${id}-list`} className="search-results" role="listbox" aria-label={label ?? t.label} hidden={!open} aria-busy={stale || undefined}>
         {places.map((p, i) => (
           <li key={`${p.lat},${p.lng},${i}`} id={`${id}-${i}`} role="option" aria-selected={i === active} style={{ '--i': i } as React.CSSProperties}
             onPointerEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(p)}>
@@ -100,7 +101,7 @@ export function PlaceSearch({ onChoose, onFallback }: { onChoose(place: Place): 
           : state.status === 'done' ? (places.length ? <span className="sr">{t.results(places.length)}</span> : <span className="muted">{t.none(state.q)}</span>)
           : state.status === 'error' ? (
             <span className="search-error">
-              {state.busy ? t.busy : t.down} <button type="button" className="link" onClick={onFallback}>{t.fallback}</button>
+              {state.busy ? t.busy : t.down} {onFallback && <button type="button" className="link" onClick={onFallback}>{t.fallback}</button>}
             </span>
           ) : null}
       </p>

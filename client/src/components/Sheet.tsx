@@ -27,7 +27,7 @@ export function usePhone(): boolean {
  * so the globe can be seen flying to what was just chosen, and raises itself when `raiseKey` changes to
  * something other than null (a screen that needs room, like the trip editor); raising wins when both change.
  */
-export function Sheet({ phone, lowerKey, raiseKey = null, label, children }: { phone: boolean; lowerKey: unknown; raiseKey?: unknown; label: string; children: ReactNode }) {
+export function Sheet({ phone, lowerKey, raiseKey = null, label, keepScroll = false, children }: { phone: boolean; lowerKey: unknown; raiseKey?: unknown; label: string; keepScroll?: boolean; children: ReactNode }) {
   const t = useT(M);
   const el = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -37,8 +37,15 @@ export function Sheet({ phone, lowerKey, raiseKey = null, label, children }: { p
 
   useLayoutEffect(() => { setOpen(false); }, [lowerKey]);
   useLayoutEffect(() => { if (raiseKey !== null) setOpen(true); }, [raiseKey]);
-  // Lowered, the body shows its top only: never leave it scrolled.
-  useLayoutEffect(() => { if (!open && body.current) body.current.scrollTop = 0; }, [open]);
+  // Lowered, the body shows its top only: never leave it scrolled. With `keepScroll`, raising it again goes
+  // back to where the list was (a long list leafed through on the globe).
+  const savedScroll = useRef(0);
+  useLayoutEffect(() => {
+    const b = body.current;
+    if (!b) return;
+    if (!open) { if (keepScroll) savedScroll.current = b.scrollTop; b.scrollTop = 0; }
+    else if (keepScroll && savedScroll.current) { b.scrollTop = savedScroll.current; savedScroll.current = 0; }
+  }, [open]);
 
   if (!phone) return <aside className="panel" aria-label={label}><div className="panel-body">{children}</div></aside>;
 

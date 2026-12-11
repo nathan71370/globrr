@@ -16,7 +16,7 @@ import { Avatar } from '../components/Avatar.tsx';
 const M = msgs(
   {
     title: 'Mon globe', panel: 'Voyages', loading: 'Chargement des voyages', failed: 'Les voyages n’ont pas pu être chargés.', retry: 'Réessayer',
-    empty: 'Ton globe est vide pour l’instant.', hint: 'Ajoute un voyage : il sera tracé sur le globe.',
+    empty: 'Ton globe est vide pour l’instant.', hint: 'Ajoute un voyage : il sera tracé sur le globe.', fromImmich: 'Ou retrouve tes voyages dans tes photos Immich',
     countries: (_n: number) => 'pays', trips: (n: number) => (n > 1 ? 'voyages' : 'voyage'),
     planned: 'prévu', newTrip: 'Voyage', notFound: 'Ce voyage n’existe pas ou plus.',
     pickNew: (n: number, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va l’étape ${n}.`,
@@ -26,7 +26,7 @@ const M = msgs(
   },
   {
     title: 'My globe', panel: 'Trips', loading: 'Loading trips', failed: 'The trips could not be loaded.', retry: 'Try again',
-    empty: 'Your globe is empty for now.', hint: 'Add a trip: it will be drawn on the globe.',
+    empty: 'Your globe is empty for now.', hint: 'Add a trip: it will be drawn on the globe.', fromImmich: 'Or find your trips in your Immich photos',
     countries: (n) => (n === 1 ? 'country' : 'countries'), trips: (n) => (n === 1 ? 'trip' : 'trips'),
     planned: 'planned', newTrip: 'Trip', notFound: 'This trip does not exist (any more).',
     pickNew: (n, touch) => `${touch ? 'Tap' : 'Click on'} the globe where step ${n} goes.`,
@@ -185,7 +185,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
         ) : !trips ? (
           <p className="muted panel-loading" aria-busy="true">{t.loading}</p>
         ) : trips.length === 0 ? (
-          <div className="panel-empty">{owner ? <p>{t.emptyOf(owner.pseudo)}</p> : <><p>{t.empty}</p><p className="muted">{t.hint}</p></>}</div>
+          <div className="panel-empty">{owner ? <p>{t.emptyOf(owner.pseudo)}</p> : <><p>{t.empty}</p><p className="muted">{t.hint}</p><a className="link" href="#/import">{t.fromImmich}</a></>}</div>
         ) : (
           <>
             <Stats trips={trips} t={t} />
