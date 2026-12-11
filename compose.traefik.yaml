@@ -1,0 +1,40 @@
+# Globrr behind Traefik: no published port, Traefik routes the host name to the container.
+#
+#   GLOBRR_HOST=globe.example.com docker compose -f compose.traefik.yaml up -d
+#
+# Settings (in a .env file next to this one, or in the environment):
+#   GLOBRR_HOST          required, the host name served
+#   TRAEFIK_NETWORK      Traefik's external Docker network (default: traefik)
+#   TRAEFIK_ENTRYPOINT   HTTPS entry point (default: websecure)
+# The other settings are those of compose.yaml (template: .env.example).
+services:
+  globrr:
+    image: ghcr.io/nathan71370/globrr:latest
+    container_name: globrr
+    restart: unless-stopped
+    environment:
+      AUTH_MODE: "${AUTH_MODE:-local}"
+      GLOBRR_USER: "${GLOBRR_USER:-Me}"
+      PUBLIC_ORIGIN: "https://${GLOBRR_HOST:?Set GLOBRR_HOST, the host name of Globrr}"
+      MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
+    volumes:
+      - globrr-data:/data
+    networks:
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
+      - "traefik.http.routers.globrr.rule=Host(`${GLOBRR_HOST:?Set GLOBRR_HOST, the host name of Globrr}`)"
+      - "traefik.http.routers.globrr.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.globrr.tls=true"
+      # If your Traefik gets its certificates from a resolver (Let's Encrypt…), uncomment and name it:
+      # - "traefik.http.routers.globrr.tls.certresolver=letsencrypt"
+      - "traefik.http.services.globrr.loadbalancer.server.port=3000"
+
+volumes:
+  globrr-data:
+
+networks:
+  traefik:
+    external: true
+    name: "${TRAEFIK_NETWORK:-traefik}"

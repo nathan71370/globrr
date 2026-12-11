@@ -1,0 +1,94 @@
+import { useEffect, useState } from 'react';
+import { api, ApiError } from './api.ts';
+import { msgs, tr, useLang } from './i18n.ts';
+import { useRoute, type Route } from './nav.ts';
+import { LangSwitch } from './components/LangSwitch.tsx';
+import { Notices } from './components/Notices.tsx';
+import { ThemeToggle } from './components/ThemeToggle.tsx';
+import { Home } from './screens/Home.tsx';
+import { Members } from './screens/Members.tsx';
+import { Settings } from './screens/Settings.tsx';
+import { SignIn } from './screens/SignIn.tsx';
+import { MeContext } from './store.ts';
+import type { Me } from './types.ts';
+
+const ICONS: Record<string, React.ReactNode> = {
+  globe: <><circle cx="10" cy="10" r="7.5" /><path d="M2.5 10h15M10 2.5c2.5 2.2 2.5 12.8 0 15M10 2.5c-2.5 2.2-2.5 12.8 0 15" /></>,
+  members: <><circle cx="7" cy="7" r="3" /><path d="M1.5 17a5.5 5.5 0 0 1 11 0M13 4.5a3 3 0 0 1 0 5.5M14.5 12.5a5 5 0 0 1 4 4.5" /></>,
+};
+const Icon = ({ name }: { name: string }) => (
+  <svg viewBox="0 0 21 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>
+);
+
+const M = msgs(
+  {
+    globe: 'Globe', members: 'Membres', settings: 'Réglages', settingsOf: (pseudo: string) => `Réglages de ${pseudo}`,
+    down: 'Globrr ne répond pas.', retry: 'Réessayer', loading: 'Chargement', nav: 'Navigation principale',
+  },
+  {
+    globe: 'Globe', members: 'Members', settings: 'Settings', settingsOf: (pseudo) => `${pseudo}’s settings`,
+    down: 'Globrr is not responding.', retry: 'Try again', loading: 'Loading', nav: 'Main navigation',
+  },
+);
+type T = typeof M.fr;
+
+type Tab = { key: string; label: string; href: string; routes: Route['name'][] };
+const tabs = (t: T): Tab[] => [
+  { key: 'globe', label: t.globe, href: '#/', routes: ['home'] },
+  { key: 'members', label: t.members, href: '#/membres', routes: ['members'] },
+];
+
+const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, members: t.members, settings: t.settings });
+
+function Screen({ route }: { route: Route }) {
+  switch (route.name) {
+    case 'members': return <Members />;
+    case 'settings': return <Settings />;
+    default: return <Home />;
+  }
+}
+
+export function App() {
+  const route = useRoute();
+  // Read here so the whole screen redraws when the language changes.
+  const lang = useLang();
+  const t = tr(M);
+  const [me, setMe] = useState<Me | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+
+  useEffect(() => {
+    api.me().then(setMe).catch((err) => (err instanceof ApiError && err.status === 401 ? setSignedOut(true) : setFailed(true)));
+  }, []);
+
+  if (signedOut) return <SignIn key={lang} />;
+  if (failed) return <div className="empty full"><p>{t.down}</p><button type="button" className="btn" onClick={() => location.reload()}>{t.retry}</button></div>;
+  if (!me) return <div className="empty full" aria-busy="true"><p className="muted">{t.loading}</p></div>;
+
+  return (
+    <MeContext.Provider value={me}>
+      <div className="shell" key={lang}>
+        <nav className="nav" aria-label={t.nav}>
+          <a className="wordmark" href="#/">Globrr</a>
+          <ul>
+            {tabs(t).filter((tab) => tab.key !== 'members' || me.authMode !== 'none').map((tab) => (
+              <li key={tab.key}><a href={tab.href} aria-current={tab.routes.includes(route.name) ? 'page' : undefined}><Icon name={tab.key} /><span>{tab.label}</span></a></li>
+            ))}
+          </ul>
+          <a className="nav-me" href="#/reglages" aria-current={route.name === 'settings' ? 'page' : undefined} aria-label={t.settingsOf(me.pseudo)}>
+            {me.avatarUrl ? <img src={me.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{me.pseudo.slice(0, 1).toUpperCase()}</span>}
+            <span>{me.pseudo}</span>
+          </a>
+        </nav>
+        <main className="main">
+          <header className="top">
+            <h1>{titles(t)[route.name]}</h1>
+            <div className="top-tools"><LangSwitch /><ThemeToggle /></div>
+          </header>
+          <Screen route={route} />
+        </main>
+        <Notices />
+      </div>
+    </MeContext.Provider>
+  );
+}

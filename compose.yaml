@@ -1,0 +1,30 @@
+# Globrr — your trips on a 3D globe, to share with friends.
+# The simplest setup: one container, the prebuilt image, port 3000.
+#
+#   docker compose up -d      then http://localhost:3000
+#
+# On first visit Globrr has you create the admin account; the others join with an invitation link.
+# Serve it over https (behind a proxy) as soon as it leaves your local network: see compose.traefik.yaml.
+# Settings go in a .env file next to this one (template: .env.example). Every key is optional.
+services:
+  globrr:
+    image: ghcr.io/nathan71370/globrr:latest
+    container_name: globrr
+    restart: unless-stopped
+    ports:
+      - "${GLOBRR_PORT:-3000}:3000"
+    environment:
+      # local: accounts kept by Globrr (name, password, invitations).
+      # none : no sign-in, a single user. Anyone who reaches the port reads and changes everything.
+      AUTH_MODE: "${AUTH_MODE:-local}"
+      # The name shown in none mode.
+      GLOBRR_USER: "${GLOBRR_USER:-Me}"
+      # The public address, if Globrr is served behind a proxy (https://globe.example.com).
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
+      # Vector tiles of the map.
+      MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
+    volumes:
+      - globrr-data:/data
+
+volumes:
+  globrr-data:

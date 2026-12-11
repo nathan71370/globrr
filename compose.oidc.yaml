@@ -1,0 +1,24 @@
+# Sign-in through your own OpenID Connect provider (Authentik, Keycloak, Authelia, Pocket ID, Zitadel…)
+# instead of Globrr's own accounts. Add it to one of the two other files:
+#
+#   docker compose -f compose.traefik.yaml -f compose.oidc.yaml up -d
+#
+# Register at the provider: redirect URI <APP_URL>/auth/callback, post-logout redirect URI <APP_URL>/
+services:
+  globrr:
+    environment:
+      AUTH_MODE: oidc
+      # Public address of Globrr, without a path: https://globe.example.com
+      APP_URL: "${APP_URL:?Set APP_URL, the public address of Globrr}"
+      # Issuer URL of the provider (its /.well-known/openid-configuration is read from there).
+      OIDC_ISSUER: "${OIDC_ISSUER:?Set OIDC_ISSUER, the issuer URL of your provider}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID}"
+      OIDC_CLIENT_SECRET: "${OIDC_CLIENT_SECRET:?Set OIDC_CLIENT_SECRET}"
+      # Add the scope that makes your provider send groups (often "groups"), and offline_access if it
+      # only issues refresh tokens for it.
+      OIDC_SCOPES: "${OIDC_SCOPES:-openid profile email}"
+      # Members of OIDC_ADMIN_GROUP (read in the OIDC_GROUPS_CLAIM claim) are Globrr's admins.
+      OIDC_GROUPS_CLAIM: "${OIDC_GROUPS_CLAIM:-groups}"
+      OIDC_ADMIN_GROUP: "${OIDC_ADMIN_GROUP:-admin}"
+      # Comma-separated. Empty: whoever the provider lets through gets in.
+      OIDC_ALLOWED_GROUPS: "${OIDC_ALLOWED_GROUPS:-}"

@@ -1,0 +1,53 @@
+import { signInUrl, type AuthInfo } from './auth.ts';
+import { getLang, msgs, tr } from './i18n.ts';
+
+const M = msgs(
+  { network: 'Connexion impossible. Vérifie ton réseau.', error: (status: number) => `Erreur ${status}` },
+  { network: 'Could not connect. Check your network.', error: (status) => `Error ${status}` },
+);
+import type { AppConfig, Me, MemberSummary } from './types.ts';
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      // La langue choisie : le serveur y écrit ses messages.
+      headers: { 'accept-language': getLang(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'reseau', tr(M).network);
+  }
+  const data = await res.json().catch(() => null);
+  if (res.status === 401 && data?.loginUrl) {
+    // session expirée : on repasse par la connexion
+    location.href = signInUrl(data.loginUrl, location);
+  }
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? 'erreur', data?.message ?? tr(M).error(res.status));
+  return data as T;
+}
+
+export const api = {
+  me: () => call<Me>('GET', '/api/me'),
+  config: () => call<AppConfig>('GET', '/api/config'),
+  authState: (invite?: string | null) => call<AuthInfo>('GET', `/api/auth/state${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`),
+  signup: (b: { pseudo?: string; password: string; invite?: string | null }) => call<{ ok: true }>('POST', '/api/auth/signup', b),
+  login: (pseudo: string, password: string) => call<{ ok: true }>('POST', '/api/auth/login', { pseudo, password }),
+  logout: () => call<{ ok: true }>('POST', '/api/auth/logout', {}),
+  createInvite: (userId?: number) => call<{ token: string; expiresAt: number }>('POST', '/api/auth/invites', userId ? { userId } : {}),
+  changePassword: (current: string, next: string) => call<{ ok: true }>('POST', '/api/auth/password', { current, next }),
+  members: () => call<MemberSummary[]>('GET', '/api/members'),
+};
+export type Api = typeof api;

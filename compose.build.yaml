@@ -1,0 +1,7 @@
+# Add it to one of the two other files to build the image from the sources
+# instead of pulling it:
+#
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  globrr:
+    build: .

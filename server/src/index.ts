@@ -1,0 +1,59 @@
+import { serve } from '@hono/node-server';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createOidcAuth, readConfig, type OidcAuth } from 'oidc-app-auth';
+import { createApp, DEFAULT_TILES_URL, type AuthMode } from './app.ts';
+import { parseDevUser } from './auth.ts';
+import { openDb } from './db.ts';
+import { createLocalAuth, soloAuth } from './local.ts';
+import { authModeFrom } from './mode.ts';
+import { createOidcIdentities, oidcMembers, oidcResolver } from './oidc.ts';
+
+const env = (k: string) => process.env[k]?.trim() || undefined;
+const port = Number(process.env.PORT ?? 3000);
+const here = fileURLToPath(new URL('.', import.meta.url));
+const dataDir = process.env.DATA_DIR ?? join(here, '..', '..', 'data');
+const staticDir = process.env.STATIC_DIR ?? join(here, '..', '..', 'client', 'dist');
+
+// Where accounts come from. Without AUTH_MODE: an OpenID Connect provider when OIDC_ISSUER is set, else Globrr's own accounts.
+let authMode: AuthMode;
+try {
+  authMode = authModeFrom(process.env);
+} catch (err) {
+  console.error(`${(err as Error).message}\nStopping.`);
+  process.exit(1);
+}
+// DEV_USER=1:Camille:admin stands in for the provider outside production: no sign-in, nothing to configure.
+const devUser = authMode === 'oidc' && process.env.NODE_ENV !== 'production' && parseDevUser(process.env.DEV_USER) ? process.env.DEV_USER : undefined;
+let oidc: OidcAuth | undefined;
+if (authMode === 'oidc' && !devUser) {
+  try {
+    // Throws, naming what is missing, when the mode is half configured.
+    oidc = createOidcAuth({ config: readConfig(), appName: 'Globrr' });
+  } catch (err) {
+    console.error(`AUTH_MODE=oidc: ${(err as Error).message}\nStopping.`);
+    process.exit(1);
+  }
+}
+
+const db = openDb(join(dataDir, 'globrr.db'));
+const local = authMode === 'local' ? createLocalAuth({ db }) : undefined;
+// The people the provider vouches for, each linked to a local id (see oidc.ts).
+const identities = authMode === 'oidc' ? createOidcIdentities({ db, issuer: oidc?.config.issuer ?? 'dev' }) : undefined;
+const solo = authMode === 'none' ? soloAuth(env('GLOBRR_USER') ?? 'Me') : undefined;
+const app = createApp({
+  db,
+  staticDir,
+  authMode,
+  local,
+  auth: local?.resolver ?? solo?.resolver ?? oidcResolver({ auth: oidc!, identities: identities!, devUser }),
+  members: local?.members ?? solo?.members ?? oidcMembers({ identities: identities!, devMembers: process.env.DEV_MEMBERS }),
+  authRoutes: oidc ? (request) => oidc.handle(request) : undefined,
+  publicOrigin: env('PUBLIC_ORIGIN') ?? oidc?.config.appUrl,
+  logoutHref: oidc ? '/auth/logout' : null,
+  tilesUrl: env('MAP_TILES_URL') ?? DEFAULT_TILES_URL,
+});
+
+serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
+  console.log(`Globrr listening on http://0.0.0.0:${info.port} (static: ${staticDir}, data: ${dataDir}, sign-in: ${authMode}${devUser ? `, DEV_USER=${devUser}` : ''})`);
+});
