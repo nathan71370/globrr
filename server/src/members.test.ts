@@ -5,17 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rig } from './apptest.ts';
 
-test('/api/members lists every member, sorted by name', async () => {
-  const r = rig();
-  const res = await r.get('/api/members');
-  assert.equal(res.status, 200);
-  assert.deepEqual(res.body, [
-    { userId: 3, pseudo: 'Alice', avatarUrl: null },
-    { userId: 2, pseudo: 'Bob', avatarUrl: null },
-    { userId: 1, pseudo: 'Camille', avatarUrl: null },
-  ]);
-});
-
 test('/api/members répond 503 quand le service d’identité est en panne', async () => {
   const r = rig();
   r.setMembers(null);

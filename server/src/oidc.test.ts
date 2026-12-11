@@ -149,22 +149,23 @@ test('oidc: the signed-in person is known by a local id, with picture and admin 
   assert.equal(res.status, 200);
   // A renewed session travels back with the answer.
   assert.match(res.headers.get('set-cookie') ?? '', /app_session=renewed/);
-  const me = await res.json();
+  const { me, authMode, logoutHref } = await res.json();
   assert.equal(me.userId, FIRST_ALLOCATED_ID);
-  assert.deepEqual([me.pseudo, me.isAdmin, me.avatarUrl, me.logoutHref, me.authMode], ['Camille', true, 'https://cdn.example/c.png', '/auth/logout', 'oidc']);
+  assert.deepEqual([me.pseudo, me.isAdmin, me.avatarUrl, logoutHref, authMode], ['Camille', true, 'https://cdn.example/c.png', '/auth/logout', 'oidc']);
   const members = await (await app.request('/api/members')).json();
-  assert.deepEqual(members, [{ userId: FIRST_ALLOCATED_ID, pseudo: 'Camille', avatarUrl: 'https://cdn.example/c.png' }]);
+  assert.deepEqual(members, { members: [{ userId: FIRST_ALLOCATED_ID, pseudo: 'Camille', avatarUrl: 'https://cdn.example/c.png', stats: { trips: 0, countries: [], km: 0 }, planned: 0 }] });
 });
 
 test('oidc: a member with a numeric sub keeps that number, and every signed-in member is listed', async () => {
   let current = user({ sub: '2', name: 'Bob' });
   const { db, app } = mount(() => ({ status: 'ok', user: current, setCookies: [] }));
   data(db, 2);
-  assert.equal((await (await app.request('/api/me')).json()).userId, 2);
+  assert.equal((await (await app.request('/api/me')).json()).me.userId, 2);
   current = user({ sub: 'someone-else', name: 'Zoé' });
-  assert.equal((await (await app.request('/api/me')).json()).userId, FIRST_ALLOCATED_ID);
+  assert.equal((await (await app.request('/api/me')).json()).me.userId, FIRST_ALLOCATED_ID);
   // Both have signed in: each sees the other.
-  assert.deepEqual((await (await app.request('/api/members')).json()).map((x: { userId: number }) => x.userId), [2, FIRST_ALLOCATED_ID]);
+  // The viewer comes first.
+  assert.deepEqual((await (await app.request('/api/members')).json()).members.map((x: { userId: number }) => x.userId), [FIRST_ALLOCATED_ID, 2]);
 });
 
 test('oidc: without a session, pages go to the sign-in and the API answers 401 with a same-origin address', async () => {
@@ -201,9 +202,9 @@ test('oidc: provider unreachable answers 503, and signs nobody out', async () =>
 test('oidc: DEV_USER and DEV_MEMBERS stand in for the provider outside production only', async () => {
   const boom = () => { throw new Error('the provider must not be asked'); };
   const dev = mount(boom, { devUser: '1:Camille:admin', devMembers: '1:Camille,2:Bob', nodeEnv: 'development' });
-  const me = await (await dev.app.request('/api/me')).json();
+  const { me } = await (await dev.app.request('/api/me')).json();
   assert.deepEqual([me.userId, me.pseudo, me.isAdmin], [1, 'Camille', true]);
-  assert.deepEqual((await (await dev.app.request('/api/members')).json()).map((m: { pseudo: string }) => m.pseudo), ['Bob', 'Camille']);
+  assert.deepEqual((await (await dev.app.request('/api/members')).json()).members.map((m: { pseudo: string }) => m.pseudo), ['Camille']);
   const prod = mount(() => ({ status: 'signedOut', setCookies: [] }), { devUser: '1:Camille:admin', devMembers: '1:Camille,2:Bob', nodeEnv: 'production' });
   assert.equal((await prod.app.request('/api/me')).status, 401);
 });

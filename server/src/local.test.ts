@@ -61,8 +61,8 @@ test('base vide : l’état demande la création du premier compte, qui devient 
   assert.match(res.setCookie!, /SameSite=Lax/);
   const me = await b.get('/api/me');
   assert.equal(me.status, 200);
-  assert.equal(me.body.pseudo, 'Camille');
-  assert.equal(me.body.isAdmin, true);
+  assert.equal(me.body.me.pseudo, 'Camille');
+  assert.equal(me.body.me.isAdmin, true);
   assert.equal(me.body.authMode, 'local');
   assert.deepEqual((await b.get('/api/auth/state')).body, { mode: 'local', setup: false });
 });
@@ -83,7 +83,7 @@ test('une invitation ouvre un compte simple membre, une seule fois', async () =>
   assert.deepEqual((await s.open().get(`/api/auth/state?invite=${invite}`)).body, { mode: 'local', setup: false, invite: { valid: true, pseudo: null } });
   const friend = s.open();
   assert.equal((await friend.post('/api/auth/signup', { pseudo: 'Sacha', password: 'battery staple', invite })).status, 200);
-  const me = (await friend.get('/api/me')).body;
+  const me = (await friend.get('/api/me')).body.me;
   assert.equal(me.isAdmin, false);
   assert.equal(me.userId, 2);
   const again = await s.open().post('/api/auth/signup', { pseudo: 'Autre', password: 'battery staple', invite });
@@ -128,7 +128,7 @@ test('connexion : bon mot de passe accepté sans regarder la casse du pseudo, ma
   assert.equal(bad.status, 401);
   assert.equal((await b.post('/api/auth/login', { pseudo: 'Inconnu', password: 'mauvais mot' })).body.error, bad.body.error);
   assert.equal((await b.post('/api/auth/login', { pseudo: 'sacha', password: 'battery staple' })).status, 200);
-  assert.equal((await b.get('/api/me')).body.pseudo, 'Sacha');
+  assert.equal((await b.get('/api/me')).body.me.pseudo, 'Sacha');
   assert.equal((await b.post('/api/auth/logout')).status, 200);
   assert.equal((await b.get('/api/me')).status, 401);
 });
@@ -159,7 +159,7 @@ test('mot de passe oublié : le lien de l’admin fixe un nouveau mot de passe e
   assert.deepEqual((await s.open().get(`/api/auth/state?invite=${reset}`)).body.invite, { valid: true, pseudo: 'Sacha' });
   const b = s.open();
   assert.equal((await b.post('/api/auth/signup', { password: 'nouveau secret', invite: reset })).status, 200);
-  assert.equal((await b.get('/api/me')).body.userId, 2);
+  assert.equal((await b.get('/api/me')).body.me.userId, 2);
   assert.equal((await friend.get('/api/me')).status, 401);
   assert.equal((await s.open().post('/api/auth/login', { pseudo: 'Sacha', password: 'battery staple' })).status, 401);
   assert.equal((await s.open().post('/api/auth/login', { pseudo: 'Sacha', password: 'nouveau secret' })).status, 200);
@@ -191,7 +191,9 @@ test('rien de secret n’est gardé en clair dans la base', async () => {
 test('les membres sont tous les comptes', async () => {
   const s = setup();
   const { admin } = await group(s);
-  const members = (await admin.get('/api/members')).body;
+  // Members without a trip are hidden, except oneself.
+  s.db.prepare("INSERT INTO trips (user_id, title, created_at, updated_at) VALUES (2, 'T', 0, 0)").run();
+  const { members } = (await admin.get('/api/members')).body;
   assert.deepEqual(members.map((m: any) => [m.userId, m.pseudo]), [[1, 'Camille'], [2, 'Sacha']]);
 });
 
@@ -217,9 +219,9 @@ test('mode sans compte : un seul utilisateur, admin, toujours connecté', async 
   const solo = soloAuth('Moi');
   const app = createApp({ db, auth: solo.resolver, members: solo.members, authMode: 'none' });
   const b = browser(app);
-  const me = (await b.get('/api/me')).body;
-  assert.deepEqual([me.userId, me.pseudo, me.isAdmin, me.authMode], [1, 'Moi', true, 'none']);
-  assert.deepEqual((await b.get('/api/members')).body.map((m: any) => m.pseudo), ['Moi']);
+  const { me, authMode } = (await b.get('/api/me')).body;
+  assert.deepEqual([me.userId, me.pseudo, me.isAdmin, authMode], [1, 'Moi', true, 'none']);
+  assert.deepEqual((await b.get('/api/members')).body.members.map((m: any) => m.pseudo), ['Moi']);
   assert.deepEqual((await b.get('/api/auth/state')).body, { mode: 'none' });
   assert.equal((await b.post('/api/auth/signup', { pseudo: 'Camille', password: 'correct horse' })).status, 404);
 });

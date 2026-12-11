@@ -3,11 +3,12 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import type { DatabaseSync } from 'node:sqlite';
 import { countriesGeojson } from './countries.ts';
 import { authGuard, viewerOf, type AuthResolver } from './auth.ts';
-import { langOf, m, say, type Msg } from './i18n.ts';
+import { langOf, say, type Msg } from './i18n.ts';
 import type { LocalAuth } from './local.ts';
 import type { Member, MembersResolver } from './members.ts';
+import { registerSocial } from './social.ts';
 import { registerTrips } from './trips.ts';
-import type { Geocoder, Me, MemberSummary } from './types.ts';
+import type { Geocoder } from './types.ts';
 
 export const DEFAULT_TILES_URL = 'https://tiles.openfreemap.org/planet';
 
@@ -114,29 +115,9 @@ export function createApp(opts: AppOptions): Hono {
 
   app.get('/api/config', (c) => c.json({ tilesUrl }));
 
-  app.get('/api/me', (c) => {
-    const v = viewerOf(c);
-    const me: Me = {
-      userId: v.userId,
-      pseudo: v.pseudo,
-      isAdmin: v.isAdmin,
-      avatarUrl: v.avatarUrl ?? null,
-      logoutHref,
-      authMode,
-    };
-    return c.json(me);
-  });
-
   app.get('/api/countries.geojson', (c) => c.body(countriesGeojson(), 200, { 'Content-Type': 'application/geo+json', 'Cache-Control': 'public, max-age=604800' }));
 
-  // The app members.
-  app.get('/api/members', async (c) => {
-    const g = await group(c);
-    if (!g) return fail(c, 503, 'identite_indisponible', m('La liste des membres est indisponible pour le moment.', 'The member list is unavailable right now.'));
-    const out: MemberSummary[] = [...g.values()].map((x) => ({ userId: x.userId, pseudo: x.pseudo, avatarUrl: x.avatarUrl ?? null }));
-    return c.json(out.sort((a, b) => a.pseudo.localeCompare(b.pseudo, 'fr')));
-  });
-
+  registerSocial(app, ctx, { authMode, logoutHref });
   for (const register of ROUTES) register(app, ctx);
   CTX.set(app, ctx);
 

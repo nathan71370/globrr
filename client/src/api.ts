@@ -5,7 +5,7 @@ const M = msgs(
   { network: 'Connexion impossible. Vérifie ton réseau.', error: (status: number) => `Erreur ${status}` },
   { network: 'Could not connect. Check your network.', error: (status) => `Error ${status}` },
 );
-import type { AppConfig, Me, MemberSummary } from './types.ts';
+import type { AppConfig, MemberEntry, MeResponse, Me, MemberSummary } from './types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -40,7 +40,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
-  me: () => call<Me>('GET', '/api/me'),
+  me: async (): Promise<Me> => { const r = await call<MeResponse>('GET', '/api/me'); return { ...r.me, authMode: r.authMode, logoutHref: r.logoutHref }; },
   config: () => call<AppConfig>('GET', '/api/config'),
   authState: (invite?: string | null) => call<AuthInfo>('GET', `/api/auth/state${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`),
   signup: (b: { pseudo?: string; password: string; invite?: string | null }) => call<{ ok: true }>('POST', '/api/auth/signup', b),
@@ -48,6 +48,6 @@ export const api = {
   logout: () => call<{ ok: true }>('POST', '/api/auth/logout', {}),
   createInvite: (userId?: number) => call<{ token: string; expiresAt: number }>('POST', '/api/auth/invites', userId ? { userId } : {}),
   changePassword: (current: string, next: string) => call<{ ok: true }>('POST', '/api/auth/password', { current, next }),
-  members: () => call<MemberSummary[]>('GET', '/api/members'),
+  members: async (): Promise<MemberSummary[]> => (await call<{ members: MemberEntry[] }>('GET', '/api/members')).members,
 };
 export type Api = typeof api;

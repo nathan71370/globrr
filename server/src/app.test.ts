@@ -20,8 +20,8 @@ test('/api/me décrit le membre', async () => {
   const r = rig();
   const res = await r.get('/api/me');
   assert.equal(res.status, 200);
-  assert.equal(res.body.userId, 1);
-  assert.equal(res.body.pseudo, 'Camille');
+  assert.equal(res.body.me.userId, 1);
+  assert.equal(res.body.me.pseudo, 'Camille');
 });
 
 test('config gives the default tiles address', async () => {
