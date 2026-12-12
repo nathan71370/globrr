@@ -43,9 +43,34 @@ export const KEY_PAGES: Record<AiProvider, string> = {
 
 /** The camera on one idea. */
 export const IDEA_ZOOM = 4.2;
+/** On a phone the globe is small: a chosen idea is shown with its region around it. */
+export const IDEA_ZOOM_PHONE = 3;
 
 /** The ideas as pins for the globe, in the answer's order. */
 export const ideaPins = (ideas: Idea[]): { lat: number; lng: number; label: string }[] => ideas.map((i) => ({ lat: i.lat, lng: i.lng, label: i.place }));
+
+/**
+ * What Settings → AI saves. `baseUrl`/`model` are the drafts of the advanced fields, null when not edited in this
+ * session: only edited ones are sent (empty = back to the default). Left out, the server keeps the saved ones, or
+ * resets them when the new key is of another provider, so a Groq key never inherits a `claude-…` model.
+ */
+export function settingsPayload(o: { apiKey: string; baseUrl: string | null; model: string | null }): { apiKey?: string; baseUrl?: string | null; model?: string | null } {
+  const k = o.apiKey.trim();
+  return {
+    ...(k ? { apiKey: k } : {}),
+    ...(o.baseUrl !== null ? { baseUrl: o.baseUrl.trim() || null } : {}),
+    ...(o.model !== null ? { model: o.model.trim() || null } : {}),
+  };
+}
+
+/** What an advanced field shows: its draft once edited, else the saved value, unless the key typed is of another provider. */
+export function advancedShown(o: { saved: AiSettings | null; apiKey: string; draft: string | null; field: 'baseUrl' | 'model' }): string {
+  if (o.draft !== null) return o.draft;
+  if (!o.saved?.configured) return '';
+  const k = o.apiKey.trim();
+  if (k && providerOfKey(k) !== o.saved.provider) return '';
+  return o.saved[o.field] ?? '';
+}
 
 export type IdeasError = { code: string; message: string };
 export type IdeasState = {

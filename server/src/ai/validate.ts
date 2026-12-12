@@ -9,12 +9,34 @@ export const LIMITS = { place: 80, why: 400, when: 120, note: 300 };
 /** How far from a country's main landmass a place may be before its coordinates are not believed. */
 export const NEAR_COUNTRY_KM = 300;
 
+/** Control and invisible format characters (bidi overrides, zero-width spaces…), the zero-width joiner of emoji aside. */
+const HIDDEN = /[\p{Cc}\p{Cf}]/gu;
 const text = (v: unknown, max: number): string => {
   if (typeof v !== 'string') return '';
-  const s = v.replace(/\s+/g, ' ').trim();
-  return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+  const s = v.replace(/\s+/g, ' ').replace(HIDDEN, (ch) => (ch === '\u200d' ? ch : '')).replace(/\s+/g, ' ').trim();
+  // counted in code points, so an emoji or a rare script is never cut in half
+  const chars = [...s];
+  return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : s;
 };
 const coord = (v: unknown, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max ? v : null);
+
+/**
+ * Territories the bundled country list does not have on their own (Réunion, the Canary Islands, Gibraltar…): an idea
+ * there is kept under the state it belongs to, with the model's own coordinates. Only the codes the list lacks are
+ * aliased, checked once against the list itself.
+ */
+const SOVEREIGN_OF: Record<string, string> = {
+  RE: 'FR', GP: 'FR', MQ: 'FR', YT: 'FR', GF: 'FR', PM: 'FR', BL: 'FR', MF: 'FR', WF: 'FR', PF: 'FR', NC: 'FR', TF: 'FR',
+  IC: 'ES', EA: 'ES', BQ: 'NL', GI: 'GB', SJ: 'NO', BV: 'NO', CC: 'AU', CX: 'AU', TK: 'NZ', UM: 'US', AC: 'SH', TA: 'SH',
+};
+let aliases: Map<string, string> | null = null;
+/** The code an idea is filed under: its own when the list knows it, else its sovereign state's (null if neither). */
+export function fileUnder(code: string): { code: string; aliased: boolean } | null {
+  aliases ??= new Map(Object.entries(SOVEREIGN_OF).filter(([c, to]) => !countryByCode(c) && countryByCode(to)));
+  if (countryByCode(code) && infoOf(code)) return { code, aliased: false };
+  const to = aliases.get(code);
+  return to && infoOf(to) ? { code: to, aliased: true } : null;
+}
 
 let infoByCode: Map<string, { point: [number, number]; box: [[number, number], [number, number]] }> | null = null;
 const infoOf = (code: string) => {
@@ -55,15 +77,21 @@ export function cleanIdeas(raw: unknown, o: { excludeVisited: boolean; visited: 
     if (ideas.length >= MAX_IDEAS) break;
     if (!item || typeof item !== 'object') continue;
     const it = item as Record<string, unknown>;
-    const code = typeof it.countryCode === 'string' ? it.countryCode.trim().toUpperCase() : '';
-    if (!/^[A-Z0-9]{2}$/.test(code) || !countryByCode(code) || !infoOf(code) || visited.has(code)) continue;
+    const raw = typeof it.countryCode === 'string' ? it.countryCode.trim().toUpperCase() : '';
+    const filed = /^[A-Z0-9]{2}$/.test(raw) ? fileUnder(raw) : null;
+    if (!filed || visited.has(filed.code)) continue;
+    const code = filed.code;
     const place = text(it.place, LIMITS.place);
     const why = text(it.why, LIMITS.why);
     if (!place || !why) continue;
     const key = `${code}|${place.toLocaleLowerCase('en')}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    ideas.push({ place, countryCode: code, ...placeIn(code, coord(it.lat, 90), coord(it.lng, 180)), why, when: text(it.when, LIMITS.when) });
+    const lat = coord(it.lat, 90);
+    const lng = coord(it.lng, 180);
+    // a territory far from its state's mainland (Réunion, Tenerife): the model's coordinates are all there is
+    const at = filed.aliased && lat !== null && lng !== null ? { lat, lng } : placeIn(code, lat, lng);
+    ideas.push({ place, countryCode: code, ...at, why, when: text(it.when, LIMITS.when) });
   }
   const note = text(r.note, LIMITS.note);
   if (!ideas.length && !note) return null;

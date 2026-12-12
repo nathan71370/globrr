@@ -142,7 +142,7 @@ test('ideas: each provider failure is one localized sentence with its code', asy
   const { r, answer } = setup();
   await r.put('/api/ai/settings', { apiKey: ANT_KEY });
   const seen = new Map<string, string>();
-  for (const code of ['bad_key', 'quota', 'refused', 'unreachable', 'blocked', 'invalid_answer'] as const) {
+  for (const code of ['bad_key', 'bad_model', 'quota', 'refused', 'unreachable', 'blocked', 'invalid_answer'] as const) {
     answer(new AiFailure(code));
     const fr = await ask(r);
     assert.equal(fr.status, 502, code);
@@ -152,7 +152,8 @@ test('ideas: each provider failure is one localized sentence with its code', asy
     assert.notEqual(msg, fr.body.message, code);
     seen.set(code, msg);
   }
-  assert.equal(new Set(seen.values()).size, 6);
+  assert.equal(new Set(seen.values()).size, 7);
+  assert.match(seen.get('bad_model')!, /model name in Settings → AI/);
 });
 
 test('ideas: an unexpected error is unreachable and logs a line without details', async () => {
@@ -170,13 +171,16 @@ test('ideas: an unexpected error is unreachable and logs a line without details'
   }
 });
 
-test('ideas: 30 requests an hour per member; a refused key gives its request back', async () => {
+test('ideas: 30 requests an hour per member; only a blocked address gives its request back', async () => {
   const { r, answer } = setup();
   await r.put('/api/ai/settings', { apiKey: ANT_KEY });
-  answer(new AiFailure('bad_key'));
+  answer(new AiFailure('blocked'));
   for (let i = 0; i < 5; i++) await ask(r);
+  // a refused key reached the service: it counts
+  answer(new AiFailure('bad_key'));
+  assert.equal((await ask(r)).status, 502);
   answer({ ideas: [ZANZIBAR], note: '' });
-  for (let i = 0; i < 30; i++) assert.equal((await ask(r)).status, 200, `request ${i + 1}`);
+  for (let i = 0; i < 29; i++) assert.equal((await ask(r)).status, 200, `request ${i + 1}`);
   const over = await ask(r);
   assert.equal(over.status, 429);
   // another member has their own count

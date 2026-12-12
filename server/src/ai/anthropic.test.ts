@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Anthropic from '@anthropic-ai/sdk';
 import { BlockedAddress, createSafeFetch } from '../albums/safeFetch.ts';
-import { anthropicErrorCode, anthropicProvider, type AnthropicFactory } from './anthropic.ts';
+import { acceptsEffort, anthropicErrorCode, anthropicProvider, requestFor, type AnthropicFactory } from './anthropic.ts';
 import { IDEAS_SCHEMA, SYSTEM_PROMPT, type IdeasRequest } from './prompt.ts';
 import { AiFailure } from './provider.ts';
 
@@ -15,21 +15,23 @@ const noNetwork = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.1
 function fakeClient(reply: unknown) {
   const made: { apiKey: string; baseURL: string }[] = [];
   const params: any[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
   const factory: AnthropicFactory = (o) => {
     made.push({ apiKey: o.apiKey, baseURL: o.baseURL });
-    return { beta: { messages: { parse: async (p) => { params.push(p); if (reply instanceof Error) throw reply; return reply as any; } } } };
+    return { beta: { messages: { parse: async (p, opts) => { params.push(p); signals.push(opts?.signal); if (reply instanceof Error) throw reply; return reply as any; } } } };
   };
-  return { factory, made, params };
+  return { factory, made, params, signals };
 }
 
 test('the request: default model, structured output, low effort, the server-side fallback, no prefill or sampling settings', async () => {
-  const { factory, made, params } = fakeClient({ stop_reason: 'end_turn', parsed_output: ANSWER });
+  const { factory, made, params, signals } = fakeClient({ stop_reason: 'end_turn', parsed_output: ANSWER });
   const call = anthropicProvider({ fetch: noNetwork, client: factory });
   assert.deepEqual(await call({ apiKey: KEY, baseUrl: null, model: null, request: REQUEST }), ANSWER);
   assert.deepEqual(made, [{ apiKey: KEY, baseURL: 'https://api.anthropic.com' }]);
+  assert.ok(signals[0] instanceof AbortSignal, 'the whole call has a deadline');
   const p = params[0];
   assert.equal(p.model, 'claude-opus-5-5');
-  assert.equal(p.max_tokens, 4000);
+  assert.equal(p.max_tokens, 16000);
   assert.deepEqual(p.betas, ['server-side-fallback-2026-07-01']);
   assert.equal(p.fallbacks, 'default');
   assert.equal(p.output_config.effort, 'low');
@@ -70,7 +72,9 @@ test('the SDK’s typed errors map to the error codes', () => {
   assert.equal(anthropicErrorCode(api(429, 'rate_limit_error')), 'quota');
   assert.equal(anthropicErrorCode(api(500, 'api_error')), 'unreachable');
   assert.equal(anthropicErrorCode(api(529, 'overloaded_error')), 'unreachable');
-  assert.equal(anthropicErrorCode(api(404, 'not_found_error')), 'unreachable');
+  assert.equal(anthropicErrorCode(api(404, 'not_found_error')), 'bad_model');
+  assert.equal(anthropicErrorCode(api(400, 'invalid_request_error')), 'bad_model');
+  assert.equal(anthropicErrorCode(new Anthropic.APIUserAbortError()), 'unreachable');
   assert.equal(anthropicErrorCode(new Anthropic.APIConnectionError({ message: 'down' })), 'unreachable');
   assert.equal(anthropicErrorCode(new Anthropic.APIConnectionTimeoutError()), 'unreachable');
   assert.equal(anthropicErrorCode(new Anthropic.APIConnectionError({ message: 'x', cause: new BlockedAddress() })), 'blocked');
@@ -105,4 +109,49 @@ test('a 401 from the fake service through the real SDK is bad_key', async () => 
   const safe = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: (async () => new Response(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }), { status: 401, headers: { 'content-type': 'application/json' } })) as any });
   const call = anthropicProvider({ fetch: safe });
   await assert.rejects(call({ apiKey: KEY, baseUrl: null, model: null, request: REQUEST }), (e: unknown) => e instanceof AiFailure && e.code === 'bad_key');
+});
+
+test('the parameters follow the model: fallback only where it exists, effort only where it is accepted', () => {
+  const p = (model: string) => requestFor(model, REQUEST) as any;
+  for (const m of ['claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-2', 'claude-mythos-5', 'claude-sonnet-5-5']) {
+    assert.deepEqual(p(m).betas, ['server-side-fallback-2026-07-01'], m);
+    assert.equal(p(m).fallbacks, 'default', m);
+    assert.equal(p(m).output_config.effort, 'low', m);
+  }
+  for (const m of ['claude-sonnet-5', 'claude-haiku-4-5', 'claude-sonnet-4-5-20250929', 'claude-opus-4-1', 'claude-3-5-haiku-latest', 'my-proxy-model']) {
+    assert.ok(!('betas' in p(m)) && !('fallbacks' in p(m)), m);
+  }
+  for (const m of ['claude-haiku-4-5', 'claude-haiku-4-5-20251001', 'claude-sonnet-4-5', 'claude-sonnet-4-20250514', 'claude-opus-4-1', 'claude-opus-4-20250514', 'claude-3-7-sonnet-latest', 'my-proxy-model']) {
+    assert.equal(acceptsEffort(m), false, m);
+    assert.ok(!('effort' in p(m).output_config), m);
+    assert.equal(p(m).output_config.format.type, 'json_schema', m);
+  }
+  for (const m of ['claude-opus-4-5', 'claude-opus-4-6', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-opus-5-5', 'claude-fable-5-2']) assert.equal(acceptsEffort(m), true, m);
+  for (const m of ['claude-opus-5-5', 'claude-haiku-4-5']) assert.equal(p(m).max_tokens, 16000);
+});
+
+test('no retry: a 429 with a long retry-after answers quota at once, the service asked once', async () => {
+  let calls = 0;
+  const safe = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: (async () => {
+    calls++;
+    return new Response(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '3600' } });
+  }) as any });
+  const started = Date.now();
+  await assert.rejects(anthropicProvider({ fetch: safe })({ apiKey: KEY, baseUrl: null, model: null, request: REQUEST }), (e: unknown) => e instanceof AiFailure && e.code === 'quota');
+  assert.equal(calls, 1);
+  assert.ok(Date.now() - started < 2000);
+});
+
+test('the whole call has a deadline: a service that never answers is unreachable', async () => {
+  const safe = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: ((_url: string, init: any) => new Promise((_, reject) => {
+    init.signal?.addEventListener('abort', () => reject(init.signal.reason ?? new DOMException('aborted', 'AbortError')));
+  })) as any });
+  const started = Date.now();
+  await assert.rejects(anthropicProvider({ fetch: safe, deadlineMs: 80 })({ apiKey: KEY, baseUrl: null, model: null, request: REQUEST }), (e: unknown) => e instanceof AiFailure && e.code === 'unreachable');
+  assert.ok(Date.now() - started < 3000);
+});
+
+test('a 404 for an unknown model through the real SDK is bad_model', async () => {
+  const safe = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: (async () => new Response(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'model: claude-nope' } }), { status: 404, headers: { 'content-type': 'application/json' } })) as any });
+  await assert.rejects(anthropicProvider({ fetch: safe })({ apiKey: KEY, baseUrl: null, model: 'claude-nope', request: REQUEST }), (e: unknown) => e instanceof AiFailure && e.code === 'bad_model');
 });

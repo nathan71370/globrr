@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, usePhone } from '../components/Sheet.tsx';
 import { nameOf, useCountryList } from '../countries.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
-import { EXAMPLES, IDEA_ZOOM, ideaPins, ideasStore, PROMPT_MAX, promptOk, useIdeas } from '../ideas.ts';
+import { EXAMPLES, IDEA_ZOOM, IDEA_ZOOM_PHONE, ideaPins, ideasStore, PROMPT_MAX, promptOk, useIdeas } from '../ideas.ts';
 import { fitBox, tripBounds } from '../map/camera.ts';
 import { reducedMotion, worldZoom } from '../map/createGlobe.ts';
 import { globeCamera, GlobeView, type CameraLease, type Focus } from '../map/globeView.ts';
@@ -157,7 +157,7 @@ export function Ideas() {
     const idea = ideas[i];
     if (!idea) return;
     setSelected(i);
-    setFocus({ lat: idea.lat, lng: idea.lng, zoom: IDEA_ZOOM });
+    setFocus({ lat: idea.lat, lng: idea.lng, zoom: phone ? IDEA_ZOOM_PHONE : IDEA_ZOOM });
   };
   // a pin clicked on the globe: its card is chosen and brought into view
   const onSelectPin = (i: number) => {

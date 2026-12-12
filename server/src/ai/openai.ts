@@ -8,6 +8,7 @@ import { AI_MAX_BYTES, AI_TIMEOUT_MS, AiFailure, DEFAULTS, type Provider } from 
 export function statusCode(status: number): AiFailure['code'] {
   if (status === 401 || status === 403) return 'bad_key';
   if (status === 429 || status === 402) return 'quota';
+  if (status === 400 || status === 404) return 'bad_model';
   return 'unreachable';
 }
 
@@ -19,7 +20,7 @@ export function openAiProvider(o: { fetch: SafeFetch }): Provider {
       const res = await o.fetch(url, {
         method: 'POST',
         authorization: `Bearer ${apiKey}`,
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Globrr' },
         body: JSON.stringify({
           model: model ?? DEFAULTS.openai.model,
           messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: userMessage(request) }],

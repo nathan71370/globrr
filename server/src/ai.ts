@@ -30,20 +30,21 @@ const KEY_SHAPE = /^[\x21-\x7e]{20,300}$/;
 const MODEL_SHAPE = /^[\x21-\x7e]{1,100}$/;
 const MAX_URL = 300;
 const PROMPT = { min: 3, max: 500 };
-/** Failures the member fixes on their side: they give their request back. */
-const REFUNDED = new Set<AiError>(['bad_key', 'blocked']);
+/** Refused before reaching any service (a private address): the request is given back. Anything the service saw counts. */
+const REFUNDED = new Set<AiError>(['blocked']);
 
 const ERRORS: Record<AiError, Msg> = {
   no_key: m('Ajoute la clé de ton service d’IA dans Réglages → IA pour recevoir des idées.', 'Add your AI service key in Settings → AI to get ideas.'),
   bad_key: m('Ton service d’IA refuse cette clé : vérifie-la, ou colles-en une nouvelle dans Réglages → IA.', 'Your AI service refuses this key: check it, or paste a new one in Settings → AI.'),
+  bad_model: m('Le service a refusé ce modèle ou cette demande : vérifie le nom du modèle dans Réglages → IA.', 'The service refused this model or request: check the model name in Settings → AI.'),
   quota: m('Ton service d’IA dit que le quota de cette clé est atteint : réessaie plus tard.', 'Your AI service says this key has reached its quota: try again later.'),
   refused: m('Le modèle a refusé de répondre à cette demande : formule-la autrement.', 'The model declined this request: try wording it differently.'),
-  unreachable: m('Ton service d’IA n’a pas répondu (panne, modèle inconnu ou adresse erronée) : réessaie dans un moment.', 'Your AI service did not answer (outage, unknown model or wrong address): try again in a moment.'),
+  unreachable: m('Ton service d’IA n’a pas répondu (panne ou adresse erronée) : réessaie dans un moment.', 'Your AI service did not answer (outage or wrong address): try again in a moment.'),
   blocked: m('Cette adresse de service est sur un réseau privé : l’administrateur de Globrr doit l’autoriser (PHOTO_ALLOWED_HOSTS).', 'This service address is on a private network: the Globrr administrator must allow it (PHOTO_ALLOWED_HOSTS).'),
   invalid_answer: m('Le modèle a répondu dans un format inattendu : réessaie, ou choisis un autre modèle.', 'The model answered in an unexpected format: try again, or pick another model.'),
 };
 const UNREADABLE = m('Ta clé enregistrée ne peut plus être lue (le secret du serveur a changé) : colle-la à nouveau dans Réglages → IA.', 'Your saved key can no longer be read (the server’s secret changed): paste it again in Settings → AI.');
-const STATUS: Record<AiError, 409 | 502> = { no_key: 409, bad_key: 502, quota: 502, refused: 502, unreachable: 502, blocked: 502, invalid_answer: 502 };
+const STATUS: Record<AiError, 409 | 502> = { no_key: 409, bad_key: 502, bad_model: 502, quota: 502, refused: 502, unreachable: 502, blocked: 502, invalid_answer: 502 };
 
 type Row = { user_id: number; provider: AiProvider; key_cipher: Uint8Array; key_last4: string; base_url: string | null; model: string | null };
 

@@ -68,3 +68,40 @@ test('kmToBox: zero inside, measured outside, across the antimeridian too', () =
   // a box written past 180 (east = 190): a point at -175 is inside it
   assert.equal(kmToBox(0, -175, [[170, -5], [190, 5]]), 0);
 });
+
+test('overseas territories missing from the bundled list are kept under their state, with the model’s coordinates', () => {
+  const out = cleanIdeas({
+    ideas: [
+      { place: 'Saint-Gilles-les-Bains', countryCode: 'RE', lat: -21.05, lng: 55.22, why: 'Lagoon.', when: 'May' },
+      { place: 'Deshaies', countryCode: 'gp', lat: 16.3, lng: -61.79, why: 'Beaches.', when: 'March' },
+      { place: 'Tenerife', countryCode: 'IC', lat: 28.29, lng: -16.63, why: 'Mild winter.', when: 'January' },
+      { place: 'Gibraltar', countryCode: 'GI', lat: 36.14, lng: -5.35, why: 'The Rock.', when: 'April' },
+      { place: 'Bonaire', countryCode: 'BQ', lat: 12.15, lng: -68.27, why: 'Diving.', when: 'All year' },
+      { place: 'Nowhere', countryCode: 'QQ', lat: 0, lng: 0, why: 'x', when: 'x' },
+    ],
+    note: '',
+  }, { excludeVisited: false, visited: [] })!;
+  assert.deepEqual(out.ideas.map((i) => [i.place, i.countryCode, i.lat, i.lng]), [
+    ['Saint-Gilles-les-Bains', 'FR', -21.05, 55.22],
+    ['Deshaies', 'FR', 16.3, -61.79],
+    ['Tenerife', 'ES', 28.29, -16.63],
+    ['Gibraltar', 'GB', 36.14, -5.35],
+    ['Bonaire', 'NL', 12.15, -68.27],
+  ]);
+});
+
+test('a territory counts as its state for “leave out visited”; a code the list has keeps its own (New Caledonia)', () => {
+  const answer = { ideas: [
+    { place: 'Réunion', countryCode: 'RE', lat: -21.1, lng: 55.5, why: 'Volcano.', when: 'May' },
+    { place: 'Nouméa', countryCode: 'NC', lat: -22.27, lng: 166.45, why: 'Lagoon.', when: 'October' },
+  ], note: '' };
+  assert.deepEqual(cleanIdeas(answer, { excludeVisited: true, visited: ['FR'] })!.ideas.map((i) => i.countryCode), ['NC']);
+});
+
+test('control and invisible format characters are removed (the emoji joiner kept); texts are cut by code points', () => {
+  const out = cleanIdeas({ ideas: [{ place: 'Ba‮li​\u0007', countryCode: 'ID', lat: -8.4, lng: 115.2, why: `Family 👨‍👩‍👧 ${'😀'.repeat(500)}`, when: 'May' }], note: '' }, { excludeVisited: false, visited: [] })!;
+  assert.equal(out.ideas[0].place, 'Bali');
+  assert.ok(out.ideas[0].why.includes('👨‍👩‍👧'));
+  assert.equal([...out.ideas[0].why].length, LIMITS.why);
+  assert.ok(!/[\uD800-\uDBFF]…$/.test(out.ideas[0].why), 'no half emoji before the ellipsis');
+});

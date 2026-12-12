@@ -72,4 +72,4 @@ export type Idea = { place: string; countryCode: string; lat: number; lng: numbe
 /** POST /api/ai/ideas. `note`: the model's word when it has no idea to give (the wish was not about travel). */
 export type IdeasAnswer = { ideas: Idea[]; note?: string };
 /** Why no ideas came back (the `error` field of the failed answer). */
-export type AiError = 'no_key' | 'bad_key' | 'quota' | 'refused' | 'unreachable' | 'blocked' | 'invalid_answer';
+export type AiError = 'no_key' | 'bad_key' | 'bad_model' | 'quota' | 'refused' | 'unreachable' | 'blocked' | 'invalid_answer';

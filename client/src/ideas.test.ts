@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { ApiError } from './api.ts';
-import { createIdeasStore, EXAMPLES, ideaPins, keyOk, PROMPT_MAX, promptOk, PROVIDER_DEFAULTS, providerOfKey } from './ideas.ts';
+import { advancedShown, createIdeasStore, EXAMPLES, ideaPins, settingsPayload, keyOk, PROMPT_MAX, promptOk, PROVIDER_DEFAULTS, providerOfKey } from './ideas.ts';
 import type { AiSettings, IdeasAnswer } from './types.ts';
 
 const IDEA = { place: 'Zanzibar', countryCode: 'TZ', lat: -6.16, lng: 39.2, why: 'Warm.', when: 'June to October' };
@@ -35,6 +35,28 @@ describe('helpers', () => {
   });
   test('pins in the answer order', () => {
     expect(ideaPins([IDEA, { ...IDEA, place: 'Pemba', lat: -5, lng: 39.7 }])).toEqual([{ lat: -6.16, lng: 39.2, label: 'Zanzibar' }, { lat: -5, lng: 39.7, label: 'Pemba' }]);
+  });
+});
+
+describe('settings payload', () => {
+  const SAVED: AiSettings = { configured: true, readable: true, provider: 'anthropic', last4: 'abcd', baseUrl: 'https://proxy.example.com', model: 'claude-opus-5-5' };
+  const GROQ = 'gsk_0123456789abcdefghijKLMN';
+  const ANT = 'sk-ant-api03-0123456789abcdefghij';
+
+  test('a key of the other provider, advanced fields untouched: only the key (the server resets address and model)', () => {
+    expect(settingsPayload({ apiKey: ` ${GROQ} `, baseUrl: null, model: null })).toEqual({ apiKey: GROQ });
+  });
+  test('only the fields edited in this session are sent, emptied ones as null (back to the default)', () => {
+    expect(settingsPayload({ apiKey: GROQ, baseUrl: null, model: ' llama-3.3-70b ' })).toEqual({ apiKey: GROQ, model: 'llama-3.3-70b' });
+    expect(settingsPayload({ apiKey: ANT, baseUrl: '  ', model: null })).toEqual({ apiKey: ANT, baseUrl: null });
+    expect(settingsPayload({ apiKey: '', baseUrl: 'https://other.example.com/v1', model: '' })).toEqual({ baseUrl: 'https://other.example.com/v1', model: null });
+  });
+  test('what the advanced fields show: the saved values, none for a key of the other provider, the draft once edited', () => {
+    expect(advancedShown({ saved: SAVED, apiKey: '', draft: null, field: 'model' })).toBe('claude-opus-5-5');
+    expect(advancedShown({ saved: SAVED, apiKey: ANT, draft: null, field: 'baseUrl' })).toBe('https://proxy.example.com');
+    expect(advancedShown({ saved: SAVED, apiKey: GROQ, draft: null, field: 'model' })).toBe('');
+    expect(advancedShown({ saved: SAVED, apiKey: GROQ, draft: 'x', field: 'model' })).toBe('x');
+    expect(advancedShown({ saved: null, apiKey: '', draft: null, field: 'model' })).toBe('');
   });
 });
 

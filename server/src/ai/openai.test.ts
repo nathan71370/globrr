@@ -24,6 +24,7 @@ test('the request: POST {base}/chat/completions, the key as a bearer, the system
   const s = sent[0];
   assert.equal(s.url, 'https://api.groq.com/openai/v1/chat/completions');
   assert.equal(s.headers.get('authorization'), `Bearer ${KEY}`);
+  assert.equal(s.headers.get('user-agent'), 'Globrr');
   assert.equal(s.body.model, 'openai/gpt-oss-20b');
   assert.deepEqual(s.body.response_format, { type: 'json_object' });
   assert.deepEqual(s.body.messages.map((x: any) => x.role), ['system', 'user']);
@@ -40,7 +41,7 @@ test('a custom address and model', async () => {
 });
 
 test('HTTP statuses map to the error codes; a redirect is never followed with the key', async () => {
-  assert.deepEqual([401, 403, 429, 402, 400, 404, 500, 503].map(statusCode), ['bad_key', 'bad_key', 'quota', 'quota', 'unreachable', 'unreachable', 'unreachable', 'unreachable']);
+  assert.deepEqual([401, 403, 429, 402, 400, 404, 500, 503].map(statusCode), ['bad_key', 'bad_key', 'quota', 'quota', 'bad_model', 'bad_model', 'unreachable', 'unreachable']);
   for (const [status, code] of [[401, 'bad_key'], [429, 'quota'], [500, 'unreachable']] as const) {
     const { call } = service(() => new Response(`{"error":{"message":"Invalid API Key ${KEY}"}}`, { status }));
     await assert.rejects(call({ apiKey: KEY, baseUrl: null, model: null, request: REQUEST }), fails(code), String(status));

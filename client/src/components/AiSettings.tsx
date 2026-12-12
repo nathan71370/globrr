@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { msgs, useT } from '../i18n.ts';
-import { ideasStore, KEY_PAGES, keyOk, PROVIDER_DEFAULTS, providerOfKey, useIdeas } from '../ideas.ts';
+import { advancedShown, ideasStore, KEY_PAGES, keyOk, PROVIDER_DEFAULTS, providerOfKey, settingsPayload, useIdeas } from '../ideas.ts';
 
 const M = msgs(
   {
@@ -53,13 +53,12 @@ export function AiSettings() {
   const [problem, setProblem] = useState(false);
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
   const [open, setOpen] = useState(false);
-  const [baseUrl, setBaseUrl] = useState('');
-  const [model, setModel] = useState('');
+  // drafts of the advanced fields: null until edited in this session (only edited ones are sent)
+  const [baseUrl, setBaseUrl] = useState<string | null>(null);
+  const [model, setModel] = useState<string | null>(null);
   const keyField = useRef<HTMLInputElement>(null);
 
   useEffect(() => { void ideasStore.getState().loadSettings(); }, []);
-  // the advanced fields show what is saved
-  useEffect(() => { setBaseUrl(settings?.baseUrl ?? ''); setModel(settings?.model ?? ''); }, [settings?.baseUrl, settings?.model]);
   useEffect(() => { if (replacing) keyField.current?.focus(); }, [replacing]);
 
   const editing = !settings?.configured || replacing;
@@ -71,9 +70,10 @@ export function AiSettings() {
     const k = apiKey.trim();
     if (withKey && !keyOk(k)) { setProblem(true); keyField.current?.focus(); return; }
     setBusy('save');
-    const saved = await ideasStore.getState().saveSettings({ ...(withKey ? { apiKey: k } : {}), baseUrl: baseUrl.trim() || null, model: model.trim() || null });
+    const saved = await ideasStore.getState().saveSettings(settingsPayload({ apiKey: withKey ? k : '', baseUrl, model }));
     setBusy(null);
-    if (saved) { setApiKey(''); setReplacing(false); setProblem(false); }
+    // saved: the fields show what the server kept
+    if (saved) { setApiKey(''); setReplacing(false); setProblem(false); setBaseUrl(null); setModel(null); }
   };
   const remove = async () => {
     if (busy) return;
@@ -134,11 +134,11 @@ export function AiSettings() {
           <div id={`${id}-adv`} className="ai-advanced" hidden={!open}>
             <label className="ai-field">
               <span className="field-label">{t.baseUrl}</span>
-              <input className="field" type="url" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={defaults.baseUrl} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+              <input className="field" type="url" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={defaults.baseUrl} value={advancedShown({ saved: settings, apiKey, draft: baseUrl, field: 'baseUrl' })} onChange={(e) => setBaseUrl(e.target.value)} />
             </label>
             <label className="ai-field">
               <span className="field-label">{t.model}</span>
-              <input className="field" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={defaults.model} value={model} onChange={(e) => setModel(e.target.value)} />
+              <input className="field" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder={defaults.model} value={advancedShown({ saved: settings, apiKey, draft: model, field: 'model' })} onChange={(e) => setModel(e.target.value)} />
             </label>
             <p className="imp-hint">{t.defaults}</p>
             {!editing && <button type="button" className="btn btn-quiet btn-small" disabled={busy !== null} onClick={() => void save(false)}>{busy === 'save' ? t.saving : t.saveAdvanced}</button>}
