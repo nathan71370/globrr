@@ -4,7 +4,7 @@
 .imp { display: grid; gap: 14px; }
 .imp > .trip-bar { margin-bottom: 0; }
 .imp .kicker { margin-bottom: -10px; }
-.imp-title { font: 800 30px/1.05 var(--display); letter-spacing: -0.03em; font-stretch: 85%; text-wrap: balance; }
+.imp-title { font: 800 30px/1.05 var(--display); letter-spacing: -0.03em; text-wrap: balance; }
 .imp-lede { color: var(--muted); font-size: 14.5px; text-wrap: pretty; }
 .imp-again { font-size: 13.5px; }
 
@@ -80,7 +80,7 @@
 .imp-running > * { width: 100%; }
 .imp-running > .btn { width: auto; }
 .imp-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 600; }
-.imp-count b { font: 800 52px/1 var(--display); letter-spacing: -0.04em; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+.imp-count b { font: 800 52px/1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .imp-progress { position: relative; height: 6px; overflow: hidden; border-radius: 999px; background: var(--sunk); }
 .imp-progress span { position: absolute; inset: 0; border-radius: inherit; background: var(--ink); transform-origin: left; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .imp-progress[data-unknown] span { transition: none; animation: sweep 1.3s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
@@ -105,7 +105,7 @@
 /* A 40 px hit area around the small text button, its look unchanged. */
 .imp-year-tick::after { content: ''; position: absolute; left: -8px; right: -8px; top: 50%; height: 40px; translate: 0 -50%; }
 .imp-year-tick:hover { color: var(--ink); text-decoration: underline; }
-.imp-year-label { margin: 0; font: 800 22px/1 var(--display); letter-spacing: -0.03em; font-stretch: 85%; color: var(--muted); font-variant-numeric: tabular-nums; }
+.imp-year-label { margin: 0; font: 800 22px/1 var(--display); letter-spacing: -0.03em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .imp-year ul { display: grid; gap: 6px; margin: 0 -12px; }
 .imp-row {
   position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; padding: 12px 12px 12px 12px; border-radius: 14px;

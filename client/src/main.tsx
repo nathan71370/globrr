@@ -1,7 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/bricolage-grotesque';
-import '@fontsource-variable/figtree';
 import './index.css';
 import './photos.css';
 import './import.css';

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { inkrr } from '@azrodorza/inkrr/vite';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stampServiceWorker } from './src/swStamp.ts';
@@ -15,7 +16,7 @@ const stampSw = () => ({
 });
 
 export default defineConfig({
-  plugins: [react(), stampSw()],
+  plugins: [react(), inkrr({ app: 'globrr' }), stampSw()],
   server: {
     port: 5189,
     strictPort: true,

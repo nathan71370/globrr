@@ -22,6 +22,8 @@ describe('switching language without reloading anything', () => {
   const page = () => {
     const html = { lang: 'fr' };
     const saved = new Map<string, string>();
+    // Inkrr's store only touches the page when there is one.
+    vi.stubGlobal('window', {});
     vi.stubGlobal('document', { documentElement: html });
     vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) });
     return { html, saved };

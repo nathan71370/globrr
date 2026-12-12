@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './api.ts';
-import { msgs, useT } from './i18n.ts';
+import { lang, msgs, useLang, useT } from './i18n.ts';
 import { useRoute, type Route } from './nav.ts';
-import { LangSwitch } from './components/LangSwitch.tsx';
 import { Notices } from './components/Notices.tsx';
-import { ThemeToggle } from './components/ThemeToggle.tsx';
+import { LangToggle, ThemeToggle } from '@azrodorza/inkrr/react';
+import { theme } from './theme.ts';
 import { Home } from './screens/Home.tsx';
 import { Profile } from './screens/Profile.tsx';
 import { Members } from './screens/Members.tsx';
@@ -67,6 +67,7 @@ export function App() {
   // Every component reads its texts through `useT` and redraws by itself when the language changes:
   // nothing is remounted (the globe, its camera and the drafts being typed all stay).
   const t = useT(M);
+  const shown = useLang();
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
@@ -97,10 +98,10 @@ export function App() {
         {/* The globe lives here, behind the screens, for the whole session (map/Stage.tsx). */}
         <div className="stage-host">
           <main className={onGlobe(route) ? 'main main-globe' : 'main'}>
-            {onGlobe(route) ? <div className="top-tools map-tools"><LangSwitch /><ThemeToggle /></div> : (
+            {onGlobe(route) ? <div className="top-tools map-tools"><LangToggle lang={lang} /><ThemeToggle theme={theme} lang={shown} /></div> : (
               <header className="top">
                 <h1>{titles(t)[route.name]}</h1>
-                <div className="top-tools"><LangSwitch /><ThemeToggle /></div>
+                <div className="top-tools"><LangToggle lang={lang} /><ThemeToggle theme={theme} lang={shown} /></div>
               </header>
             )}
             <Screen route={route} />

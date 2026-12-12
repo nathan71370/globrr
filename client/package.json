@@ -11,8 +11,7 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
-    "@fontsource-variable/figtree": "^5.3.0",
+    "@azrodorza/inkrr": "^0.4.3",
     "maplibre-gl": "^5.9.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

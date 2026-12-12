@@ -15,22 +15,6 @@
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Globrr</title>
-    <!-- Theme set before the first paint (same computation as src/theme.ts): no flash of the wrong colour. -->
-    <script>
-      (function () {
-        var t = null;
-        try { t = localStorage.getItem('globrr-theme'); } catch (e) {}
-        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        document.documentElement.dataset.theme = t;
-        var metas = document.querySelectorAll('meta[name="theme-color"]');
-        for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', t === 'dark' ? '#000000' : '#ffffff');
-        // Language (same computation as src/i18n.ts): the saved choice, else the device's, else English.
-        var l = null;
-        try { l = localStorage.getItem('globrr-lang'); } catch (e) {}
-        if (l !== 'fr' && l !== 'en') l = (navigator.language || '').toLowerCase().indexOf('fr') === 0 ? 'fr' : 'en';
-        document.documentElement.lang = l;
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>

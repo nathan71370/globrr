@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api.ts';
 import { authView, inviteFromHash, type AuthInfo, type AuthView } from '../auth.ts';
-import { LangSwitch } from '../components/LangSwitch.tsx';
-import { ThemeToggle } from '../components/ThemeToggle.tsx';
-import { msgs, useT } from '../i18n.ts';
+import { LangToggle, ThemeToggle } from '@azrodorza/inkrr/react';
+import { theme } from '../theme.ts';
+import { lang, msgs, useLang, useT } from '../i18n.ts';
 
 const M = msgs(
   {
@@ -40,6 +40,7 @@ const text = (t: typeof M.fr): Record<AuthView, { title: string; lead: string; a
 /** Sign-in, first account, arrival by invitation or new password: when Globrr keeps the accounts itself. */
 export function SignIn() {
   const t = useT(M);
+  const shown = useLang();
   const invite = inviteFromHash(location.hash);
   const [info, setInfo] = useState<AuthInfo | null>(null);
   const [down, setDown] = useState(false);
@@ -76,7 +77,7 @@ export function SignIn() {
 
   return (
     <div className="signin">
-      <div className="signin-tools"><LangSwitch /><ThemeToggle /></div>
+      <div className="signin-tools"><LangToggle lang={lang} /><ThemeToggle theme={theme} lang={shown} /></div>
       <form className="signin-card stack" onSubmit={(e) => void submit(e)}>
         <p className="wordmark">Globrr</p>
         <h1>{words.title}</h1>

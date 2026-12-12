@@ -23,7 +23,7 @@
 @keyframes card-in { from { opacity: 0; transform: translateY(10px); } }
 .draw-card .back { justify-self: start; }
 .draw-card .kicker { margin: 4px 0 -12px; }
-.draw-title { font: 800 clamp(30px, 3.2vw, 38px)/1.02 var(--display); letter-spacing: -0.035em; font-stretch: 85%; }
+.draw-title { font: 800 clamp(30px, 3.2vw, 38px)/1.02 var(--display); letter-spacing: -0.035em; }
 .draw-field { display: grid; gap: 6px; }
 
 /* source: two choices with a sliding pill */
@@ -73,7 +73,7 @@
 .reveal { position: absolute; z-index: 5; left: 48px; right: 48px; bottom: 40px; display: grid; justify-items: start; }
 .reveal-kicker { color: var(--muted); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; animation: fade-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .reveal-name {
-  max-width: 100%; margin: 4px 0 2px; font: 800 clamp(52px, 7.4vw, 112px)/0.95 var(--display); letter-spacing: -0.045em; font-stretch: 85%;
+  max-width: 100%; margin: 4px 0 2px; font: 800 clamp(52px, 7.4vw, 112px)/0.95 var(--display); letter-spacing: -0.045em;
   overflow-wrap: anywhere; text-wrap: balance; text-shadow: 0 0 24px var(--paper), 0 0 2px var(--paper);
 }
 .reveal-name[data-long='mid'] { font-size: clamp(44px, 5.8vw, 88px); }

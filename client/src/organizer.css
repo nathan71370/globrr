@@ -42,7 +42,7 @@
 .budget-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .budget-kicker { color: var(--muted); font-size: 13px; font-weight: 600; }
 .budget-total { margin-top: 4px; }
-.budget-big { font: 800 36px/1.05 var(--display); letter-spacing: -0.03em; font-stretch: 85%; font-variant-numeric: tabular-nums; }
+.budget-big { font: 800 36px/1.05 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .budget-of { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; min-height: 30px; color: var(--muted); font-size: 14px; }
 .budget-figure {
   margin: 0 -5px 0 3px; padding: 1px 5px; border: 1px dashed transparent; border-radius: 8px; background: none; color: var(--ink);
