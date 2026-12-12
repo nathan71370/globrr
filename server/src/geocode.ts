@@ -19,7 +19,11 @@ const SAME_PLACE_KM = 50;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+/** What a trip step is never set on: streets and paths, buildings, shops, offices, plots of land that only share a town's name. */
+const NOT_A_PLACE = new Set(['highway', 'building', 'shop', 'office', 'craft', 'landuse']);
+
 function toPlace(f: any): Place | null {
+  if (NOT_A_PLACE.has(str(f?.properties?.osm_key))) return null;
   const [lng, lat] = Array.isArray(f?.geometry?.coordinates) ? f.geometry.coordinates : [];
   if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
   const p = f.properties ?? {};

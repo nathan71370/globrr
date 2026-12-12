@@ -59,6 +59,16 @@ test('look-alikes of one place (same name and label, close by) are shown once: t
     ['Annecy', 45.8992348, 6.1288847], ['Annecy', 45.9, 6.13], ['Annecy', 45.78, 3.08], ['Annecy Lane', -38.06, 145.5],
   ]);
 });
+test('streets, buildings and shops that only share a town\'s name are left out', async () => {
+  const g = photonGeocoder({ baseUrl: 'https://p.test', fetch: fetchOf([
+    feature('Ipiales', { osm_key: 'place', osm_value: 'town', state: 'Nariño', country: 'Colombia' }, [-77.63, 0.82]),
+    feature('Ipiales', { osm_key: 'highway', osm_value: 'unclassified', city: 'Toacaso', country: 'Ecuador' }, [-78.69, -0.77]),
+    feature('Ipiales', { osm_key: 'landuse', osm_value: 'residential', city: 'Loja', country: 'Ecuador' }, [-79.22, -4.01]),
+    feature('Ipiales del Sur', { osm_key: 'shop', osm_value: 'retail', city: 'Quito', country: 'Ecuador' }, [-78.55, -0.28]),
+    feature('Machu Picchu', { osm_key: 'historic', osm_value: 'archaeological_site', country: 'Peru' }, [-72.54, -13.16]),
+  ]) });
+  assert.deepEqual((await g('ipiales', 'en')).map((p) => p.name), ['Ipiales', 'Machu Picchu']);
+});
 test('at most 6 places are given', async () => {
   const g = photonGeocoder({ baseUrl: 'https://p.test', fetch: fetchOf(Array.from({ length: 10 }, (_, i) => feature(`P${i}`))) });
   assert.equal((await g('p', 'fr')).length, 6);

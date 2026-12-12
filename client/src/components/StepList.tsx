@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { nameOf, useCountryList } from '../countries.ts';
 import { stepBounds } from '../editing.ts';
 import { dateRange } from '../format.ts';
-import { msgs, useT } from '../i18n.ts';
+import { msgs, useLang, useT } from '../i18n.ts';
 import { move } from '../reorder.ts';
 import { appStore } from '../store.ts';
 import type { Step, Trip } from '../types.ts';
@@ -55,6 +56,8 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
   const { reorderSteps, updateStep, deleteStep } = appStore.getState();
   const [said, setSaid] = useState('');
   const steps = trip.steps;
+  const lang = useLang();
+  const { byCode } = useCountryList();
   const ids = steps.map((s) => s.id);
 
   const reorder = (from: number, to: number) => {
@@ -73,6 +76,9 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
           const lifted = drag?.id === s.id;
           const when = dateRange(s.arriveDate, s.leaveDate);
           const b = stepBounds(trip, s);
+          // where the step really is, whatever its name says (a renamed step does not move)
+          const country = s.countryCode ? byCode.get(s.countryCode) : undefined;
+          const where = country ? nameOf(country, lang) : null;
           return (
             <li key={s.id} data-id={s.id} className="edit-step" data-open={open} data-lifted={lifted || undefined} style={rowStyle(i)}>
               <div className="edit-step-row">
@@ -80,7 +86,7 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
                 <span className="route-n">{i + 1}</span>
                 <button type="button" className="edit-step-toggle" aria-expanded={open} onClick={() => onOpen(open ? null : s)}>
                   <span className="edit-step-name">{s.name}</span>
-                  <span className="edit-step-when">{when ?? t.noDates}</span>
+                  <span className="edit-step-when">{where && <><span className="edit-step-where">{where}</span> · </>}{when ?? t.noDates}</span>
                   <Chevron />
                 </button>
               </div>
