@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Globrr — your trips on a 3D globe, to share with friends",
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/nathan71370/globrr.git" },
   "workspaces": ["client", "server"],
   "scripts": {
     "dev": "npm run dev --workspace client & npm run dev --workspace server & wait",

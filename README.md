@@ -6,11 +6,16 @@
 
 **Your trips on a 3D globe, to share with friends.**
 
-Each member keeps their trips, made of steps, and sees them drawn as routes on a globe. A home-made, self-hosted take on Polarsteps.
+Each member keeps their trips, made of steps, and sees them drawn as routes on a spinning globe: a self-hosted take on Polarsteps for a family or a group of friends.
 
+[![Docker image](https://github.com/nathan71370/globrr/actions/workflows/docker.yml/badge.svg)](https://github.com/nathan71370/globrr/actions/workflows/docker.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 
+<a href="https://buymeacoffee.com/AzRoDoRzA"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="40"></a>
+
 </div>
+
+![A trip open on the globe: its steps, dates and notes in the panel, its route drawn across the Pacific from Tokyo to San Francisco](docs/screenshots/trip.png)
 
 ## What it does
 
@@ -19,27 +24,52 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Done, ongoing, planned**: decided by the dates; a trip without dates is simply a plan.
 - **Photos**: put an album link on a trip or a step. Immich shared links and iCloud shared albums (public website) show their photos right in Globrr; Google Photos and any other link open the album. Globrr stores no photo.
 - **Import from Immich**: give your Immich address and a read-only API key, and Globrr proposes trips, with their steps, from the dates and places of your photos. You pick the ones to keep.
-- **Wishlist and draw**: tick the countries you dream of, then let the globe spin and pick your next trip at random.
 - **Organizer**: a private tab on each of your trips for the budget, bookings, expenses, things to do and a note. Only you see it.
+- **Wishlist and draw**: tick the countries you dream of, then let the planet spin and descend on your next destination, drawn at random.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered.
-- **In English or French**, light and dark themes, installable as an app on a phone.
+- **In English or French**, light and dark themes, designed for phones too, installable as an app.
 
-The map uses [OpenFreeMap](https://openfreemap.org) tiles and the place search uses [Photon](https://photon.komoot.io). Both are public services that need no API key, and both can be replaced by your own server (see below).
+| My globe | Photos of a trip |
+| --- | --- |
+| ![The home globe with the member's trips, wished countries dotted and visited ones hatched](docs/screenshots/globe.png) | ![The Photos tab of a trip: an album shown as a justified grid next to the globe](docs/screenshots/photos.png) |
 
-## Quick start
+| Organisation (private) | Wishlist |
+| --- | --- |
+| ![The private Organisation tab of a planned trip: budget, what is paid and left to pay, bookings and expenses](docs/screenshots/organizer.png) | ![The wishlist: ticked countries with a short note each, then every country by continent](docs/screenshots/wishlist.png) |
 
-All you need is Docker.
+| A member's profile | Dark theme |
+| --- | --- |
+| ![Another member's profile: their trips across Europe on the map, their stats and their wishlist](docs/screenshots/profile.png) | ![A trip around Australia, New Zealand and Fiji in the dark theme](docs/screenshots/trip-dark.png) |
+
+<div align="center">
+<img src="docs/screenshots/phone-globe.png" width="300" alt="The globe on a phone, with the trips in a sheet at the bottom" />
+<img src="docs/screenshots/phone-trip.png" width="300" alt="A trip on a phone: its steps and a step's photos" />
+</div>
+
+## Install
+
+All you need is Docker. The image is prebuilt for `linux/amd64` and `linux/arm64`.
+
+```bash
+docker run -d --name globrr -p 3000:3000 -v globrr-data:/data ghcr.io/nathan71370/globrr:latest
+```
+
+Then open http://localhost:3000: Globrr asks you to create the first account, which becomes the admin. The others join with an invitation link the admin creates in the settings. With Docker Compose, grab [`compose.yaml`](compose.yaml) and [`.env.example`](.env.example) (copy it to `.env`), then run:
 
 ```bash
 docker compose up -d
 ```
 
-Then open http://localhost:3000: Globrr asks you to create the first account, which becomes the admin. The others join with an invitation link the admin creates in the settings. The data lives in a single SQLite file in the `globrr-data` volume.
+Behind Traefik, [`compose.traefik.yaml`](compose.traefik.yaml) does the same without publishing a port, with `GLOBRR_HOST=globe.example.com`. To build the image from source instead of pulling it, add [`compose.build.yaml`](compose.build.yaml):
 
-Behind Traefik, use [`compose.traefik.yaml`](compose.traefik.yaml) with `GLOBRR_HOST=globe.example.com`. To build the image from source instead of pulling it, add [`compose.build.yaml`](compose.build.yaml).
+```bash
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
 
 > [!IMPORTANT]
-> As soon as Globrr is reachable from outside your local network, serve it over **https** behind a reverse proxy and set `PUBLIC_ORIGIN` to its address.
+> As soon as Globrr is reachable from outside your local network, serve it over **https** behind a reverse proxy and set `PUBLIC_ORIGIN` to its address: the session cookie is then marked secure.
+
+All the data lives in a single SQLite file, `/data/globrr.db` (with its `-wal` and `-shm` companions while it runs): backing up the volume is enough. For a copy taken while Globrr is running, stop the container first or use `sqlite3 globrr.db ".backup copy.db"`.
 
 ## Sign-in modes
 
@@ -49,12 +79,14 @@ Behind Traefik, use [`compose.traefik.yaml`](compose.traefik.yaml) with `GLOBRR_
 | --- | --- |
 | `local` (default) | Globrr keeps the accounts: a username and a password. The first account is the admin; anyone else needs an invitation link. |
 | `none` | No sign-in, a single user (named by `GLOBRR_USER`). Anyone who reaches the address reads and changes everything: keep it on a private network. |
-| `oidc` | Sign-in through your own OpenID Connect provider (Authentik, Keycloak, Authelia, Pocket ID...). Add [`compose.oidc.yaml`](compose.oidc.yaml) and register the redirect URI `<APP_URL>/auth/callback`. |
+| `oidc` | Sign-in through your own OpenID Connect provider (Authentik, Keycloak, Authelia, Pocket ID, Zitadel…). Add [`compose.oidc.yaml`](compose.oidc.yaml) on top of either compose file, and register at the provider the redirect URI `<APP_URL>/auth/callback` and the post-logout redirect URI `<APP_URL>/`. Default as soon as `OIDC_ISSUER` is set. |
 
 > [!WARNING]
 > A fresh `local` instance has no account yet, and the first visitor creates the admin one. Create yours before exposing Globrr to the internet, or use `oidc`.
 
-## Settings
+In `oidc` mode, whoever has `OIDC_ADMIN_GROUP` among the groups the provider sends is an admin. Many providers only send groups for a specific scope: add it to `OIDC_SCOPES` (often `groups`). An unknown `AUTH_MODE` value, or `oidc` without its required variables, stops the server with a message naming what is missing.
+
+## Configuration
 
 Everything is optional except what `oidc` needs. Template: [`.env.example`](.env.example).
 
@@ -74,36 +106,27 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `PHOTO_ALLOWED_HOSTS` | | Comma-separated host names of private album servers Globrr may read: `host` allows port 443 only, `host:port` that port only. See [Photos](#photos) |
 | `TZ` | `UTC` | Time zone of the server: decides which day is "today", so the day a trip becomes ongoing, then done |
 | `DATA_DIR` | `/data` in the image | Where `globrr.db` lives |
-| `PORT` | `3000` | Port the server listens on (in Compose, `GLOBRR_PORT` is the published one) |
+| `PORT` | `3000` | Port the server listens on |
+
+The compose files add their own: `GLOBRR_PORT` (the published port of `compose.yaml`, default `3000`), and for `compose.traefik.yaml` `GLOBRR_HOST` (required; `PUBLIC_ORIGIN` is set from it), `TRAEFIK_NETWORK` (default `traefik`) and `TRAEFIK_ENTRYPOINT` (default `websecure`).
+
+## Map and place search
+
+The map uses [OpenFreeMap](https://openfreemap.org) vector tiles and the place search uses [Photon](https://photon.komoot.io). Both are public services that need no API key. To use your own servers instead:
+
+- **Tiles**: point `MAP_TILES_URL` at any TileJSON address that serves the [OpenMapTiles](https://openmaptiles.org) schema (a self-hosted OpenFreeMap, or [tileserver-gl](https://github.com/maptiler/tileserver-gl) with an OpenMapTiles extract), and `MAP_GLYPHS_URL` at its font files (`{fontstack}` and `{range}` are filled in by the map). The browser fetches them directly.
+- **Place search**: point `GEOCODER_URL` at your own [Photon](https://github.com/komoot/photon) server. The Globrr server calls it, sending only the search text and the language.
+
+The globe itself (country outlines, the visited and wished tints) needs neither: country shapes ship with Globrr. If the tiles are unreachable, the globe still shows plain land and your routes.
 
 ## Photos
 
 A trip or a step can carry an album link, readable by every member. For an **Immich** shared link (`https://<your-immich>/share/<key>` or `/s/<slug>`, without a password) and an **iCloud** shared album with *Public Website* on, the Globrr server reads the album and passes the images through; it keeps a listing in memory for ten minutes and never stores a photo. Google Photos and any other link get an "Open album" button only, which is always there anyway. Password-protected Immich links are not supported: the Photos tab says so and keeps the button.
 
-Because the server fetches addresses that members type, it only goes to public addresses over https: loopback, private, link-local, CGNAT (`100.64.0.0/10`), unique-local and multicast addresses are refused, bare IP addresses too, and redirects are checked again at each hop. An Immich reachable only on your local network (or over Tailscale) is therefore refused until you list its host name in `PHOTO_ALLOWED_HOSTS`, for example `PHOTO_ALLOWED_HOSTS=photos.home.example` (port 443), or `photos.home.example:2283` for an Immich served on another port.
+Because the server fetches addresses that members type, it only goes to public addresses over https: loopback, private, link-local, CGNAT (`100.64.0.0/10`), unique-local and multicast addresses are refused, bare IP addresses too, and redirects are checked again at each hop. An Immich reachable only on your local network (or over a VPN) is therefore refused until you list its host name in `PHOTO_ALLOWED_HOSTS`, for example `PHOTO_ALLOWED_HOSTS=photos.home.example` (port 443), or `photos.home.example:2283` for an Immich served on another port.
 
 > [!WARNING]
 > Listing a host lets any member make the Globrr server send requests to it: in practice its shared-link API (album listings and thumbnails, with keys the member supplies) and, for the [Immich import](#import-from-immich), its timeline (with the member's own API key). List only your own album server, never a host that serves anything else.
-
-## Wishlist and draw
-
-The *Wishlist* tab lists every country and territory by continent, with a search. Tick the ones you want to visit and add a short note if you like ("Northern lights, in winter"). Wished countries get a light dotted tint on your globe, and the other members see your wishes on your profile, read-only.
-
-*Pick for me* (on the wishlist and on your globe) draws a destination at random:
-
-- from **your wishlist**, or from **all countries** (the 197 sovereign states);
-- **without the countries you have visited**, ticked by default: a country counts as visited when a step of a done or ongoing trip is in it;
-- the draw is uniform (the browser's cryptographic random numbers) and never gives the same country twice in a row.
-
-The globe then spins for seven seconds, slows down and dives onto the country, whose outline lights up before its name appears. Click, tap or press Escape to skip to the result. With *reduce motion* turned on in your system, the result simply fades in. From the result, *Plan this trip* creates a planned trip named after the country, with a first step there, and opens it; *Draw again* spins once more; *Add to wishlist* keeps the country for later.
-
-## Organizer
-
-Each of your trips has an *Organizer* tab for preparing it: a planned budget against what the trip costs, the bookings (lodging, transport, activities…) with their dates, price and link, the expenses line by line, paid or still to pay, the things to do before leaving, and a private note.
-
-**All of it is visible only to the trip's owner.** Another member who asks for it gets a 404, as if it did not exist, and none of it appears in the trips, profiles or members lists, not even the totals.
-
-Each trip has one currency and Globrr never converts: changing the currency keeps the numbers as they are (45 € becomes $45). Going to a currency with fewer decimals rounds the amounts (12,50 € becomes ¥13). Deleting a trip deletes its organizer.
 
 ## Import from Immich
 
@@ -119,7 +142,44 @@ Globrr then reads the date, position and city of every geotagged photo (photos w
 
 The same network rules as album links apply: https only, and a server on a private network needs its host in `PHOTO_ALLOWED_HOSTS`.
 
-## Demo data
+## Organizer
+
+Each of your trips has an *Organisation* tab for preparing it: a planned budget against what the trip costs, the bookings (lodging, transport, activities…) with their dates, price and link, the expenses line by line, paid or still to pay, the things to do before leaving, and a private note.
+
+**All of it is visible only to the trip's owner.** Another member who asks for it gets a 404, as if it did not exist, and none of it appears in the trips, profiles or members lists, not even the totals.
+
+Each trip has one currency and Globrr never converts: changing the currency keeps the numbers as they are (45 € becomes $45). Going to a currency with fewer decimals rounds the amounts (12,50 € becomes ¥13). Deleting a trip deletes its organizer.
+
+## Wishlist and draw
+
+The *Wishlist* tab lists every country and territory by continent, with a search. Tick the ones you want to visit and add a short note if you like ("Northern lights, in winter"). Wished countries get a light dotted tint on your globe, and the other members see your wishes on your profile, read-only.
+
+*Pick for me* (on the wishlist and on your globe) draws a destination at random:
+
+- from **your wishlist**, or from **all countries** (the 197 sovereign states);
+- **without the countries you have visited**, ticked by default: a country counts as visited when a step of a done or ongoing trip is in it;
+- the draw is uniform (the browser's cryptographic random numbers) and never gives the same country twice in a row.
+
+The globe then spins for seven seconds, slows down and dives onto the country, whose outline lights up before its name appears. Click, tap or press Escape to skip to the result. With *reduce motion* turned on in your system, the result simply fades in. From the result, *Plan this trip* creates a planned trip named after the country, with a first step there, and opens it; *Draw again* spins once more; *Add to wishlist* keeps the country for later.
+
+![The result of a draw: the globe has landed on Vietnam, its outline lit, with buttons to plan the trip or draw again](docs/screenshots/draw.png)
+
+## Development
+
+Node 26 (the current LTS) and npm. A single container in production: a [Hono](https://hono.dev) server on `node:sqlite`, and a React 19 client built with Vite and [MapLibre GL](https://maplibre.org).
+
+```bash
+npm install
+npm run seed         # demo data (empty database only), see below
+npm run dev          # client on http://localhost:5189, API on port 3009
+npm test             # client and server tests
+npm run typecheck
+npm run build
+```
+
+In development, you are signed in as the demo member Camille (admin), with Bob and Alice as the other members (`DEV_USER`, `DEV_MEMBERS`), and there is nothing to configure. To work on the real sign-in screens: `AUTH_MODE=local npm run dev`.
+
+### Demo data
 
 To try Globrr with invented trips, on an empty database (it refuses to touch one that has data):
 
@@ -127,22 +187,20 @@ To try Globrr with invented trips, on an empty database (it refuses to touch one
 npm run seed
 ```
 
-It creates three members (Camille, Bob and Alice) and eight trips, one of them ongoing and two planned; one trip and one of its steps carry an example album link (an "Open album" button only, nothing is fetched). Sign-in follows `AUTH_MODE`: in `local` the three accounts exist with the password `globrr-demo` (for trying only); in `oidc` they are the ids 1 to 3 that `npm run dev` hands out; in `none` every trip belongs to the single user.
+It creates three members (Camille, Bob and Alice) and eight trips, one of them ongoing and two planned, with the private organizer of one planned trip and a few wishes; one trip and one of its steps carry an example album link (an "Open album" button only, nothing is fetched). Sign-in follows `AUTH_MODE`: in `local` the three accounts exist with the password `globrr-demo` (for trying only); in `oidc` they are the ids 1 to 3 that `npm run dev` hands out; in `none` every trip belongs to the single user. The screenshots above are this demo data.
 
-## Development
+Each screen keeps its French and English texts side by side at the top of its file; the server does the same for its messages (`server/src/i18n.ts`). Contributions are welcome, new languages included.
 
-Node 26 (the current LTS) and npm.
+## Support
 
-```bash
-npm install
-npm run dev          # client on :5189, API on :3009 (signed in as the demo member Camille)
-npm test             # client and server tests
-npm run typecheck
-npm run build
-```
+Globrr is free and stays that way. If it is useful to you, you can buy me a coffee.
 
-The server is [Hono](https://hono.dev) on `node:sqlite`; the client is React 19 with Vite and [MapLibre GL](https://maplibre.org).
+<a href="https://buymeacoffee.com/AzRoDoRzA"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48"></a>
+
+## Credits
+
+Map tiles and fonts by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema, with data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Country shapes from [Natural Earth](https://www.naturalearthdata.com) (public domain). Place search by [Photon](https://photon.komoot.io), from komoot, on OpenStreetMap data.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), nathan71370 and Globrr contributors.
