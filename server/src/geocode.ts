@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 import { viewerOf } from './auth.ts';
 import { fail, type Ctx } from './app.ts';
 import { countryAt } from './countries.ts';
+import { haversineKm } from './geo.ts';
 import { langOf, m } from './i18n.ts';
 import type { Geocoder, Place } from './types.ts';
 
@@ -10,6 +11,11 @@ const CACHE_MAX = 500;
 const TIMEOUT_MS = 5_000;
 const LIMIT_PER_MINUTE = 30;
 const WINDOW_MS = 60_000;
+/** Places asked upstream, and places given: the spare ones make up for the look-alikes dropped. */
+const ASKED = 10;
+const GIVEN = 6;
+/** Two results with the same name and label this close are one place (a city, its commune, its district…). */
+const SAME_PLACE_KM = 50;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -23,6 +29,19 @@ function toPlace(f: any): Place | null {
   return { name, label, lat, lng, countryCode: countryAt(lat, lng) };
 }
 
+/**
+ * A place is listed once. Upstream gives a city several times (the city, its administrative area, its district…),
+ * all reading the same in the list but a few kilometres apart: choosing "the same place" twice then gave two points.
+ * The first of them, the best ranked, is kept.
+ */
+function distinct(places: Place[]): Place[] {
+  const kept: Place[] = [];
+  for (const p of places) {
+    if (!kept.some((k) => k.name === p.name && k.label === p.label && haversineKm(k, p) < SAME_PLACE_KM)) kept.push(p);
+  }
+  return kept;
+}
+
 /** Place search through a Photon server (https://photon.komoot.io by default). Only the query text and language are sent upstream. */
 export function photonGeocoder(opts: { baseUrl: string; fetch?: typeof fetch; now?: () => number }): Geocoder {
   const { baseUrl, fetch: doFetch = fetch, now = () => Date.now() } = opts;
@@ -33,11 +52,11 @@ export function photonGeocoder(opts: { baseUrl: string; fetch?: typeof fetch; no
     const hit = cache.get(key);
     if (hit && now() - hit.at < CACHE_TTL_MS) return hit.places;
     cache.delete(key);
-    const url = `${baseUrl.replace(/\/+$/, '')}/api?q=${encodeURIComponent(query.toLowerCase())}&lang=${lang}&limit=6`;
+    const url = `${baseUrl.replace(/\/+$/, '')}/api?q=${encodeURIComponent(query.toLowerCase())}&lang=${lang}&limit=${ASKED}`;
     const res = await doFetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw new Error(`photon answered ${res.status}`);
     const data: any = await res.json();
-    const places = (Array.isArray(data?.features) ? data.features : []).map(toPlace).filter((p: Place | null): p is Place => !!p);
+    const places = distinct((Array.isArray(data?.features) ? data.features : []).map(toPlace).filter((p: Place | null): p is Place => !!p)).slice(0, GIVEN);
     cache.set(key, { at: now(), places });
     // Oldest entries first (insertion order): keep the cache bounded.
     while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);

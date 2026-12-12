@@ -5,7 +5,7 @@ import { photonGeocoder } from './geocode.ts';
 
 test('maps Photon features and caches', async () => {
   let calls = 0;
-  const g = photonGeocoder({ baseUrl: 'https://p.test', fetch: (async (u: any) => { calls++; assert.match(String(u), /^https:\/\/p\.test\/api\?q=kyoto&lang=en&limit=6$/); return Response.json({ features: [{ geometry: { coordinates: [135.77, 35.01] }, properties: { name: 'Kyoto', state: 'Kyoto Prefecture', country: 'Japan' } }] }); }) as any });
+  const g = photonGeocoder({ baseUrl: 'https://p.test', fetch: (async (u: any) => { calls++; assert.match(String(u), /^https:\/\/p\.test\/api\?q=kyoto&lang=en&limit=10$/); return Response.json({ features: [{ geometry: { coordinates: [135.77, 35.01] }, properties: { name: 'Kyoto', state: 'Kyoto Prefecture', country: 'Japan' } }] }); }) as any });
   assert.deepEqual(await g(' Kyoto ', 'en'), [{ name: 'Kyoto', label: 'Kyoto Prefecture, Japan', lat: 35.01, lng: 135.77, countryCode: 'JP' }]);
   await g('kyoto', 'en');
   assert.equal(calls, 1);
@@ -44,6 +44,24 @@ test('label skips missing parts and parts equal to the name; bad coordinates are
     { name: 'Paris', label: 'Île-de-France, France', lat: 48.85, lng: 2.35, countryCode: 'FR' },
     { name: 'France', label: '', lat: 48.85, lng: 2.35, countryCode: 'FR' },
   ]);
+});
+test('look-alikes of one place (same name and label, close by) are shown once: the first, best ranked', async () => {
+  const fr = { state: 'Auvergne-Rhône-Alpes', country: 'France' };
+  const g = photonGeocoder({ baseUrl: 'https://p.test', fetch: fetchOf([
+    feature('Annecy', fr, [6.1288847, 45.8992348]),
+    feature('Annecy', fr, [6.1700093, 45.8782687]),
+    feature('Annecy', fr, [6.1207122, 45.902023]),
+    feature('Annecy', { state: 'Somewhere', country: 'France' }, [6.13, 45.9]), // another label: kept
+    feature('Annecy', fr, [3.08, 45.78]), // same words, 240 km away: another place, kept
+    feature('Annecy Lane', { city: 'Melbourne', country: 'Australia' }, [145.5, -38.06]),
+  ]) });
+  assert.deepEqual((await g('annecy', 'fr')).map((p) => [p.name, p.lat, p.lng]), [
+    ['Annecy', 45.8992348, 6.1288847], ['Annecy', 45.9, 6.13], ['Annecy', 45.78, 3.08], ['Annecy Lane', -38.06, 145.5],
+  ]);
+});
+test('at most 6 places are given', async () => {
+  const g = photonGeocoder({ baseUrl: 'https://p.test', fetch: fetchOf(Array.from({ length: 10 }, (_, i) => feature(`P${i}`))) });
+  assert.equal((await g('p', 'fr')).length, 6);
 });
 test('an upstream error is thrown, not cached', async () => {
   let calls = 0;
