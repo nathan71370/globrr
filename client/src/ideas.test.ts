@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { ApiError } from './api.ts';
-import { advancedShown, createIdeasStore, EXAMPLES, ideaPins, settingsPayload, keyOk, PROMPT_MAX, promptOk, PROVIDER_DEFAULTS, providerOfKey } from './ideas.ts';
+import { advancedShown, createIdeasStore, EXAMPLES, ideaPins, ideaWished, wishNoteWith, settingsPayload, keyOk, PROMPT_MAX, promptOk, PROVIDER_DEFAULTS, providerOfKey } from './ideas.ts';
 import type { AiSettings, IdeasAnswer } from './types.ts';
 
 const IDEA = { place: 'Zanzibar', countryCode: 'TZ', lat: -6.16, lng: 39.2, why: 'Warm.', when: 'June to October' };
@@ -145,5 +145,48 @@ describe('ideas store', () => {
     release({ ideas: [IDEA] });
     await p;
     expect(s.getState()).toMatchObject({ prompt: '', status: 'idle', answer: null, asked: null, settings: null, excludeVisited: true });
+  });
+  test('the kept answer is read once when nothing is shown, with its wish; never over a newer answer', async () => {
+    let reads = 0;
+    const last = { prompt: 'beach', excludeVisited: false, answer: { ideas: [IDEA] }, at: 1 };
+    const s = createIdeasStore({ lastIdeas: async () => { reads++; return last; }, ideas: async () => ({ ideas: [] }) });
+    await s.getState().loadLast();
+    expect(s.getState()).toMatchObject({ status: 'done', answer: { ideas: [IDEA] }, asked: 'beach', prompt: 'beach', excludeVisited: false });
+    await s.getState().loadLast();
+    expect(reads).toBe(1);
+
+    let release!: (l: typeof last) => void;
+    const t = createIdeasStore({ lastIdeas: () => new Promise((r) => { release = r; }), ideas: async () => ({ ideas: [], note: 'new' }) });
+    const reading = t.getState().loadLast();
+    t.getState().setPrompt('snow');
+    await t.getState().ask();
+    release(last);
+    await reading;
+    expect(t.getState()).toMatchObject({ answer: { ideas: [], note: 'new' }, asked: 'snow', prompt: 'snow' });
+  });
+  test('no kept answer, or a failed read, shows nothing; a failed read is tried again', async () => {
+    let fail = true;
+    const s = createIdeasStore({ lastIdeas: async () => { if (fail) throw new Error('down'); return null; } });
+    await s.getState().loadLast();
+    expect(s.getState()).toMatchObject({ status: 'idle', answer: null });
+    fail = false;
+    await s.getState().loadLast();
+    expect(s.getState()).toMatchObject({ status: 'idle', answer: null });
+  });
+});
+
+describe('an idea on the wishlist', () => {
+  const wish = (note: string) => ({ code: 'TZ', note, createdAt: 0 });
+  test('wished when the country is wished and its note names the place', () => {
+    expect(ideaWished(undefined, 'Zanzibar')).toBe(false);
+    expect(ideaWished(wish(''), 'Zanzibar')).toBe(false);
+    expect(ideaWished(wish('Serengeti, zanzibar'), 'Zanzibar')).toBe(true);
+    expect(ideaWished(wish('Bogota'), 'Bogotá')).toBe(true);
+  });
+  test('the place is added to the note, once, within 200 characters', () => {
+    expect(wishNoteWith('', ' Zanzibar ')).toBe('Zanzibar');
+    expect(wishNoteWith('Serengeti', 'Zanzibar')).toBe('Serengeti, Zanzibar');
+    expect(wishNoteWith('Serengeti, Zanzibar', 'zanzibar')).toBe('Serengeti, Zanzibar');
+    expect(wishNoteWith('x'.repeat(195), 'Zanzibar')).toBe('x'.repeat(195));
   });
 });

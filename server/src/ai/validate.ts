@@ -56,6 +56,33 @@ export function kmToBox(lat: number, lng: number, box: [[number, number], [numbe
   return best;
 }
 
+/** Territories the list has on their own, by the state a model may name instead. */
+const TERRITORIES_OF: Record<string, string[]> = {
+  FR: ['PF', 'NC'], DK: ['GL', 'FO'], US: ['PR', 'GU', 'VI', 'AS', 'MP'], NL: ['AW', 'CW', 'SX'], NZ: ['CK', 'NU'], CN: ['HK', 'MO'],
+  GB: ['BM', 'KY', 'VG', 'TC', 'FK', 'MS', 'AI', 'SH', 'PN', 'JE', 'GG', 'IM'],
+};
+/** How far from a territory's outline (often its main island alone) a place may be and still be filed under it. */
+const NEAR_TERRITORY_KM = 1500;
+/**
+ * The territory a place is really in when the model gave the state it belongs to (FR for Maupiti): one of that
+ * state's listed territories, at these coordinates or the nearest when the place is far from the state itself.
+ * The member reads the country's name on the idea and finds it under that name in the wishlist. `null`: keep `code`.
+ */
+function territoryAt(code: string, lat: number, lng: number): string | null {
+  const own = (TERRITORIES_OF[code] ?? []).filter((c) => countryByCode(c) && infoOf(c));
+  if (!own.length) return null;
+  const at = countryAt(lat, lng);
+  if (at && own.includes(at)) return at;
+  if (at || kmToBox(lat, lng, infoOf(code)!.box) <= NEAR_COUNTRY_KM) return null;
+  let best: string | null = null;
+  let bestKm = NEAR_TERRITORY_KM;
+  for (const c of own) {
+    const km = kmToBox(lat, lng, infoOf(c)!.box);
+    if (km <= bestKm) { best = c; bestKm = km; }
+  }
+  return best;
+}
+
 /** The coordinates kept for a place in `code`: its own when they are in that country or near it, else the country's point. */
 function placeIn(code: string, lat: number | null, lng: number | null): { lat: number; lng: number } {
   const info = infoOf(code)!;
@@ -79,16 +106,17 @@ export function cleanIdeas(raw: unknown, o: { excludeVisited: boolean; visited: 
     const it = item as Record<string, unknown>;
     const raw = typeof it.countryCode === 'string' ? it.countryCode.trim().toUpperCase() : '';
     const filed = /^[A-Z0-9]{2}$/.test(raw) ? fileUnder(raw) : null;
-    if (!filed || visited.has(filed.code)) continue;
-    const code = filed.code;
+    if (!filed) continue;
+    const lat = coord(it.lat, 90);
+    const lng = coord(it.lng, 180);
+    const code = (!filed.aliased && lat !== null && lng !== null ? territoryAt(filed.code, lat, lng) : null) ?? filed.code;
+    if (visited.has(code)) continue;
     const place = text(it.place, LIMITS.place);
     const why = text(it.why, LIMITS.why);
     if (!place || !why) continue;
     const key = `${code}|${place.toLocaleLowerCase('en')}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const lat = coord(it.lat, 90);
-    const lng = coord(it.lng, 180);
     // a territory far from its state's mainland (Réunion, Tenerife): the model's coordinates are all there is
     const at = filed.aliased && lat !== null && lng !== null ? { lat, lng } : placeIn(code, lat, lng);
     ideas.push({ place, countryCode: code, ...at, why, when: text(it.when, LIMITS.when) });

@@ -12,7 +12,7 @@ A member describes the trip they would like in a few words. Suggest 5 or 6 varie
 
 For each destination give:
 - "place": a specific place (a town, an island, a region or a national park), not just a country name;
-- "countryCode": the ISO 3166-1 alpha-2 code of the country it is in (two capital letters); for an overseas territory or outlying region, the code of the sovereign state it belongs to (FR for Réunion or Guadeloupe, ES for the Canary Islands, NL for Bonaire), the territory itself being named in "place";
+- "countryCode": the ISO 3166-1 alpha-2 code of the country or territory the place is in (two capital letters). A territory with its own code keeps it: PF for French Polynesia (Tahiti, Bora Bora, Maupiti), NC for New Caledonia, RE for Réunion, GP for Guadeloupe, GL for Greenland, PR for Puerto Rico. A region without its own code takes its state's (ES for the Canary Islands, PT for Madeira). The app writes the country's name next to the place, so "place" does not repeat it;
 - "lat" and "lng": the coordinates of that place in decimal degrees;
 - "why": one or two sentences on why it matches the wish, with concrete facts (for example the typical temperature in the month asked for, the kind of beach, the hiking, the food);
 - "when": the best period to go, in a few words.

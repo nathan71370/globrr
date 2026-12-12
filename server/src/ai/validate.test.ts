@@ -90,6 +90,19 @@ test('overseas territories missing from the bundled list are kept under their st
   ]);
 });
 
+test('a place in a listed territory given under its state is filed under the territory (Maupiti: French Polynesia, not France)', () => {
+  const out = cleanIdeas({ ideas: [
+    { place: 'Maupiti', countryCode: 'FR', lat: -16.45, lng: -152.25, why: 'Lagoon.', when: 'May' },
+    { place: 'Bora Bora', countryCode: 'FR', lat: -16.5, lng: -151.74, why: 'Lagoon.', when: 'May' },
+    { place: 'Annecy', countryCode: 'FR', lat: 45.9, lng: 6.13, why: 'Lake.', when: 'June' },
+    { place: 'Geneva side', countryCode: 'FR', lat: 46.2, lng: 6.15, why: 'Near the border.', when: 'June' },
+    { place: 'Nouméa', countryCode: 'NC', lat: -22.27, lng: 166.45, why: 'Lagoon.', when: 'October' },
+    { place: 'Deshaies, Guadeloupe', countryCode: 'FR', lat: 16.3, lng: -61.79, why: 'Beaches.', when: 'March' },
+  ], note: '' }, { excludeVisited: true, visited: ['FR'] });
+  // France is visited: its mainland ideas go, the Polynesian ones stay under their own name
+  assert.deepEqual(out!.ideas.map((i) => [i.place, i.countryCode]), [['Maupiti', 'PF'], ['Bora Bora', 'PF'], ['Nouméa', 'NC']]);
+});
+
 test('a territory counts as its state for “leave out visited”; a code the list has keeps its own (New Caledonia)', () => {
   const answer = { ideas: [
     { place: 'Réunion', countryCode: 'RE', lat: -21.1, lng: 55.5, why: 'Volcano.', when: 'May' },

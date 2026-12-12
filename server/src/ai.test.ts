@@ -111,6 +111,23 @@ test('ideas: the provider gets the wish, the language, today and country codes o
   assert.equal((await ask(r, 'beaches', false)).body.ideas[0].countryCode, 'PT');
 });
 
+test('ideas: the last answer is kept per member with its wish, replaced by the next one, untouched by a failure', async () => {
+  const { r, answer } = setup();
+  await r.put('/api/ai/settings', { apiKey: ANT_KEY });
+  assert.deepEqual((await r.get('/api/ai/ideas')).body, { last: null });
+  await ask(r, ' beaches ', false);
+  const first = (await r.get('/api/ai/ideas')).body.last;
+  assert.deepEqual({ ...first, at: 0 }, { prompt: 'beaches', excludeVisited: false, answer: { ideas: [ZANZIBAR] }, at: 0 });
+  assert.equal(typeof first.at, 'number');
+  answer(new AiFailure('quota'));
+  assert.equal((await ask(r, 'snow')).status, 502);
+  assert.equal((await r.get('/api/ai/ideas')).body.last.prompt, 'beaches');
+  answer({ ideas: [], note: 'Only travel.' });
+  await ask(r, 'a poem');
+  assert.deepEqual((await r.get('/api/ai/ideas')).body.last.answer, { ideas: [], note: 'Only travel.' });
+  assert.equal((r.db.prepare('SELECT COUNT(*) AS n FROM ai_ideas').get() as { n: number }).n, 1);
+});
+
 test('ideas: the language of the request reaches the model', async () => {
   const { r, calls } = setup();
   await r.put('/api/ai/settings', { apiKey: GROQ_KEY });

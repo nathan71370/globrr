@@ -7,7 +7,7 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AiSettings, IdeasAnswer, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
+import type { AiSettings, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl'>;
@@ -108,6 +108,7 @@ export const api = {
   saveAiSettings: (b: { apiKey?: string; baseUrl?: string | null; model?: string | null }) => call<AiSettings>('PUT', '/api/ai/settings', b),
   deleteAiSettings: () => call<AiSettings>('DELETE', '/api/ai/settings'),
   ideas: (b: { prompt: string; excludeVisited: boolean }) => call<IdeasAnswer>('POST', '/api/ai/ideas', b),
+  lastIdeas: async (): Promise<LastIdeas | null> => (await call<{ last: LastIdeas | null }>('GET', '/api/ai/ideas')).last,
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
 /** One photo's image, through Globrr (same origin: the session cookie goes with it; the browser caches it). */

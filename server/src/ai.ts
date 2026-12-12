@@ -3,7 +3,8 @@
 // The key is set per account (Settings → AI), kept encrypted (ai/keyBox.ts) and never sent back: the API only says
 // that one is set and how it ends. It is opened for one request at a time and handed to that request's client only.
 // The model gets the wish, the interface language, today's date and country codes (visited, wished): nothing else
-// of the member's trips.
+// of the member's trips. The last answer of each member is kept (with its wish) so it is still there when the app is
+// opened again; the next answer replaces it.
 import type { Context, Hono } from 'hono';
 import { body, type Ctx } from './app.ts';
 import { viewerOf } from './auth.ts';
@@ -18,7 +19,7 @@ import type { KeyBox } from './ai/keyBox.ts';
 import { openAiProvider } from './ai/openai.ts';
 import { AiFailure, providerOfKey, type Provider } from './ai/provider.ts';
 import { cleanIdeas } from './ai/validate.ts';
-import type { AiError, AiProvider, AiSettings, IdeasAnswer } from './types.ts';
+import type { AiError, AiProvider, AiSettings, IdeasAnswer, LastIdeas } from './types.ts';
 
 /** How the server keeps the keys and reaches the services. `providers` replaces a provider outright (tests). */
 export type AiOptions = { box: KeyBox; fetch: SafeFetch; anthropic?: AnthropicFactory; providers?: Partial<Record<AiProvider, Provider>> };
@@ -130,6 +131,16 @@ export function registerAi(app: Hono, ctx: Ctx): void {
     return c.json(view(undefined));
   });
 
+  // The last answer, or null: read when the Ideas screen opens with nothing to show.
+  app.get('/api/ai/ideas', (c) => {
+    const r = db.prepare('SELECT prompt, exclude_visited, answer, created_at FROM ai_ideas WHERE user_id = ?').get(viewerOf(c).userId) as { prompt: string; exclude_visited: number; answer: string; created_at: number } | undefined;
+    let last: LastIdeas | null = null;
+    if (r) {
+      try { last = { prompt: r.prompt, excludeVisited: !!r.exclude_visited, answer: JSON.parse(r.answer) as IdeasAnswer, at: r.created_at }; } catch { /* unreadable: as if none */ }
+    }
+    return c.json({ last });
+  });
+
   app.post('/api/ai/ideas', (c) => guard(c, async () => {
     const me = viewerOf(c).userId;
     const b = await body(c);
@@ -157,6 +168,9 @@ export function registerAi(app: Hono, ctx: Ctx): void {
     }
     const answer: IdeasAnswer | null = cleanIdeas(raw, { excludeVisited, visited });
     if (!answer) return aiFail(c, 'invalid_answer');
+    db.prepare(`INSERT INTO ai_ideas (user_id, prompt, exclude_visited, answer, created_at) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (user_id) DO UPDATE SET prompt = excluded.prompt, exclude_visited = excluded.exclude_visited, answer = excluded.answer, created_at = excluded.created_at`)
+      .run(me, prompt, excludeVisited ? 1 : 0, JSON.stringify(answer), now());
     return c.json(answer);
   }));
 }

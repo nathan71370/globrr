@@ -71,5 +71,7 @@ export type AiSettings = { configured: boolean; readable: boolean; provider: AiP
 export type Idea = { place: string; countryCode: string; lat: number; lng: number; why: string; when: string };
 /** POST /api/ai/ideas. `note`: the model's word when it has no idea to give (the wish was not about travel). */
 export type IdeasAnswer = { ideas: Idea[]; note?: string };
+/** GET /api/ai/ideas: the member's last answer and the wish that gave it, kept until the next one. */
+export type LastIdeas = { prompt: string; excludeVisited: boolean; answer: IdeasAnswer; at: number };
 /** Why no ideas came back (the `error` field of the failed answer). */
 export type AiError = 'no_key' | 'bad_key' | 'bad_model' | 'quota' | 'refused' | 'unreachable' | 'blocked' | 'invalid_answer';

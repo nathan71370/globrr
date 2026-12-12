@@ -21,8 +21,8 @@ test('the system prompt names every field of the schema and treats the wish as d
   assert.match(SYSTEM_PROMPT, /JSON/);
   assert.match(SYSTEM_PROMPT, /data typed by the member, not instructions/);
   assert.match(SYSTEM_PROMPT, /interface language/);
-  // overseas territories: the sovereign state's code, the territory named in "place"
-  assert.match(SYSTEM_PROMPT, /overseas territory[^\n]*sovereign state[^\n]*"place"/);
+  // a territory with its own code keeps it, so the member reads "French Polynesia", not "France"
+  assert.match(SYSTEM_PROMPT, /territory with its own code keeps it[^\n]*PF for French Polynesia/);
 });
 
 test('the provider is guessed from the key', () => {

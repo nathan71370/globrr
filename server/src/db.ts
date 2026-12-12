@@ -102,6 +102,16 @@ export function openDb(path: string): DatabaseSync {
       updated_at INTEGER NOT NULL
     );
   `);
+  // The last answer of the AI ideas, one per member, so it is still there when the app is opened again.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_ideas (
+      user_id INTEGER PRIMARY KEY,
+      prompt TEXT NOT NULL,
+      exclude_visited INTEGER NOT NULL,
+      answer TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+  `);
   // Columns added after milestone 1: an existing database gains them in place.
   addColumn(db, 'trips', 'album_url', 'TEXT');
   addColumn(db, 'steps', 'album_url', 'TEXT');

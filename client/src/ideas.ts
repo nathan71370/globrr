@@ -1,4 +1,5 @@
-// AI ideas, client side: the wish being typed, the last answer (kept for the session, never stored), and the
+// AI ideas, client side: the wish being typed, the last answer (the server keeps it, so it is read again when the
+// app is opened anew), and the
 // member's AI settings as the server describes them (never the key: it goes to the server in one request and is
 // forgotten here).
 import { useStore } from 'zustand';
@@ -7,7 +8,7 @@ import { api, ApiError } from './api.ts';
 import { appStore } from './store.ts';
 import { DEFAULTS, providerOfKey } from '../../server/src/ai/provider.ts';
 import type { Lang } from './i18n.ts';
-import type { AiProvider, AiSettings, Idea, IdeasAnswer } from './types.ts';
+import type { AiProvider, AiSettings, Idea, IdeasAnswer, LastIdeas, Wish } from './types.ts';
 
 export { DEFAULTS as PROVIDER_DEFAULTS, providerOfKey };
 
@@ -49,6 +50,25 @@ export const IDEA_ZOOM_PHONE = 3;
 /** The ideas as pins for the globe, in the answer's order. */
 export const ideaPins = (ideas: Idea[]): { lat: number; lng: number; label: string }[] => ideas.map((i) => ({ lat: i.lat, lng: i.lng, label: i.place }));
 
+/** Longest note on a wish (the server's limit). */
+const WISH_NOTE_MAX = 200;
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** An idea is on the wishlist when its country is wished and the wish's note names its place. */
+export const ideaWished = (wish: Wish | undefined, place: string): boolean => !!wish && fold(wish.note).includes(fold(place.trim()));
+
+/**
+ * The note of a country's wish once an idea's place is added to it: the place alone, or after what the note
+ * already says. The note as it is when it already names the place, or when the place no longer fits.
+ */
+export function wishNoteWith(note: string, place: string): string {
+  const p = place.trim();
+  const cur = note.trim();
+  if (!p || fold(cur).includes(fold(p))) return cur;
+  const next = cur ? `${cur}, ${p}` : p;
+  return next.length <= WISH_NOTE_MAX ? next : cur;
+}
+
 /**
  * What Settings → AI saves. `baseUrl`/`model` are the drafts of the advanced fields, null when not edited in this
  * session: only edited ones are sent (empty = back to the default). Left out, the server keeps the saved ones, or
@@ -86,6 +106,8 @@ export type IdeasState = {
   error: IdeasError | null;
   /** Sends the current wish (ignored while one is on its way or when it is too short). */
   ask(): Promise<void>;
+  /** Reads the last answer the server kept, when nothing is shown yet (the app opened anew). */
+  loadLast(): Promise<void>;
 
   /** the member's AI settings; `null` until read */
   settings: AiSettings | null;
@@ -104,6 +126,7 @@ type Deps = {
   saveAiSettings(b: { apiKey?: string; baseUrl?: string | null; model?: string | null }): Promise<AiSettings>;
   deleteAiSettings(): Promise<AiSettings>;
   ideas(b: { prompt: string; excludeVisited: boolean }): Promise<IdeasAnswer>;
+  lastIdeas(): Promise<LastIdeas | null>;
   notify(message: string): void;
 };
 
@@ -112,12 +135,14 @@ const codeOf = (err: unknown) => (err instanceof ApiError ? err.code : 'unreacha
 
 export function createIdeasStore(deps: Partial<Deps> = {}): StoreApi<IdeasState> {
   const d: Deps = {
-    aiSettings: api.aiSettings, saveAiSettings: api.saveAiSettings, deleteAiSettings: api.deleteAiSettings, ideas: api.ideas,
+    aiSettings: api.aiSettings, saveAiSettings: api.saveAiSettings, deleteAiSettings: api.deleteAiSettings, ideas: api.ideas, lastIdeas: api.lastIdeas,
     notify: (message) => appStore.getState().notify(message),
     ...deps,
   };
   /** bumped by `clear`: answers to requests sent before are dropped */
   let session = 0;
+  /** the kept answer was asked for (once per session: a new answer is in the store before the server has it) */
+  let lastRead = false;
   return createStore<IdeasState>((set, get) => ({
     prompt: '',
     setPrompt: (prompt) => set({ prompt }),
@@ -142,6 +167,19 @@ export function createIdeasStore(deps: Partial<Deps> = {}): StoreApi<IdeasState>
         // a key refused, or none: the settings shown elsewhere may be out of date
         if (codeOf(err) === 'no_key' || codeOf(err) === 'bad_key') void get().loadSettings();
         set({ status: 'failed', error: { code: codeOf(err), message: messageOf(err) } });
+      }
+    },
+    async loadLast() {
+      if (lastRead || get().answer || get().status !== 'idle') return;
+      lastRead = true;
+      const at = session;
+      try {
+        const last = await d.lastIdeas();
+        // asked meanwhile: the new answer wins
+        if (at !== session || !last || get().answer || get().status !== 'idle') return;
+        set((s) => ({ status: 'done', answer: last.answer, asked: last.prompt, ...(s.prompt ? {} : { prompt: last.prompt, excludeVisited: last.excludeVisited }) }));
+      } catch {
+        lastRead = false; // not there this time: asked again at the next visit
       }
     },
 
@@ -184,6 +222,7 @@ export function createIdeasStore(deps: Partial<Deps> = {}): StoreApi<IdeasState>
 
     clear() {
       session++;
+      lastRead = false;
       set({ prompt: '', excludeVisited: true, status: 'idle', answer: null, asked: null, error: null, settings: null, settingsFailed: false });
     },
   }));

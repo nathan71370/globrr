@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, usePhone } from '../components/Sheet.tsx';
 import { nameOf, useCountryList } from '../countries.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
-import { EXAMPLES, IDEA_ZOOM, IDEA_ZOOM_PHONE, ideaPins, ideasStore, PROMPT_MAX, promptOk, useIdeas } from '../ideas.ts';
+import { EXAMPLES, IDEA_ZOOM, IDEA_ZOOM_PHONE, ideaPins, ideasStore, ideaWished, PROMPT_MAX, promptOk, useIdeas, wishNoteWith } from '../ideas.ts';
 import { fitBox, tripBounds } from '../map/camera.ts';
 import { reducedMotion, worldZoom } from '../map/createGlobe.ts';
 import { globeCamera, GlobeView, type CameraLease, type Focus } from '../map/globeView.ts';
@@ -108,13 +108,14 @@ export function Ideas() {
   useEffect(() => {
     alive.current = true;
     void ideasStore.getState().loadSettings();
+    void ideasStore.getState().loadLast();
     void wishStore.getState().loadMine();
     void appStore.getState().loadTrips();
     return () => { alive.current = false; };
   }, []);
 
   const byCode = useMemo(() => new Map((list ?? []).map((c) => [c.code, c])), [list]);
-  const wished = useMemo(() => new Set(wishedCodes(mine)), [mine]);
+  const wishOf = useMemo(() => new Map((mine ?? []).map((w) => [w.code, w])), [mine]);
   const codes = useMemo(() => wishedCodes(mine), [mine]);
   const ideas = answer?.ideas ?? [];
   const pins = useMemo(() => ideaPins(ideas), [ideas]);
@@ -179,6 +180,15 @@ export function Ideas() {
     replace(`#/trip/${trip.id}/edit`);
   };
 
+  // The country goes on the wishlist with the place in its note, so the list says what was wanted there.
+  const wish = (idea: Idea) => {
+    const store = wishStore.getState();
+    const had = wishOf.get(idea.countryCode);
+    if (!had) store.setWished(idea.countryCode, true);
+    const note = wishNoteWith(had?.note ?? '', idea.place);
+    if (note !== (had?.note ?? '')) store.setNote(idea.countryCode, note);
+  };
+
   const ask = () => { if (promptOk(prompt) && !noKey) void ideasStore.getState().ask(); };
 
   let below;
@@ -218,9 +228,9 @@ export function Ideas() {
             const c = byCode.get(idea.countryCode);
             return (
               <IdeaCard key={`${idea.countryCode}|${idea.place}`} idea={idea} n={i + 1} country={c ? nameOf(c, lang) : idea.countryCode}
-                selected={selected === i} wished={wished.has(idea.countryCode)} busy={planning === i} t={t}
+                selected={selected === i} wished={ideaWished(wishOf.get(idea.countryCode), idea.place) || (wishOf.has(idea.countryCode) && wishNoteWith(wishOf.get(idea.countryCode)!.note, idea.place) === wishOf.get(idea.countryCode)!.note.trim())} busy={planning === i} t={t}
                 onSelect={() => select(i)} onHover={(on) => setHovered((h) => (on ? i : h === i ? null : h))}
-                onPlan={() => void plan(i)} onWish={() => wishStore.getState().setWished(idea.countryCode, true)} />
+                onPlan={() => void plan(i)} onWish={() => wish(idea)} />
             );
           })}
         </ol>
