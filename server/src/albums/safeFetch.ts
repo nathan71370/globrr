@@ -43,6 +43,11 @@ export type SafeFetch = (
      * request up to the response headers, and the body gets an idle limit and a total limit instead.
      */
     streamBody?: boolean;
+    /**
+     * An `Authorization` header for this call (a member's own API key for their AI service). Any other way of
+     * passing one is dropped; it goes to the first host only, never across a redirect to another host.
+     */
+    authorization?: string;
   },
 ) => Promise<Response>;
 
@@ -343,6 +348,7 @@ export function createSafeFetch(opts: {
       let body = init.body;
       let headers = new Headers();
       for (const [k, v] of Object.entries(init.headers ?? {})) if (!NEVER_SENT.has(k.toLowerCase())) headers.set(k, v);
+      if (init.authorization !== undefined) headers.set('authorization', init.authorization);
       if (!headers.has('user-agent')) headers.set('user-agent', USER_AGENT);
       if (!injected) headers.set('accept-encoding', 'identity');
 

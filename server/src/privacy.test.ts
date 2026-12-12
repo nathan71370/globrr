@@ -9,11 +9,15 @@ import { createApp } from './app.ts';
 import { totalsOf } from './budget.ts';
 import { openDb } from './db.ts';
 import { createLocalAuth } from './local.ts';
+import { createSafeFetch } from './albums/safeFetch.ts';
+import { keyBoxFromSecret } from './ai/keyBox.ts';
+import type { ProviderCall } from './ai/provider.ts';
+import type { AiOptions } from './ai.ts';
 
 type Answer = { status: number; body: any; text: string };
 /** One signed-in member talking to the app. */
 type Client = (method: string, path: string, body?: unknown) => Promise<Answer>;
-type Seeded = { user: number; trip: number; step: number; booking: number; expense: number; todo: number; secrets: string[] };
+type Seeded = { user: number; trip: number; step: number; booking: number; expense: number; todo: number; secrets: string[]; aiKey: string; aiSecrets: string[] };
 
 async function send(app: Hono, method: string, path: string, body: unknown, headers: Record<string, string> = {}): Promise<{ res: Response; answer: Answer }> {
   const h = { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) };
@@ -22,6 +26,18 @@ async function send(app: Hono, method: string, path: string, body: unknown, head
   let parsed: any = text;
   try { parsed = JSON.parse(text); } catch { /* not JSON */ }
   return { res, answer: { status: res.status, body: parsed, text } };
+}
+
+/** AI options whose providers are fakes recording the key of every call (no network). */
+function fakeAi(): { ai: AiOptions; used: { key: string; userPrompt: string }[] } {
+  const used: { key: string; userPrompt: string }[] = [];
+  const fake = async (call: ProviderCall) => { used.push({ key: call.apiKey, userPrompt: call.request.prompt }); return { ideas: [], note: 'fake' }; };
+  const ai: AiOptions = {
+    box: keyBoxFromSecret('privacy test'),
+    fetch: createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: (async () => { throw new Error('no network'); }) as any }),
+    providers: { anthropic: fake, openai: fake },
+  };
+  return { ai, used };
 }
 
 /** The oidc test rig: one client per member id (the rig switches the signed-in member before each call). */
@@ -71,10 +87,13 @@ async function seedMember(call: Client, pseudo: string, n: string): Promise<Seed
   const expense = (await call('POST', `/api/trips/${trip}/expenses`, { label: `${tag}-EXPENSE`, category: 'food', amount: Number(amounts[2]) })).body.expense.id;
   await call('POST', `/api/trips/${trip}/expenses`, { label: `${tag}-EXPENSE2`, category: 'other', amount: Number(amounts[3]), paid: true });
   const todo = (await call('POST', `/api/trips/${trip}/todos`, { label: `${tag}-TODO` })).body.todo.id;
+  // The member's own AI key (secret: neither it nor how it ends may reach anyone else).
+  const aiKey = `sk-ant-api03-${tag}-KEY-0123456789-${n}Qz`;
+  assert.equal((await call('PUT', '/api/ai/settings', { apiKey: aiKey, model: `${tag}-MODEL` })).status, 200);
   const organizer = (await call('GET', `/api/trips/${trip}/organizer`)).body.organizer;
   const t = totalsOf(organizer);
   const derived = [t.total, t.paid, t.toPay, Math.abs(t.remaining!), ...Object.values(t.byCategory).filter((v) => v > 0)].map(String);
-  return { user, trip, step, booking, expense, todo, secrets: [tag, 'XPF', 'stays.example.com', ...amounts, ...derived] };
+  return { user, trip, step, booking, expense, todo, secrets: [tag, 'XPF', 'stays.example.com', ...amounts, ...derived], aiKey, aiSecrets: [aiKey, `${n}Qz`, `${tag}-MODEL`] };
 }
 
 /** Every /api/ route the app answers, as `METHOD path`. */
@@ -107,8 +126,9 @@ async function callAll(app: Hono, call: Client, owner: number, s: Seeded): Promi
     const targets = method === 'GET' ? [url, `${url}${url.includes('?') ? '&' : '?'}user=${owner}`] : [url];
     for (const u of targets) {
       const body = method === 'GET' || method === 'DELETE' ? undefined : { ids: [s.todo], title: 'x', label: 'x', amount: 1, notePrivate: 'x' };
-      // Sign-out and password changes would end the session the rest of the pass needs.
-      if (/^\/api\/auth\/(logout|password)$/.test(u)) continue;
+      // Sign-out and password changes would end the session the rest of the pass needs; removing one's own AI key
+      // would leave nothing to check the next calls against (it only ever touches the caller's own key).
+      if (/^\/api\/auth\/(logout|password)$/.test(u) || (method === 'DELETE' && u === '/api/ai/settings')) continue;
       const a = await call(method, u, body);
       answers.push(`${method} ${u} -> ${a.status} ${a.text}`);
     }
@@ -116,22 +136,30 @@ async function callAll(app: Hono, call: Client, owner: number, s: Seeded): Promi
   return answers;
 }
 
-async function noLeak(app: Hono, clients: Record<number, Client>) {
+async function noLeak(app: Hono, clients: Record<number, Client>, used: { key: string; userPrompt: string }[]) {
   const camille = await seedMember(clients[1], 'Camille', '13');
   const bob = await seedMember(clients[2], 'Bob', '57');
   const organizerOf = async (userId: number, trip: number) => (await clients[userId]('GET', `/api/trips/${trip}/organizer`)).body;
   const wishesOf = async (userId: number) => (await clients[userId]('GET', '/api/wishlist')).body.wishes.filter((w: { code: string }) => w.code === 'JP');
-  const before = [await organizerOf(1, camille.trip), await organizerOf(2, bob.trip), await wishesOf(1), await wishesOf(2)];
+  const aiOf = async (userId: number) => (await clients[userId]('GET', '/api/ai/settings')).body;
+  const before = [await organizerOf(1, camille.trip), await organizerOf(2, bob.trip), await wishesOf(1), await wishesOf(2), await aiOf(1), await aiOf(2)];
+  assert.equal(before[4].last4, '13Qz');
   assert.equal(before[2][0].note, 'Camille wants Kyoto');
   // Sanity: the owner does see the values the test looks for.
   assert.ok(camille.secrets.every((v) => JSON.stringify(before[0]).includes(v) || /^\d+$/.test(v)));
   for (const [viewer, owner, data] of [[2, 1, camille], [1, 2, bob], [3, 1, camille], [3, 2, bob]] as const) {
     const answers = await callAll(app, clients[viewer], owner, data);
     assert.ok(answers.length >= apiRoutes(app).length - 2);
+    // Asking for ideas uses the viewer's own key, never the owner's (Alice has none).
+    const prompt = `ideas asked by ${viewer}`;
+    const ideas = await clients[viewer]('POST', '/api/ai/ideas', { prompt, excludeVisited: true });
+    answers.push(`POST /api/ai/ideas -> ${ideas.status} ${ideas.text}`);
+    assert.deepEqual(used.filter((u) => u.userPrompt === prompt).map((u) => u.key), viewer === 3 ? [] : [viewer === 1 ? camille.aiKey : bob.aiKey]);
     for (const answer of answers)
-      for (const v of data.secrets) assert.equal(answer.includes(v), false, `member ${viewer} sees "${v}" in ${answer.slice(0, 300)}`);
+      for (const v of [...data.secrets, ...data.aiSecrets]) assert.equal(answer.includes(v), false, `member ${viewer} sees "${v}" in ${answer.slice(0, 300)}`);
   }
-  assert.deepEqual([await organizerOf(1, camille.trip), await organizerOf(2, bob.trip), await wishesOf(1), await wishesOf(2)], before);
+  assert.ok(used.every((u) => u.key !== camille.aiKey || u.userPrompt === 'ideas asked by 1'), 'Camille’s key served Camille only');
+  assert.deepEqual([await organizerOf(1, camille.trip), await organizerOf(2, bob.trip), await wishesOf(1), await wishesOf(2), await aiOf(1), await aiOf(2)], before);
 }
 
 test('fill() puts the ids in and refuses a parameter it does not know', () => {
@@ -145,25 +173,27 @@ test('fill() puts the ids in and refuses a parameter it does not know', () => {
 
 test('the route list covers the organizer and the photo parameter is known', () => {
   const routes = apiRoutes(rig().app).map((x) => `${x.method} ${x.path}`);
-  for (const want of ['GET /api/trips/:id/organizer', 'GET /api/trips', 'GET /api/members', 'GET /api/trips/:id/photos/:photoId', 'PATCH /api/bookings/:id', 'PUT /api/trips/:id/todos/order', 'GET /api/users/:id/wishlist', 'PUT /api/wishlist/:code', 'DELETE /api/wishlist/:code'])
+  for (const want of ['GET /api/trips/:id/organizer', 'GET /api/trips', 'GET /api/members', 'GET /api/trips/:id/photos/:photoId', 'PATCH /api/bookings/:id', 'PUT /api/trips/:id/todos/order', 'GET /api/users/:id/wishlist', 'PUT /api/wishlist/:code', 'DELETE /api/wishlist/:code', 'GET /api/ai/settings', 'PUT /api/ai/settings', 'DELETE /api/ai/settings', 'POST /api/ai/ideas'])
     assert.ok(routes.includes(want), want);
 });
 
 test('oidc: no answer to another member contains a private value, and nothing of the owner changes', async () => {
-  const r = rig();
-  await noLeak(r.app, rigClients(r));
+  const { ai, used } = fakeAi();
+  const r = rig({ ai });
+  await noLeak(r.app, rigClients(r), used);
 });
 
 test('local accounts: the same, sign-in and account routes included', async () => {
   const db = openDb(':memory:');
   const local = createLocalAuth({ db });
-  const app = createApp({ db, auth: local.resolver, members: local.members, local, authMode: 'local' });
+  const { ai, used } = fakeAi();
+  const app = createApp({ db, auth: local.resolver, members: local.members, local, authMode: 'local', ai });
   assert.ok(apiRoutes(app).some((x) => x.path === '/api/local/accounts'));
-  await noLeak(app, await localClients(app));
+  await noLeak(app, await localClients(app), used);
 });
 
 test('the trip other members read carries no private field', async () => {
-  const r = rig();
+  const r = rig({ ai: fakeAi().ai });
   const clients = rigClients(r);
   await seedMember(clients[1], 'Camille', '13');
   const [trip] = (await clients[2]('GET', '/api/trips?user=1')).body.trips;

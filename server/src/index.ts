@@ -5,6 +5,7 @@ import { createOidcAuth, readConfig, type OidcAuth } from 'oidc-app-auth';
 import { icloudSource } from './albums/icloud.ts';
 import { immichSource } from './albums/immich.ts';
 import { createSafeFetch } from './albums/safeFetch.ts';
+import { serverKeyBox } from './ai/keyBox.ts';
 import { createApp, DEFAULT_GLYPHS_URL, DEFAULT_TILES_URL, type AuthMode } from './app.ts';
 import { parseDevUser } from './auth.ts';
 import { openDb } from './db.ts';
@@ -65,6 +66,9 @@ const app = createApp({
   albums: { immich: immichSource(photoFetch), icloud: icloudSource(photoFetch) },
   // Import from Immich: same network rules as album links.
   importer: { fetch: photoFetch },
+  // AI ideas: each member's key is kept encrypted with SECRET_KEY (or a secret file made in the data directory);
+  // OpenAI-compatible addresses and custom Anthropic addresses follow the same network rules as album links.
+  ai: { box: serverKeyBox({ secret: env('SECRET_KEY'), dataDir }), fetch: photoFetch },
 });
 
 // Each country's point and box (about half a second of work) are worked out now, at boot, so the first

@@ -62,3 +62,14 @@ export type Expense = { id: number; label: string; category: ExpenseCategory; am
 export type Todo = { id: number; label: string; done: boolean };
 /** GET /api/trips/:id/organizer. `bookings` by start date (undated last), `expenses` in entry order, `todos` in their order. */
 export type Organizer = { tripId: number; currency: string; budgetPlanned: number | null; notePrivate: string; bookings: Booking[]; expenses: Expense[]; todos: Todo[] };
+
+// AI ideas: destinations suggested by the member's own AI service. The key itself never leaves the server.
+export type AiProvider = 'anthropic' | 'openai';
+/** GET /api/ai/settings. `readable: false`: a key is stored but the server's secret changed, it must be pasted again. */
+export type AiSettings = { configured: boolean; readable: boolean; provider: AiProvider | null; last4: string | null; baseUrl: string | null; model: string | null };
+/** One suggested destination, checked by the server: a known country, coordinates in it (or its own point). */
+export type Idea = { place: string; countryCode: string; lat: number; lng: number; why: string; when: string };
+/** POST /api/ai/ideas. `note`: the model's word when it has no idea to give (the wish was not about travel). */
+export type IdeasAnswer = { ideas: Idea[]; note?: string };
+/** Why no ideas came back (the `error` field of the failed answer). */
+export type AiError = 'no_key' | 'bad_key' | 'quota' | 'refused' | 'unreachable' | 'blocked' | 'invalid_answer';

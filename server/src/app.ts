@@ -9,6 +9,7 @@ import { langOf, m, say, type Msg } from './i18n.ts';
 import type { LocalAuth } from './local.ts';
 import type { Member, MembersResolver } from './members.ts';
 import { registerGeocode } from './geocode.ts';
+import { registerAi, type AiOptions } from './ai.ts';
 import { registerImport, type Importer } from './importer.ts';
 import { registerOrganizer } from './organizer.ts';
 import { registerPhotos, type Albums } from './photos.ts';
@@ -47,6 +48,8 @@ export interface AppOptions {
   albums?: Albums;
   /** how the Immich import reaches the member's server; absent: no import */
   importer?: Importer;
+  /** how the members' AI keys are kept and their AI services reached; absent: no AI ideas */
+  ai?: AiOptions;
   /** vector tiles address given to the map */
   tilesUrl?: string;
   /** address of the map's font files (`{fontstack}` and `{range}` are filled in by the map) */
@@ -54,7 +57,7 @@ export interface AppOptions {
 }
 
 /** What the route modules receive. */
-export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random'>> & Pick<AppOptions, 'geocoder' | 'albums' | 'importer'> & {
+export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random'>> & Pick<AppOptions, 'geocoder' | 'albums' | 'importer' | 'ai'> & {
   /** app members by id; `null` if the identity service does not answer */
   group(c: Context): Promise<Map<number, Member> | null>;
   /**
@@ -136,6 +139,7 @@ export function createApp(opts: AppOptions): Hono {
     geocoder: opts.geocoder,
     albums: opts.albums,
     importer: opts.importer,
+    ai: opts.ai,
     group,
     async target(c) {
       const me = viewerOf(c).userId;
@@ -171,4 +175,4 @@ const CTX = new WeakMap<Hono, Ctx>();
 export const ctxOf = (app: Hono): Ctx => CTX.get(app)!;
 
 /** Route modules, added as features come. */
-const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerImport, registerWishlist];
+const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerImport, registerWishlist, registerAi];

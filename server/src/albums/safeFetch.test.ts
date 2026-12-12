@@ -206,3 +206,20 @@ test('a caller signal aborts the call (one deadline over several calls)', async 
   assert.ok(Date.now() - t0 < 1000);
   await assert.rejects(f('https://ok.example.com/a', { signal: AbortSignal.abort() }));
 });
+
+test('an Authorization asked for explicitly goes to the first host only, never across a redirect to another host', async () => {
+  const seen: { url: string; auth: string | null }[] = [];
+  const fetchFn = (async (u: any, init: any) => {
+    seen.push({ url: String(u), auth: new Headers(init.headers).get('authorization') });
+    if (String(u).includes('/hop')) return new Response(null, { status: 302, headers: { location: 'https://other.example.com/landing' } });
+    if (String(u).includes('/same')) return new Response(null, { status: 307, headers: { location: '/next' } });
+    return new Response('ok');
+  }) as any;
+  const f = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: fetchFn });
+  await f('https://ok.example.com/a', { authorization: 'Bearer member-key', headers: { Authorization: 'Bearer smuggled' } });
+  assert.deepEqual(seen.pop(), { url: 'https://ok.example.com/a', auth: 'Bearer member-key' });
+  await f('https://ok.example.com/hop', { authorization: 'Bearer member-key' });
+  assert.deepEqual(seen.slice(-2).map((s) => s.auth), ['Bearer member-key', null]);
+  await f('https://ok.example.com/same', { authorization: 'Bearer member-key' });
+  assert.deepEqual(seen.slice(-2).map((s) => [s.url, s.auth]), [['https://ok.example.com/same', 'Bearer member-key'], ['https://ok.example.com/next', 'Bearer member-key']]);
+});

@@ -89,6 +89,19 @@ export function openDb(path: string): DatabaseSync {
       PRIMARY KEY (user_id, country_code)
     );
   `);
+  // AI ideas: each member's own key for their AI service, encrypted (ai/keyBox.ts), gained in place by an existing
+  // database. No foreign key to users, as for the wishlist: local.ts's deletion trigger takes it with an account.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_settings (
+      user_id INTEGER PRIMARY KEY,
+      provider TEXT NOT NULL CHECK (provider IN ('anthropic', 'openai')),
+      key_cipher BLOB NOT NULL,
+      key_last4 TEXT NOT NULL,
+      base_url TEXT,
+      model TEXT,
+      updated_at INTEGER NOT NULL
+    );
+  `);
   // Columns added after milestone 1: an existing database gains them in place.
   addColumn(db, 'trips', 'album_url', 'TEXT');
   addColumn(db, 'steps', 'album_url', 'TEXT');
