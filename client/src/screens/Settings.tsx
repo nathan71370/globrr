@@ -1,5 +1,7 @@
 import { msgs, useT } from '../i18n.ts';
 import { appStore, useMe } from '../store.ts';
+import { AiSettings } from '../components/AiSettings.tsx';
+import { ideasStore } from '../ideas.ts';
 import { wishStore } from '../wishes.ts';
 import { LocalAccount } from './LocalAccount.tsx';
 
@@ -24,8 +26,9 @@ export function Settings() {
         <p className="muted">{t.importText}</p>
         <a className="btn btn-small" href="#/import">{t.importGo}</a>
       </section>
+      <AiSettings />
       {me.authMode === 'local' && <LocalAccount />}
-      {me.logoutHref && <form method="post" action={me.logoutHref} onSubmit={() => { appStore.getState().clear(); wishStore.getState().clear(); }}><button className="btn btn-quiet">{t.logout}</button></form>}
+      {me.logoutHref && <form method="post" action={me.logoutHref} onSubmit={() => { appStore.getState().clear(); wishStore.getState().clear(); ideasStore.getState().clear(); }}><button className="btn btn-quiet">{t.logout}</button></form>}
     </div>
   );
 }

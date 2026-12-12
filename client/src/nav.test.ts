@@ -28,6 +28,9 @@ describe('parse', () => {
     expect(parse('#/draw?force=VA')).toEqual({ name: 'draw' });
     expect(parse('#/trip/12?x=1')).toEqual({ name: 'trip', id: 12 });
   });
+  test('the AI ideas', () => {
+    expect(parse('#/ideas')).toEqual({ name: 'ideas' });
+  });
   test('members and settings', () => {
     expect(parse('#/members')).toEqual({ name: 'members' });
     expect(parse('#/settings')).toEqual({ name: 'settings' });

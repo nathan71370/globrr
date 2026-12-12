@@ -4,7 +4,7 @@ import { Map as MapLibre, setWorkerUrl, type MapMouseEvent, type PaddingOptions,
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Trip } from '../types.ts';
-import { DOT_LAYERS, installLayers, LINE_LAYERS, type Theme } from './globeLayers.ts';
+import { DOT_LAYERS, installLayers, LINE_LAYERS, PIN_LAYERS, type Theme } from './globeLayers.ts';
 import { globeHandlers } from './globeView.ts';
 import { mapStyle } from './style.ts';
 
@@ -97,7 +97,8 @@ export function createGlobe(el: HTMLElement, o: Options): GlobeMap {
     const { x, y } = e.point;
     const area: [[number, number], [number, number]] = [[x - HIT_PX, y - HIT_PX], [x + HIT_PX, y + HIT_PX]];
     const layers = (ids: string[]) => ids.filter((id) => map.getLayer(id));
-    return map.queryRenderedFeatures(area, { layers: layers(DOT_LAYERS) })[0] ?? map.queryRenderedFeatures(area, { layers: layers(LINE_LAYERS) })[0];
+    return map.queryRenderedFeatures(area, { layers: layers(PIN_LAYERS) })[0]
+      ?? map.queryRenderedFeatures(area, { layers: layers(DOT_LAYERS) })[0] ?? map.queryRenderedFeatures(area, { layers: layers(LINE_LAYERS) })[0];
   };
   map.on('click', (e) => {
     const h = globeHandlers.current;
@@ -105,8 +106,9 @@ export function createGlobe(el: HTMLElement, o: Options): GlobeMap {
     if (o.picking()) { h.onPick?.(e.lngLat.lat, e.lngLat.lng); return; }
     const f = hit(e);
     if (!f) return;
-    const p = f.properties as { tripId: number; stepId?: number };
-    if (p.stepId !== undefined) h.onSelectStep(p.tripId, p.stepId);
+    const p = f.properties as { tripId: number; stepId?: number; pin?: number };
+    if (p.pin !== undefined) h.onSelectPin?.(p.pin);
+    else if (p.stepId !== undefined) h.onSelectStep(p.tripId, p.stepId);
     else h.onSelectTrip(p.tripId);
   });
   map.on('mousemove', (e) => {

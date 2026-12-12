@@ -23,6 +23,8 @@ export function Stage() {
   const quiet = useGlobeView((s) => s.quiet);
   const highlight = useGlobeView((s) => s.highlight);
   const directed = useGlobeView((s) => s.directed);
+  const pins = useGlobeView((s) => s.pins);
+  const pinSelected = useGlobeView((s) => s.pinSelected);
   const config = useApp((s) => s.config);
   const theme = useTheme();
   const phone = usePhone();
@@ -42,7 +44,7 @@ export function Stage() {
       {wanted && config !== undefined && (
         <Globe
           active={active} owner={owner} trips={trips} selectedId={selectedId} focus={focus} picking={picking}
-          wished={wished} quiet={quiet} highlight={highlight} directed={directed}
+          wished={wished} quiet={quiet} highlight={highlight} directed={directed} pins={pins} pinSelected={pinSelected}
           theme={theme} tilesUrl={config?.tilesUrl ?? null} glyphsUrl={config?.glyphsUrl} inset={inset}
         />
       )}

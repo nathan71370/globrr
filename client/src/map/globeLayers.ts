@@ -6,7 +6,7 @@ import type { FeatureCollection } from 'geojson';
 import type { Trip } from '../types.ts';
 import { countryTints, stepZones, tripsToGeoJSON } from './layers.ts';
 import { markerUntilZoom } from './spin.ts';
-import type { DrawHighlight } from './globeView.ts';
+import type { DrawHighlight, Pin } from './globeView.ts';
 import { PALETTE, PLACE_FILTER, PLACE_LABELS } from './style.ts';
 
 export type Theme = 'light' | 'dark';
@@ -32,6 +32,8 @@ export const LIGHT_UP_MS = 1100;
 /** Layer ids the map listens to for clicks, top first. */
 export const DOT_LAYERS = ['sel-dots', 'trip-dots'];
 export const LINE_LAYERS = ['sel-line', 'sel-line-planned', 'trip-lines', 'trip-lines-planned'];
+/** The AI ideas' numbered pins, clicked before anything else. */
+export const PIN_LAYERS = ['pin-dots'];
 
 /** Pencil hatching for visited countries: thin diagonal strokes, drawn at twice the pixel density. */
 function hatch(rgba: readonly number[]): { width: number; height: number; data: Uint8Array } {
@@ -115,7 +117,49 @@ export function globrrLayers(theme: Theme): LayerSpecification[] {
     },
     // The drawn country: hidden (opacity 0) until `showHighlight` lights it, fading in.
     ...drawLayers(theme),
+    // The AI ideas: numbered pins, ink on paper; the one hovered or chosen in the accent colour, with its name.
+    ...pinLayers(theme),
   ];
+}
+
+function pinLayers(theme: Theme): LayerSpecification[] {
+  const c = INK[theme];
+  const sel: ExpressionSpecification = ['get', 'selected'];
+  return [
+    {
+      id: 'pin-dots', type: 'circle', source: 'idea-pins',
+      layout: { 'circle-sort-key': ['case', sel, 1, 0] },
+      paint: {
+        'circle-radius': ['case', sel, 12, 10],
+        'circle-color': ['case', sel, ACCENT, c.dot],
+        'circle-stroke-color': ['case', sel, theme === 'light' ? ACCENT_INK : c.casing, c.route],
+        'circle-stroke-width': ['case', sel, 2, 1.6],
+        'circle-pitch-alignment': 'viewport',
+      },
+    },
+    {
+      id: 'pin-numbers', type: 'symbol', source: 'idea-pins',
+      layout: { 'text-field': ['to-string', ['get', 'n']], 'text-font': ['Noto Sans Bold'], 'text-size': ['case', sel, 13, 11.5], 'text-allow-overlap': true, 'text-ignore-placement': true, 'symbol-sort-key': ['case', sel, 1, 0] },
+      paint: { 'text-color': ['case', sel, ACCENT_INK, c.route] },
+    },
+    {
+      id: 'pin-names', type: 'symbol', source: 'idea-pins', filter: sel,
+      layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-offset': [0, 1.35], 'text-anchor': 'top', 'text-max-width': 10, 'text-optional': true },
+      paint: { 'text-color': c.route, 'text-halo-color': c.halo, 'text-halo-width': 1.8 },
+    },
+  ];
+}
+
+/** The AI ideas on the globe, numbered from 1; `selected`: the one in colour (by index). */
+export function pinsToGeoJSON(pins: Pin[], selected: number | null): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: pins.map((p, i) => ({ type: 'Feature', properties: { pin: i, n: i + 1, label: p.label, selected: i === selected }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })),
+  };
+}
+
+export function showPins(map: MapLibre, pins: Pin[], selected: number | null): void {
+  (map.getSource('idea-pins') as GeoJSONSource | undefined)?.setData(pinsToGeoJSON(pins, selected));
 }
 
 const fade = { duration: LIGHT_UP_MS, delay: 0 };
@@ -182,6 +226,7 @@ export function installLayers(map: MapLibre, theme: Theme): void {
   map.addSource('trip-lines', { type: 'geojson', data: EMPTY });
   map.addSource('trip-points', { type: 'geojson', data: EMPTY });
   map.addSource('draw-point', { type: 'geojson', data: EMPTY });
+  map.addSource('idea-pins', { type: 'geojson', data: EMPTY });
   // Countries: above the water, under the borders, roads and labels of the tiles.
   const under = map.getLayer('boundary-country') ? 'boundary-country' : undefined;
   for (const layer of globrrLayers(theme)) map.addLayer(layer, layer.id.startsWith('countries-') ? under : undefined);

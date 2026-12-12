@@ -29,6 +29,8 @@ services:
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
       # Host names (comma-separated) of private album servers Globrr may read, e.g. your Immich on the LAN.
       PHOTO_ALLOWED_HOSTS: "${PHOTO_ALLOWED_HOSTS:-}"
+      # Secret that encrypts the members' AI keys (empty: a random one in the data volume, ai-secret.key).
+      SECRET_KEY: "${SECRET_KEY:-}"
       # Time zone of the container: decides which day "today" is for ongoing trips.
       TZ: "${TZ:-UTC}"
     volumes:

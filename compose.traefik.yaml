@@ -20,6 +20,7 @@ services:
       MAP_GLYPHS_URL: "${MAP_GLYPHS_URL:-}"
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
       PHOTO_ALLOWED_HOSTS: "${PHOTO_ALLOWED_HOSTS:-}"
+      SECRET_KEY: "${SECRET_KEY:-}"
       TZ: "${TZ:-UTC}"
     volumes:
       - globrr-data:/data

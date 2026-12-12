@@ -24,6 +24,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Done, ongoing, planned**: decided by the dates; a trip without dates is simply a plan.
 - **Photos**: put an album link on a trip or a step. Immich shared links and iCloud shared albums (public website) show their photos right in Globrr; Google Photos and any other link open the album. Globrr stores no photo.
 - **Import from Immich**: give your Immich address and a read-only API key, and Globrr proposes trips, with their steps, from the dates and places of your photos. You pick the ones to keep.
+- **AI ideas**: describe the trip you feel like in a few words and an AI service suggests destinations, numbered on the globe, each one a tap away from a planned trip. Each member brings their own key (Anthropic, or any OpenAI-compatible service such as Groq).
 - **Organizer**: a private tab on each of your trips for the budget, bookings, expenses, things to do and a note. Only you see it.
 - **Wishlist and draw**: tick the countries you dream of, then let the planet spin and descend on your next destination, drawn at random.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered.
@@ -36,6 +37,10 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 | Organisation (private) | Wishlist |
 | --- | --- |
 | ![The private Organisation tab of a planned trip: budget, what is paid and left to pay, bookings and expenses](docs/screenshots/organizer.png) | ![The wishlist: ticked countries with a short note each, then every country by continent](docs/screenshots/wishlist.png) |
+
+| AI ideas | Pick for me |
+| --- | --- |
+| ![AI ideas: six beach destinations for October listed beside the globe, Langkawi highlighted on it](docs/screenshots/ideas.png) | ![The result of a draw: the globe has landed on Vietnam, its outline lit, with buttons to plan the trip or draw again](docs/screenshots/draw.png) |
 
 | A member's profile | Dark theme |
 | --- | --- |
@@ -103,6 +108,7 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `MAP_TILES_URL` | `https://tiles.openfreemap.org/planet` | Vector tiles of the map (OpenFreeMap by default). Must be a TileJSON address serving the OpenMapTiles schema |
 | `MAP_GLYPHS_URL` | `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` | Font files of the map labels (`Noto Sans Regular` is requested). Set it, with `MAP_TILES_URL`, to run the map entirely from your own server |
 | `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it |
+| `SECRET_KEY` | (a random key in `DATA_DIR/ai-secret.key`) | Secret that encrypts the members' AI keys. Without it, Globrr creates a random one next to the database on first start. See [AI ideas](#ai-ideas) |
 | `PHOTO_ALLOWED_HOSTS` | | Comma-separated host names of private album servers Globrr may read: `host` allows port 443 only, `host:port` that port only. See [Photos](#photos) |
 | `TZ` | `UTC` | Time zone of the server: decides which day is "today", so the day a trip becomes ongoing, then done |
 | `DATA_DIR` | `/data` in the image | Where `globrr.db` lives |
@@ -163,6 +169,25 @@ The *Wishlist* tab lists every country and territory by continent, with a search
 The globe then spins for seven seconds, slows down and dives onto the country, whose outline lights up before its name appears. Click, tap or press Escape to skip to the result. With *reduce motion* turned on in your system, the result simply fades in. From the result, *Plan this trip* creates a planned trip named after the country, with a first step there, and opens it; *Draw again* spins once more; *Add to wishlist* keeps the country for later.
 
 ![The result of a draw: the globe has landed on Vietnam, its outline lit, with buttons to plan the trip or draw again](docs/screenshots/draw.png)
+
+## AI ideas
+
+The *Ideas* tab turns a wish into destinations: "a white sand beach, 30 °C in October", "a week of mountain hiking in June, sleeping in huts". An AI service suggests five or six places, each with its country, why it fits and when to go. They appear numbered on the globe; hovering or choosing one colours its pin and flies there. *Plan this trip* creates a planned trip with a first step at that place and opens it, *Add to wishlist* keeps the country for later. Countries you have visited are left out unless you untick the box.
+
+![AI ideas: six beach destinations for October listed beside the globe, Langkawi highlighted on it](docs/screenshots/ideas.png)
+
+**Each member uses their own key**, pasted once in *Settings → AI*: Globrr has no key of its own and nothing to configure server-side. Two kinds of service work:
+
+| Key | Service | Default model |
+| --- | --- | --- |
+| `sk-ant-…` | [Anthropic](https://console.anthropic.com/settings/keys) | `claude-opus-5-5` |
+| any other | An OpenAI-compatible chat API, [Groq](https://console.groq.com/keys) by default (`https://api.groq.com/openai/v1`) | `openai/gpt-oss-20b` |
+
+Under *Advanced*, a member can point the key at another address (any OpenAI-compatible service, or an Anthropic-compatible proxy) and another model. The same network rules as album links apply: https only, and an address on a private network (a local model server, for instance) needs its host in `PHOTO_ALLOWED_HOSTS`.
+
+**What is sent to the model**: the wish as typed, the interface language, today's date, and the two-letter codes of the countries you have visited and wished for. Nothing else: no trip names, places, dates, notes, photos or names of members. The answer is checked before it is shown (known countries only, coordinates inside the country, length limits). Each member can ask 30 times an hour.
+
+**How the key is kept**: it is encrypted (AES-256-GCM, bound to the member's account) before it reaches the database, never sent back to the browser (*Settings* shows only its last four characters) and never written to the logs. The encryption key comes from `SECRET_KEY`, or else from `ai-secret.key`, created at random next to the database on first start (readable by its owner only). This protects the keys in a copy of the database alone; someone who has both the database and the secret (the whole data folder of a backup, for instance), or who controls the server, can read them. Changing or losing the secret makes the saved keys unreadable: each member then pastes theirs again. Removing your key in *Settings* deletes it; deleting an account deletes its key.
 
 ## Development
 

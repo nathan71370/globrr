@@ -11,7 +11,8 @@ export type Route =
   | { name: 'settings' }
   | { name: 'import' }
   | { name: 'wishlist' }
-  | { name: 'draw' };
+  | { name: 'draw' }
+  | { name: 'ideas' };
 
 const num = (s: string | undefined): number | null => (s && /^\d+$/.test(s) ? Number(s) : null);
 
@@ -35,6 +36,7 @@ export function parse(hash: string): Route {
     case 'import': return { name: 'import' };
     case 'wishlist': return { name: 'wishlist' };
     case 'draw': return { name: 'draw' };
+    case 'ideas': return { name: 'ideas' };
     default: return { name: 'home' };
   }
 }

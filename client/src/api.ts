@@ -7,7 +7,7 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
+import type { AiSettings, IdeasAnswer, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl'>;
@@ -103,6 +103,11 @@ export const api = {
   putWish: async (code: string, note?: string): Promise<Wish> => (await call<{ wish: Wish }>('PUT', `/api/wishlist/${encodeURIComponent(code)}`, note === undefined ? {} : { note })).wish,
   deleteWish: async (code: string): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/wishlist/${encodeURIComponent(code)}`); },
   countryList: async (): Promise<CountryInfo[]> => (await call<{ countries: CountryInfo[] }>('GET', '/api/countries')).countries,
+  // AI ideas: the member's settings (never the key) and one request for ideas.
+  aiSettings: () => call<AiSettings>('GET', '/api/ai/settings'),
+  saveAiSettings: (b: { apiKey?: string; baseUrl?: string | null; model?: string | null }) => call<AiSettings>('PUT', '/api/ai/settings', b),
+  deleteAiSettings: () => call<AiSettings>('DELETE', '/api/ai/settings'),
+  ideas: (b: { prompt: string; excludeVisited: boolean }) => call<IdeasAnswer>('POST', '/api/ai/ideas', b),
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
 /** One photo's image, through Globrr (same origin: the session cookie goes with it; the browser caches it). */
