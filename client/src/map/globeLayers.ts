@@ -209,7 +209,11 @@ export function themePaint(theme: Theme, base: StyleSpecification): PaintOp[] {
  */
 export function applyTheme(map: MapLibre, theme: Theme, base: StyleSpecification): void {
   for (const { layer, prop, value } of themePaint(theme, base)) {
-    if (map.getLayer(layer)) map.setPaintProperty(layer, prop, value);
+    if (map.getLayer(layer)) {
+      // MapLibre 6 types each paint property and its value; these come straight from a style, so they are valid pairs.
+      type SetPaint = Parameters<MapLibre['setPaintProperty']>;
+      map.setPaintProperty(layer, prop as SetPaint[1], value as SetPaint[2]);
+    }
   }
   if (base.sky) map.setSky(base.sky);
   if (map.hasImage(HATCH)) map.updateImage(HATCH, hatch(INK[theme].hatch));

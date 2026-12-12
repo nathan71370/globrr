@@ -1,7 +1,8 @@
 // The MapLibre map behind every globe screen, created once per session (see Stage.tsx), with its own
 // listeners: clicks, the pointer, the detailed map going down and back, and the slow idle turn.
-import maplibregl, { type Map as MapLibre, type MapMouseEvent, type PaddingOptions, type StyleSpecification } from 'maplibre-gl';
+import { Map as MapLibre, setWorkerUrl, type MapMouseEvent, type PaddingOptions, type StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Trip } from '../types.ts';
 import { DOT_LAYERS, installLayers, LINE_LAYERS, type Theme } from './globeLayers.ts';
 import { globeHandlers } from './globeView.ts';
@@ -57,8 +58,11 @@ export type GlobeMap = {
   destroy(): void;
 };
 
+// MapLibre 6 looks for its worker next to its own file; once bundled it is an asset with a hashed name.
+setWorkerUrl(workerUrl);
+
 export function createGlobe(el: HTMLElement, o: Options): GlobeMap {
-  const map = new maplibregl.Map({
+  const map = new MapLibre({
     container: el,
     style: mapStyle(o.theme(), o.tilesUrl, o.glyphsUrl),
     center: WORLD_CENTER,

@@ -14,11 +14,11 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.5",
-    "hono": "^4.13.14",
+    "hono": "^5.0.1",
     "oidc-app-auth": "https://github.com/nathan71370/oidc-app-auth/archive/refs/tags/v0.1.0.tar.gz"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   }
 }
