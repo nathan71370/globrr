@@ -34,6 +34,14 @@
 .wish-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wish-item[data-wished] .wish-name { font-weight: 600; }
 .wish-visited { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+/* a wish in "My list": the tick alone removes it, the name looks at the country, Plan starts a trip */
+.wish-row-mine { cursor: default; }
+.wish-toggle { display: grid; place-items: center; width: 22px; height: 22px; cursor: pointer; }
+.wish-toggle:hover .wish-tick { border-color: var(--muted); }
+.wish-look { display: flex; align-items: baseline; gap: 8px; min-height: 28px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.wish-look:hover { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.wish-look .wish-visited { font-weight: 400; }
+.wish-plan { flex: none; }
 /* a wish's note, under its name, typed in place */
 .wish-note {
   display: block; width: calc(100% - 46px); margin: -6px 0 6px 46px; padding: 3px 8px; border: 1px dashed transparent; border-radius: 8px;
