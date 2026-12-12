@@ -98,6 +98,10 @@ export type AppState = {
   pendingSteps(tripId: number): number;
   /** Each action below replaces the trip with the one the server answers; on failure it says why and returns null / false. */
   createTrip(b: Pick<TripFields, 'title'> & Partial<TripFields>): Promise<Trip | null>;
+  /** A trip made by `request` joins one's own list; `null` (and a toast) when it failed. */
+  addTrip(request: () => Promise<Trip>): Promise<Trip | null>;
+  /** Copies a member's itinerary into one's own trips, as a planned trip; `null` (and a toast) when it failed. */
+  copyTrip(id: number): Promise<Trip | null>;
   /** Edits show at once; a failed one is taken back (newer edits stay). */
   updateTrip(id: number, patch: Partial<TripFields>): Promise<boolean>;
   deleteTrip(id: number): Promise<boolean>;
@@ -112,7 +116,7 @@ export type AppState = {
   importTrips(items: AcceptItem[], userId?: number): Promise<number | null>;
 };
 
-type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps' | 'acceptImport'
+type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'copyTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps' | 'acceptImport'
   | 'organizer' | 'updateOrganizer' | 'addBooking' | 'updateBooking' | 'deleteBooking' | 'addExpense' | 'updateExpense' | 'deleteExpense'
   | 'addTodo' | 'updateTodo' | 'deleteTodo' | 'reorderTodos'>;
 
@@ -582,9 +586,11 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
       saving: 0,
       lastSave: null,
       pendingSteps: (tripId) => queues.get(tripId)?.adding ?? 0,
-      async createTrip(b) {
+      createTrip(b) { return get().addTrip(() => d.createTrip(b)); },
+      copyTrip(id) { return get().addTrip(() => d.copyTrip(id)); },
+      async addTrip(request) {
         try {
-          const trip = await d.createTrip(b);
+          const trip = await request();
           settled(true);
           const trips = mine();
           if (trips) setMine(sortTrips([...trips, trip]));

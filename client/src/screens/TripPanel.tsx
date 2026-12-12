@@ -14,12 +14,14 @@ const M = msgs(
     back: 'Tous les voyages', edit: 'Modifier', noDates: 'Dates à venir', noSteps: 'Pas encore d’étape.',
     steps: (n: number) => (n > 1 ? `${n} étapes` : `${n} étape`), km: (n: string) => `${n} km`,
     done: 'Fait', ongoing: 'En cours', planned: 'Prévu', route: 'Parcours',
+    copy: 'Copier l’itinéraire', copying: 'Copie…',
     views: 'Vues du voyage', stepsTab: 'Étapes', photosTab: 'Photos', organizerTab: 'Organisation', organizerPrivate: 'Organisation, privée',
   },
   {
     back: 'All trips', edit: 'Edit', noDates: 'Dates to come', noSteps: 'No steps yet.',
     steps: (n) => (n === 1 ? '1 step' : `${n} steps`), km: (n) => `${n} km`,
     done: 'Done', ongoing: 'Under way', planned: 'Planned', route: 'Route',
+    copy: 'Copy the itinerary', copying: 'Copying…',
     views: 'Views of the trip', stepsTab: 'Steps', photosTab: 'Photos', organizerTab: 'Organisation', organizerPrivate: 'Organisation, private',
   },
 );
@@ -36,9 +38,10 @@ const Waiting = () => <div className="org-wait" aria-busy="true"><span className
 /**
  * One trip: its header, public note and ordered steps, its album's photos when it has one (a second tab), and, for
  * its owner only (`own`), the private Organisation tab. Read-only otherwise; `onEdit` only for one's own trips.
- * `onRaise`: a tab wants room (the phone's sheet rises).
+ * `onRaise`: a tab wants room (the phone's sheet rises). `onCopy`: on a member's trip, its itinerary can be copied
+ * into one's own trips to prepare the next one (resolves once done).
  */
-export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, own = false, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onRaise?(): void; own?: boolean; backHref?: string }) {
+export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onRaise, own = false, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onCopy?(): Promise<void>; onRaise?(): void; own?: boolean; backHref?: string }) {
   const t = useT(M);
   const provider = trip.albumUrl ? albumBadge(trip.albumUrl) : null;
   const gallery = trip.albumUrl && showsPhotos(provider === 'invalid' ? null : provider) ? trip.albumUrl : null;
@@ -47,6 +50,12 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, own = false, 
   const shown: View = views.includes(view) ? view : 'steps';
   const photoCount = useAlbumCount('trips', trip.id, gallery);
   const tabs = useRef<HTMLDivElement>(null);
+  const [copying, setCopying] = useState(false);
+  const copy = async () => {
+    if (copying || !onCopy) return;
+    setCopying(true);
+    try { await onCopy(); } finally { setCopying(false); }
+  };
   // Another trip opens on its steps; its album is read at once, so the tab can say how many photos there are.
   useEffect(() => { setView('steps'); }, [trip.id]);
   useEffect(() => { if (gallery) void appStore.getState().loadAlbum({ kind: 'trips', id: trip.id, url: gallery, tripId: trip.id }); }, [trip.id, gallery]);
@@ -81,6 +90,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onRaise, own = false, 
       <div className="trip-bar">
         <a className="back" href={backHref}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t.back}</a>
         {onEdit && <button ref={edit} type="button" className="btn btn-quiet btn-small" onClick={onEdit}>{t.edit}</button>}
+        {onCopy && trip.steps.length > 0 && <button type="button" className="btn btn-quiet btn-small" disabled={copying} onClick={() => void copy()}>{copying ? t.copying : t.copy}</button>}
       </div>
       <header className="trip-head">
         <span className="sticker" data-state={trip.state}>{state[trip.state]}</span>

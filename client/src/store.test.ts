@@ -294,6 +294,17 @@ describe('editing trips', () => {
     expect(t?.title).toBe('Lisbon');
     expect(mine(s)?.map((x) => x.id)).toEqual([3, 1, 2]);
   });
+  test('copyTrip adds the copy to one’s own trips and leaves the member’s alone', async () => {
+    const s = await loaded([trip(1)], { copyTrip: async (id) => trip(7, { title: `copy of ${id}` }) });
+    const t = await s.getState().copyTrip(42);
+    expect(t?.id).toBe(7);
+    expect(s.getState().tripsBy.me?.map((x) => x.id)).toContain(7);
+  });
+  test('copyTrip says why it failed', async () => {
+    const s = await loaded([trip(1)], { copyTrip: async () => { throw new Error('Not found.'); } });
+    expect(await s.getState().copyTrip(42)).toBeNull();
+    expect(s.getState().error).toBe('Not found.');
+  });
   test('createTrip works before the list has loaded, then reloads it', async () => {
     let loads = 0;
     const s = createAppStore({ trips: async () => { loads++; return [trip(3, { title: 'Lisbon' }), trip(1)]; }, createTrip: async (b) => trip(3, { title: b.title }) });

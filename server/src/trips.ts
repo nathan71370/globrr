@@ -167,6 +167,21 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     return c.json({ ok: true });
   });
 
+  // Copying a member's itinerary to prepare one's own trip: the title and the places in order, as a planned trip.
+  // Dates, notes and albums are the other person's memories and stay theirs; the organizer is never read here.
+  app.post('/api/trips/:id/copy', async (c) => {
+    const src = db.prepare('SELECT * FROM trips WHERE id = ?').get(id(c.req.param('id'))) as Row | undefined;
+    const me = viewerOf(c).userId;
+    if (!src || (src.user_id !== me && !(await ctx.group(c))?.has(src.user_id))) return notFound(c);
+    const steps = db.prepare('SELECT * FROM steps WHERE trip_id = ? ORDER BY position, id').all(src.id) as Row[];
+    const tid = atomically(db, () => {
+      const t = insertTrip(db, me, { title: src.title, startDate: null, endDate: null, notePublic: '', albumUrl: null }, now());
+      steps.forEach((s, i) => insertStep(db, t, i, { name: s.name, lat: s.lat, lng: s.lng, countryCode: s.country_code, arriveDate: null, leaveDate: null, note: '', albumUrl: null }));
+      return t;
+    });
+    return c.json({ trip: tripJson(tid) }, 201);
+  });
+
   app.post('/api/trips/:id/steps', (c) => guard(c, async () => {
     const tid = id(c.req.param('id'));
     if (!ownTrip(c, tid)) return notFound(c);

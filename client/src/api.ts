@@ -65,6 +65,8 @@ export const api = {
   members: async (): Promise<MemberEntry[]> => (await call<{ members: MemberEntry[] }>('GET', '/api/members')).members,
   trips: async (userId?: number): Promise<Trip[]> => (await call<{ trips: Trip[] }>('GET', `/api/trips${userId ? `?user=${userId}` : ''}`)).trips,
   createTrip: async (b: Pick<TripFields, 'title'> & Partial<TripFields>): Promise<Trip> => (await call<{ trip: Trip }>('POST', '/api/trips', b)).trip,
+  /** A planned trip of one's own made from a member's itinerary: its title and places, nothing else. */
+  copyTrip: async (id: number): Promise<Trip> => (await call<{ trip: Trip }>('POST', `/api/trips/${id}/copy`, {})).trip,
   updateTrip: async (id: number, b: Partial<TripFields>): Promise<Trip> => (await call<{ trip: Trip }>('PATCH', `/api/trips/${id}`, b)).trip,
   deleteTrip: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/trips/${id}`); },
   addStep: async (tripId: number, b: Pick<StepFields, 'name' | 'lat' | 'lng'> & Partial<StepFields>): Promise<Trip> => (await call<{ trip: Trip }>('POST', `/api/trips/${tripId}/steps`, b)).trip,

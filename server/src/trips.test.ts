@@ -154,3 +154,36 @@ test('album link: step patch, validation, a milestone-1 database upgrades in pla
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('copying a member\'s itinerary: a planned trip of one\'s own with the places only', async () => {
+  const r = rig();
+  const id = (await r.post('/api/trips', { title: 'Japan', startDate: '2025-04-02', endDate: '2025-04-18', notePublic: 'ours', albumUrl: 'https://photos.example.com/share/abc' })).body.trip.id;
+  await r.post(`/api/trips/${id}/steps`, { name: 'Tokyo', lat: 35.68, lng: 139.76, arriveDate: '2025-04-02', note: 'ramen', albumUrl: 'https://photos.example.com/share/def' });
+  const src = (await r.post(`/api/trips/${id}/steps`, { name: 'Kyoto', lat: 35.01, lng: 135.77 })).body.trip;
+  await r.put(`/api/trips/${id}/steps/order`, { ids: src.steps.map((s: any) => s.id).reverse() });
+  await r.patch(`/api/trips/${id}/organizer`, { notePrivate: 'secret', budgetPlanned: 100000 });
+  r.as(2, 'Bob');
+  const res = await r.post(`/api/trips/${id}/copy`, {});
+  assert.equal(res.status, 201);
+  const t = res.body.trip;
+  assert.notEqual(t.id, id);
+  assert.deepEqual([t.userId, t.title, t.startDate, t.endDate, t.state, t.notePublic, t.albumUrl], [2, 'Japan', null, null, 'planned', '', null]);
+  assert.deepEqual(t.steps.map((s: any) => [s.name, s.lat, s.lng, s.countryCode, s.arriveDate, s.leaveDate, s.note, s.albumUrl]),
+    [['Kyoto', 35.01, 135.77, 'JP', null, null, '', null], ['Tokyo', 35.68, 139.76, 'JP', null, null, '', null]]);
+  assert.equal((r.db.prepare('SELECT count(*) n FROM trip_plans WHERE trip_id = ?').get(t.id) as any).n, 0);
+  // the copy is Bob's to edit, the original is untouched
+  assert.equal((await r.patch(`/api/trips/${t.id}`, { title: 'My Japan' })).status, 200);
+  r.as(1);
+  const mine = (await r.get('/api/trips')).body.trips;
+  assert.deepEqual(mine.map((x: any) => [x.title, x.startDate, x.steps.length]), [['Japan', '2025-04-02', 2]]);
+});
+test('copying: only a member\'s trip, the same answer for a missing one', async () => {
+  const r = rig();
+  const id = (await r.post('/api/trips', { title: 'Japan' })).body.trip.id;
+  r.as(2, 'Bob');
+  assert.equal((await r.post('/api/trips/999/copy', {})).status, 404);
+  assert.equal((await r.post('/api/trips/abc/copy', {})).status, 404);
+  r.setMembers([{ userId: 2, pseudo: 'Bob' }]); // Camille is no longer a member
+  assert.equal((await r.post(`/api/trips/${id}/copy`)).status, 404);
+  assert.equal((await r.get('/api/trips')).body.trips.length, 0);
+});
