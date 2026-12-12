@@ -4,7 +4,8 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directories: [/, /client, /server]
+    # One entry for the root: the workspaces share its lockfile, so listing them too opens each PR twice.
+    directory: /
     schedule:
       interval: weekly
       day: monday
