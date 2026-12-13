@@ -6,6 +6,7 @@ import type { Step, Trip, TripState } from '../types.ts';
 import { albumBadge, showsPhotos } from '../photos.ts';
 import { appStore } from '../store.ts';
 import { Lock } from '../components/organizer/bits.tsx';
+import { CompanionsLine, companionTexts } from '../components/Companions.tsx';
 import { AlbumLink, StepPhotos, TripPhotos, useAlbumCount } from './Photos.tsx';
 import { editorFocus } from './TripEditor.tsx';
 
@@ -39,10 +40,12 @@ const Waiting = () => <div className="org-wait" aria-busy="true"><span className
  * One trip: its header, public note and ordered steps, its album's photos when it has one (a second tab), and, for
  * its owner only (`own`), the private Organisation tab. Read-only otherwise; `onEdit` only for one's own trips.
  * `onRaise`: a tab wants room (the phone's sheet rises). `onCopy`: on a member's trip, its itinerary can be copied
- * into one's own trips to prepare the next one (resolves once done).
+ * into one's own trips to prepare the next one (resolves once done). `globeOf`: whose globe the trip is seen on;
+ * `onLeave`: the trip is someone else's, shown on one's own globe because one was on it, and can be taken off it.
  */
-export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onRaise, own = false, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onCopy?(): Promise<void>; onRaise?(): void; own?: boolean; backHref?: string }) {
+export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRaise, globeOf, own = false, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onCopy?(): Promise<void>; onLeave?(): void; onRaise?(): void; globeOf: number; own?: boolean; backHref?: string }) {
   const t = useT(M);
+  const tc = useT(companionTexts);
   const provider = trip.albumUrl ? albumBadge(trip.albumUrl) : null;
   const gallery = trip.albumUrl && showsPhotos(provider === 'invalid' ? null : provider) ? trip.albumUrl : null;
   const views: View[] = ['steps', ...(gallery ? ['photos' as const] : []), ...(own ? ['organizer' as const] : [])];
@@ -90,6 +93,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onRaise, own =
       <div className="trip-bar">
         <a className="back" href={backHref}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t.back}</a>
         {onEdit && <button ref={edit} type="button" className="btn btn-quiet btn-small" onClick={onEdit}>{t.edit}</button>}
+        {onLeave && <button type="button" className="btn btn-quiet btn-small" onClick={onLeave}>{tc.leave}</button>}
         {onCopy && trip.steps.length > 0 && <button type="button" className="btn btn-quiet btn-small" disabled={copying} onClick={() => void copy()}>{copying ? t.copying : t.copy}</button>}
       </div>
       <header className="trip-head">
@@ -103,6 +107,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onRaise, own =
           </p>
         )}
       </header>
+      <CompanionsLine trip={trip} globeOf={globeOf} />
       {trip.notePublic.trim() && <p className="trip-note">{trip.notePublic}</p>}
       {trip.albumUrl && !gallery && provider && provider !== 'invalid' && <AlbumLink url={trip.albumUrl} provider={provider} />}
       {views.length > 1 && (

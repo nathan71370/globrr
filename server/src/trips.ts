@@ -6,7 +6,7 @@ import { normalizeAlbumUrl } from './albums/detect.ts';
 import { countryAt } from './countries.ts';
 import { isDate, todayOf, tripState } from './dates.ts';
 import { m } from './i18n.ts';
-import type { Step, Trip } from './types.ts';
+import type { MemberSummary, Step, Trip } from './types.ts';
 
 type Row = Record<string, any>;
 /** Longest trip title or step name. */
@@ -14,19 +14,21 @@ export const MAX_NAME = 120;
 const MAX_NOTE = 5000;
 
 const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note, albumUrl: r.album_url ?? null });
-const tripOf = (r: Row, steps: Step[], today: string): Trip => ({
-  id: r.id, userId: r.user_id, title: r.title, startDate: r.start_date, endDate: r.end_date,
+const tripOf = (r: Row, steps: Step[], companions: number[], today: string): Trip => ({
+  id: r.id, userId: r.user_id, companions, title: r.title, startDate: r.start_date, endDate: r.end_date,
   state: tripState(r.start_date, r.end_date, today), notePublic: r.note_public, albumUrl: r.album_url ?? null, steps,
 });
 
 function loadTrips(db: DatabaseSync, rows: Row[], today: string): Trip[] {
-  return rows.map((r) => tripOf(r, (db.prepare('SELECT * FROM steps WHERE trip_id = ? ORDER BY position, id').all(r.id) as Row[]).map(stepOf), today));
+  const steps = db.prepare('SELECT * FROM steps WHERE trip_id = ? ORDER BY position, id');
+  const companions = db.prepare('SELECT user_id FROM trip_members WHERE trip_id = ? ORDER BY user_id');
+  return rows.map((r) => tripOf(r, (steps.all(r.id) as Row[]).map(stepOf), (companions.all(r.id) as Row[]).map((x) => x.user_id as number), today));
 }
 
-/** A member's trips: dated ones by start date descending, then undated ones, newest first. */
+/** A member's trips, their own and those they were on: dated ones by start date descending, then undated ones, newest first. */
 export function tripsOf(db: DatabaseSync, userId: number, today: string): Trip[] {
-  const rows = db.prepare(`SELECT * FROM trips WHERE user_id = ?
-    ORDER BY (start_date IS NULL), start_date DESC, created_at DESC, id DESC`).all(userId) as Row[];
+  const rows = db.prepare(`SELECT * FROM trips WHERE user_id = ? OR id IN (SELECT trip_id FROM trip_members WHERE user_id = ?)
+    ORDER BY (start_date IS NULL), start_date DESC, created_at DESC, id DESC`).all(userId, userId) as Row[];
   return loadTrips(db, rows, today);
 }
 
@@ -65,6 +67,9 @@ function coord(v: unknown, max: number, label: ReturnType<typeof m>): number {
 const LAT = m('Latitude invalide.', 'Invalid latitude.');
 const LNG = m('Longitude invalide.', 'Invalid longitude.');
 const TITLE = m('Le titre doit faire entre 1 et 120 caractères.', 'The title must be 1 to 120 characters long.');
+/** Most members that can be marked on one trip. */
+export const MAX_COMPANIONS = 50;
+const WHO = m('Les personnes du voyage doivent être d’autres membres de Globrr.', 'The people on the trip must be other members of Globrr.');
 const NAME = m('Le nom doit faire entre 1 et 120 caractères.', 'The name must be 1 to 120 characters long.');
 
 export function checkRange(start: string | null, end: string | null) {
@@ -156,9 +161,43 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     checkRange(startDate, endDate);
     const notePublic = has(b, 'notePublic') ? note(b.notePublic) : cur.note_public;
     const albumUrl = has(b, 'albumUrl') ? album(b.albumUrl) : cur.album_url;
-    db.prepare('UPDATE trips SET title = ?, start_date = ?, end_date = ?, note_public = ?, album_url = ?, updated_at = ? WHERE id = ?').run(title, startDate, endDate, notePublic, albumUrl, now(), tid);
+    // Who was on the trip: members of the app other than its owner. People already on it stay even if the member list cannot be read.
+    let companions: number[] | null = null;
+    if (has(b, 'companions')) {
+      const ids = b.companions;
+      if (!Array.isArray(ids) || ids.length > MAX_COMPANIONS || !ids.every((x) => Number.isInteger(x))) bad(WHO);
+      companions = [...new Set(ids as number[])];
+      const on = new Set((db.prepare('SELECT user_id FROM trip_members WHERE trip_id = ?').all(tid) as Row[]).map((x) => x.user_id as number));
+      if (companions.some((x) => !on.has(x))) {
+        const g = await ctx.group(c);
+        if (!g) return fail(c, 503, 'identite_indisponible', m('La liste des membres est indisponible pour le moment.', 'The member list is unavailable right now.'));
+        if (companions.some((x) => !on.has(x) && (x === cur.user_id || !g.has(x)))) bad(WHO);
+      }
+    }
+    atomically(db, () => {
+      db.prepare('UPDATE trips SET title = ?, start_date = ?, end_date = ?, note_public = ?, album_url = ?, updated_at = ? WHERE id = ?').run(title, startDate, endDate, notePublic, albumUrl, now(), tid);
+      if (companions) {
+        db.prepare('DELETE FROM trip_members WHERE trip_id = ?').run(tid);
+        const add = db.prepare('INSERT INTO trip_members (trip_id, user_id) VALUES (?, ?)');
+        for (const x of companions) add.run(tid, x);
+      }
+    });
     return c.json({ trip: tripJson(tid) });
   }));
+
+  // Someone marked on a trip takes it off their own globe (the trip stays its owner's).
+  app.delete('/api/trips/:id/companions/me', (c) => {
+    const r = db.prepare('DELETE FROM trip_members WHERE trip_id = ? AND user_id = ?').run(id(c.req.param('id')), viewerOf(c).userId);
+    return r.changes ? c.json({ ok: true }) : notFound(c);
+  });
+
+  // Everyone in the app, oneself included: the names behind `companions`, and who can be marked on a trip.
+  app.get('/api/people', async (c) => {
+    const g = await ctx.group(c);
+    if (!g) return fail(c, 503, 'identite_indisponible', m('La liste des membres est indisponible pour le moment.', 'The member list is unavailable right now.'));
+    const people: MemberSummary[] = [...g.values()].map((x) => ({ userId: x.userId, pseudo: x.pseudo, avatarUrl: x.avatarUrl ?? null })).sort((a, b) => a.pseudo.localeCompare(b.pseudo, 'fr'));
+    return c.json({ people });
+  });
 
   app.delete('/api/trips/:id', (c) => {
     const tid = id(c.req.param('id'));

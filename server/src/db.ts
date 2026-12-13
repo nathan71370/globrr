@@ -112,6 +112,16 @@ export function openDb(path: string): DatabaseSync {
       created_at INTEGER NOT NULL
     );
   `);
+  // Trips made together: the members who were on a trip besides its owner. The trip shows on each one's globe,
+  // read-only; only its owner edits it. No foreign key to users (see the wishlist above).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS trip_members (
+      trip_id INTEGER NOT NULL REFERENCES trips (id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL,
+      PRIMARY KEY (trip_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS trip_members_user ON trip_members (user_id);
+  `);
   // Columns added after milestone 1: an existing database gains them in place.
   addColumn(db, 'trips', 'album_url', 'TEXT');
   addColumn(db, 'steps', 'album_url', 'TEXT');

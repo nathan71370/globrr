@@ -73,7 +73,7 @@ export function registerCalendar(app: Hono, ctx: Ctx): void {
   const { db, now } = ctx;
   app.get('/api/trips/:id/calendar.ics', (c) => {
     const me = viewerOf(c).userId;
-    const trip = tripsOf(db, me, todayOf(now())).find((t) => t.id === id(c.req.param('id')));
+    const trip = tripsOf(db, me, todayOf(now())).find((t) => t.id === id(c.req.param('id')) && t.userId === me);
     if (!trip) return notFound(c);
     return c.body(tripCalendar(trip, organizerOf(db, trip.id).bookings, now()), 200, {
       'Content-Type': 'text/calendar; charset=utf-8',

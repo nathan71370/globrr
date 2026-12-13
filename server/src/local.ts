@@ -71,6 +71,9 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
     -- A deleted account takes its wishlist with it (the table belongs to db.ts; made here too in case this runs first).
     CREATE TABLE IF NOT EXISTS wishlist (user_id INTEGER NOT NULL, country_code TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, PRIMARY KEY (user_id, country_code));
     CREATE TRIGGER IF NOT EXISTS users_delete_wishlist AFTER DELETE ON users BEGIN DELETE FROM wishlist WHERE user_id = OLD.id; END;
+    -- And its place on the trips of others.
+    CREATE TABLE IF NOT EXISTS trip_members (trip_id INTEGER NOT NULL REFERENCES trips (id) ON DELETE CASCADE, user_id INTEGER NOT NULL, PRIMARY KEY (trip_id, user_id));
+    CREATE TRIGGER IF NOT EXISTS users_delete_trip_members AFTER DELETE ON users BEGIN DELETE FROM trip_members WHERE user_id = OLD.id; END;
     -- And its AI settings (the encrypted key included).
     CREATE TABLE IF NOT EXISTS ai_settings (user_id INTEGER PRIMARY KEY, provider TEXT NOT NULL CHECK (provider IN ('anthropic', 'openai')), key_cipher BLOB NOT NULL, key_last4 TEXT NOT NULL, base_url TEXT, model TEXT, updated_at INTEGER NOT NULL);
     CREATE TRIGGER IF NOT EXISTS users_delete_ai_settings AFTER DELETE ON users BEGIN DELETE FROM ai_settings WHERE user_id = OLD.id; END;

@@ -5,7 +5,7 @@ import { localToday, nextTrip } from '../countdown.ts';
 import { stepName } from '../editing.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
 import { GlobeView, type Focus } from '../map/globeView.ts';
-import { go, useRoute } from '../nav.ts';
+import { go, replace, useRoute } from '../nav.ts';
 import { appStore, selectTrips, selectTripsFailed, useApp, useMe } from '../store.ts';
 import type { MemberSummary, Step, Trip } from '../types.ts';
 import { statsOf } from '../../../server/src/stats.ts';
@@ -191,7 +191,8 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     body = editing
       ? <TripEditor trip={editing} placing={placing} onPlacing={setPlacing} onShowTrip={() => setFocus({ tripId: editing.id })} openId={openId} onOpen={openStep} renameId={renameId} onRenamed={() => setRenameId(null)} />
       : selected
-        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onRaise={() => setRaisePhotos((n) => n + 1)} backHref={owner ? base : '#/'}
+        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onRaise={() => setRaisePhotos((n) => n + 1)} backHref={owner ? base : '#/'} globeOf={owner?.userId ?? me.userId}
+            onLeave={!owner && selected.userId !== me.userId ? () => { replace('#/'); void appStore.getState().leaveTrip(selected.id); } : undefined}
             own={!owner && selected.userId === me.userId}
             onCopy={owner ? async () => { const made = await appStore.getState().copyTrip(selected.id); if (made) go(`#/trip/${made.id}/edit`); } : undefined}
             onEdit={!owner && selected.userId === me.userId ? () => go(`#/trip/${selected.id}/edit`) : undefined} />

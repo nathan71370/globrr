@@ -10,7 +10,7 @@ import type { AcceptItem } from './import.ts';
 import type { AiSettings, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
-export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl'>;
+export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl' | 'companions'>;
 export type StepFields = Pick<Step, 'name' | 'lat' | 'lng' | 'arriveDate' | 'leaveDate' | 'note' | 'albumUrl'>;
 /** The trip-wide part of a trip's organizer (owner only); `budgetPlanned: null` clears the budget. */
 export type OrganizerFields = Pick<Organizer, 'currency' | 'budgetPlanned' | 'notePrivate'>;
@@ -63,6 +63,10 @@ export const api = {
   changePassword: (current: string, next: string) => call<{ ok: true }>('POST', '/api/auth/password', { current, next }),
   accounts: async (): Promise<MemberSummary[]> => (await call<{ accounts: { userId: number; pseudo: string }[] }>('GET', '/api/local/accounts')).accounts.map((a) => ({ ...a, avatarUrl: null })),
   members: async (): Promise<MemberEntry[]> => (await call<{ members: MemberEntry[] }>('GET', '/api/members')).members,
+  /** Everyone in the app, oneself included (the members screen only lists those with a trip). */
+  people: async (): Promise<MemberSummary[]> => (await call<{ people: MemberSummary[] }>('GET', '/api/people')).people,
+  /** Takes a trip one was marked on off one's own globe. */
+  leaveTrip: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/trips/${id}/companions/me`); },
   trips: async (userId?: number): Promise<Trip[]> => (await call<{ trips: Trip[] }>('GET', `/api/trips${userId ? `?user=${userId}` : ''}`)).trips,
   createTrip: async (b: Pick<TripFields, 'title'> & Partial<TripFields>): Promise<Trip> => (await call<{ trip: Trip }>('POST', '/api/trips', b)).trip,
   /** A planned trip of one's own made from a member's itinerary: its title and places, nothing else. */

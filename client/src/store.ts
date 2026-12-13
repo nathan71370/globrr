@@ -6,7 +6,7 @@ import { api, type AlbumKind, type BookingFields, type ExpenseFields, type Organ
 import type { AcceptItem } from './import.ts';
 import { appendPage, hasMore, refreshPage, type Album } from './photos.ts';
 import { withCurrency } from '../../server/src/budget.ts';
-import type { AppConfig, Booking, Expense, Me, MemberEntry, Organizer, Step, Todo, Trip } from './types.ts';
+import type { AppConfig, Booking, Expense, Me, MemberEntry, MemberSummary, Organizer, Step, Todo, Trip } from './types.ts';
 
 /** Whose trips: `null` for the viewer's own, else a member's id. */
 export type Owner = number | null;
@@ -36,6 +36,9 @@ export type AppState = {
   /** a fresh copy of the list is on its way (a member missing from the old list may be in it) */
   membersRefreshing: boolean;
   loadMembers(): Promise<void>;
+  /** everyone in the app (names for the people marked on a trip, and who can be marked); `null` until loaded */
+  people: MemberSummary[] | null;
+  loadPeople(): Promise<void>;
 
   /** the tile server (`/api/config`): `undefined` until answered, `null` when it could not be read (asked again next time) */
   config: AppConfig | null | undefined;
@@ -105,6 +108,8 @@ export type AppState = {
   /** Edits show at once; a failed one is taken back (newer edits stay). */
   updateTrip(id: number, patch: Partial<TripFields>): Promise<boolean>;
   deleteTrip(id: number): Promise<boolean>;
+  /** Takes a trip one was marked on (someone else's) off one's own globe. */
+  leaveTrip(id: number): Promise<boolean>;
   addStep(tripId: number, b: Pick<StepFields, 'name' | 'lat' | 'lng'> & Partial<StepFields>): Promise<Trip | null>;
   updateStep(tripId: number, stepId: number, patch: Partial<StepFields>): Promise<boolean>;
   deleteStep(tripId: number, stepId: number): Promise<boolean>;
@@ -116,7 +121,7 @@ export type AppState = {
   importTrips(items: AcceptItem[], userId?: number): Promise<number | null>;
 };
 
-type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'config' | 'countries' | 'createTrip' | 'copyTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps' | 'acceptImport'
+type Deps = Pick<typeof api, 'photos' | 'trips' | 'members' | 'people' | 'leaveTrip' | 'config' | 'countries' | 'createTrip' | 'copyTrip' | 'updateTrip' | 'deleteTrip' | 'addStep' | 'updateStep' | 'deleteStep' | 'reorderSteps' | 'acceptImport'
   | 'organizer' | 'updateOrganizer' | 'addBooking' | 'updateBooking' | 'deleteBooking' | 'addExpense' | 'updateExpense' | 'deleteExpense'
   | 'addTodo' | 'updateTodo' | 'deleteTodo' | 'reorderTodos'>;
 
@@ -428,6 +433,13 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
         }
       }),
 
+      people: null,
+      loadPeople: () => once('people', async () => {
+        const at = session;
+        const people = await d.people().catch(() => null);
+        if (at === session && people) set({ people });
+      }),
+
       config: undefined,
       async loadConfig() {
         if (get().config) return;
@@ -580,7 +592,7 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
         inFlight.clear();
         orgQueues.clear();
         orgReadAt.clear();
-        set({ albums: {}, tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, membersRefreshing: false, config: undefined, error: null, organizers: {}, undo: null });
+        set({ albums: {}, tripsBy: {}, tripsFailedBy: {}, members: null, membersFailed: false, membersRefreshing: false, people: null, config: undefined, error: null, organizers: {}, undo: null });
       },
 
       saving: 0,
@@ -631,6 +643,26 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
           const trips = mine();
           if (trips) setMine([...trips.slice(0, at), back, ...trips.slice(at)]);
           get().notify(messageOf(err));
+          return false;
+        } finally {
+          deleting.delete(id);
+          settled(ok);
+        }
+      },
+      async leaveTrip(id) {
+        const trips = mine();
+        if (!trips?.some((t) => t.id === id)) return false;
+        changes++;
+        deleting.add(id);
+        setMine(trips.filter((t) => t.id !== id));
+        let ok = false;
+        try {
+          await d.leaveTrip(id);
+          ok = true;
+          return true;
+        } catch (err) {
+          get().notify(messageOf(err));
+          void get().loadTrips();
           return false;
         } finally {
           deleting.delete(id);

@@ -24,7 +24,7 @@ describe('app store', () => {
 });
 
 describe('trips', () => {
-  const trip = (id: number, userId = 1) => ({ id, userId, title: `T${id}`, startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [] });
+  const trip = (id: number, userId = 1) => ({ id, userId, companions: [], title: `T${id}`, startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [] });
 
   test('loadTrips fills the list', async () => {
     const s = createAppStore({ trips: async () => [trip(1), trip(2)] });
@@ -63,7 +63,7 @@ describe('trips', () => {
 
 describe('cache (stale while revalidate)', () => {
   type Tr = import('./types.ts').Trip;
-  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', albumUrl: null, steps: [], ...over });
+  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, companions: [], title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', albumUrl: null, steps: [], ...over });
   const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
   const member = (userId: number) => ({ userId, pseudo: `M${userId}`, avatarUrl: null, stats: { trips: 1, countries: [], km: 0 }, planned: 0 });
 
@@ -279,7 +279,7 @@ describe('cache (stale while revalidate)', () => {
 describe('editing trips', () => {
   type Tr = import('./types.ts').Trip;
   const step = (id: number, name = `S${id}`) => ({ id, name, lat: 0, lng: id, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null });
-  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', albumUrl: null, steps: [], ...over });
+  const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, companions: [], title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', albumUrl: null, steps: [], ...over });
   const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
   const loaded = async (trips: Tr[], deps: Parameters<typeof createAppStore>[0] = {}) => {
     const s = createAppStore({ trips: async () => trips, ...deps });
@@ -459,6 +459,26 @@ describe('editing trips', () => {
     expect(mine(s)?.map((x) => x.id)).toEqual([1, 2]);
     expect(s.getState().error).toBe('no');
   });
+  test('leaveTrip takes a trip one was on off one’s globe at once; a failure reads the trips again', async () => {
+    const d = deferred<void>();
+    const asked: number[] = [];
+    const s = await loaded([trip(1), trip(2, { userId: 7, companions: [1] })], { leaveTrip: (id) => { asked.push(id); return d.promise; } });
+    const done = s.getState().leaveTrip(2);
+    expect(mine(s)?.map((x) => x.id)).toEqual([1]);
+    d.reject(new Error('no'));
+    expect(await done).toBe(false);
+    expect(asked).toEqual([2]);
+    expect(s.getState().error).toBe('no');
+    await vi.waitFor(() => expect(mine(s)?.map((x) => x.id)).toEqual([1, 2]));
+    expect(await s.getState().leaveTrip(99)).toBe(false);
+  });
+  test('loadPeople reads everyone once', async () => {
+    let n = 0;
+    const s = createAppStore({ people: async () => { n++; return [{ userId: 1, pseudo: 'A', avatarUrl: null }]; } });
+    await Promise.all([s.getState().loadPeople(), s.getState().loadPeople()]);
+    expect(n).toBe(1);
+    expect(s.getState().people?.map((p) => p.pseudo)).toEqual(['A']);
+  });
   test('deleteTrip waits for the trip’s edits in flight, and later edits of it are dropped', async () => {
     const edit = deferred<Tr>();
     const order: string[] = [];
@@ -510,7 +530,7 @@ describe('album photos', () => {
 
   test('a link just edited is read only once the edit is saved, never answered with the old link', async () => {
     const oldUrl = 'https://p.example/share/oldoldoldoldoldoldoldold';
-    const trip = { id: 1, userId: 1, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: oldUrl, steps: [] };
+    const trip = { id: 1, userId: 1, companions: [], title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: oldUrl, steps: [] };
     let saved = oldUrl;
     const patch = deferred<typeof trip>();
     const asked: string[] = [];
@@ -538,7 +558,7 @@ describe('album photos', () => {
   });
   test("a link changed elsewhere: the owner's trips are read again, and the new link's photos come", async () => {
     const oldUrl = 'https://p.example/share/oldoldoldoldoldoldoldold';
-    const trip = (albumUrl: string) => ({ id: 1, userId: 5, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl, steps: [] });
+    const trip = (albumUrl: string) => ({ id: 1, userId: 5, companions: [], title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl, steps: [] });
     let server = oldUrl;
     const asked: (number | undefined)[] = [];
     const s = createAppStore({
@@ -558,7 +578,7 @@ describe('album photos', () => {
   });
   test('a link still answered for another one after the trips are read again ends failed, never loading forever', async () => {
     const oldUrl = 'https://p.example/share/oldoldoldoldoldoldoldold';
-    const trip = { id: 1, userId: 5, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: oldUrl, steps: [] };
+    const trip = { id: 1, userId: 5, companions: [], title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: oldUrl, steps: [] };
     let reads = 0;
     const s = createAppStore({ trips: async () => { reads++; return [trip]; }, photos: async () => page(1, ['a'], { openUrl: src.url }) });
     await s.getState().loadTrips(5);
@@ -732,7 +752,7 @@ describe('organizer', () => {
   test('organizer edits wait for the trip’s own edits in flight', async () => {
     const order: string[] = [];
     const tripAnswer = deferred<import('./types.ts').Trip>();
-    const tr = { id: 1, userId: 1, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [] };
+    const tr = { id: 1, userId: 1, companions: [], title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [] };
     const s = createAppStore({
       trips: async () => [tr], organizer: async () => org(),
       updateTrip: () => { order.push('trip'); return tripAnswer.promise; },
@@ -840,7 +860,7 @@ describe('organizer', () => {
   });
 
   test('deleting a step unhooks its bookings here too', async () => {
-    const tr = { id: 1, userId: 1, title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [{ id: 9, name: 'S', lat: 0, lng: 0, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null }] };
+    const tr = { id: 1, userId: 1, companions: [], title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [{ id: 9, name: 'S', lat: 0, lng: 0, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null }] };
     const b = { id: 4, stepId: 9, type: 'lodging' as const, title: 'Hostel', url: null, startDate: null, endDate: null, price: null, paid: false, note: '' };
     const s = createAppStore({ trips: async () => [tr], organizer: async () => org({ bookings: [b] }), deleteStep: async () => ({ ...tr, steps: [] }) });
     await s.getState().loadTrips();

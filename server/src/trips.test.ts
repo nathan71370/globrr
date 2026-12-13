@@ -187,3 +187,48 @@ test('copying: only a member\'s trip, the same answer for a missing one', async 
   assert.equal((await r.post(`/api/trips/${id}/copy`)).status, 404);
   assert.equal((await r.get('/api/trips')).body.trips.length, 0);
 });
+test('a trip made together shows on the globe of each member marked on it; only its owner edits it', async () => {
+  const r = rig();
+  const id = (await r.post('/api/trips', { title: 'Japan', startDate: '2025-04-02', endDate: '2025-04-18' })).body.trip.id;
+  await r.post(`/api/trips/${id}/steps`, { name: 'Tokyo', lat: 35.68, lng: 139.76 });
+  await r.patch(`/api/trips/${id}/organizer`, { notePrivate: 'secret' });
+  const t = (await r.patch(`/api/trips/${id}`, { companions: [3, 2, 2] })).body.trip;
+  assert.deepEqual([t.userId, t.companions], [1, [2, 3]]);
+  r.as(2, 'Bob');
+  const bobs = (await r.get('/api/trips')).body.trips;
+  assert.deepEqual(bobs.map((x: any) => [x.id, x.userId, x.companions, x.steps.length]), [[id, 1, [2, 3], 1]]);
+  // on his globe for the others too, and in his numbers
+  r.as(3, 'Alice');
+  assert.equal((await r.get('/api/trips?user=2')).body.trips.length, 1);
+  assert.deepEqual((await r.get('/api/members')).body.members.map((x: any) => [x.pseudo, x.stats.countries]), [['Alice', ['JP']], ['Bob', ['JP']], ['Camille', ['JP']]]);
+  // being on a trip is not owning it: no edit, no organizer, no calendar
+  r.as(2, 'Bob');
+  for (const res of [await r.patch(`/api/trips/${id}`, { title: 'Mine' }), await r.patch(`/api/trips/${id}`, { companions: [] }), await r.del(`/api/trips/${id}`), await r.post(`/api/trips/${id}/steps`, { name: 'X', lat: 0, lng: 0 }), await r.get(`/api/trips/${id}/organizer`), await r.get(`/api/trips/${id}/calendar.ics`)])
+    assert.equal(res.status, 404);
+  // he can take it off his own globe, once
+  assert.equal((await r.del(`/api/trips/${id}/companions/me`)).status, 200);
+  assert.equal((await r.del(`/api/trips/${id}/companions/me`)).status, 404);
+  assert.equal((await r.get('/api/trips')).body.trips.length, 0);
+  r.as(1);
+  assert.deepEqual((await r.get('/api/trips')).body.trips[0].companions, [3]);
+  assert.deepEqual((await r.patch(`/api/trips/${id}`, { title: 'Japan 2025' })).body.trip.companions, [3]); // untouched when not sent
+  assert.deepEqual((await r.patch(`/api/trips/${id}`, { companions: [] })).body.trip.companions, []);
+});
+test('companions: other members of the app only', async () => {
+  const r = rig();
+  const id = (await r.post('/api/trips', { title: 'Japan' })).body.trip.id;
+  for (const bad of [[1], [99], ['2'], [2.5], 'x', null, Array.from({ length: 51 }, (_, i) => i + 2)])
+    assert.equal((await r.patch(`/api/trips/${id}`, { companions: bad })).status, 400);
+  assert.deepEqual((await r.get('/api/trips')).body.trips[0].companions, []);
+  await r.patch(`/api/trips/${id}`, { companions: [2] });
+  // the member list cannot be read: nobody new, those already on it stay
+  r.setMembers(null);
+  assert.equal((await r.patch(`/api/trips/${id}`, { companions: [2, 3] })).status, 503);
+  assert.deepEqual((await r.patch(`/api/trips/${id}`, { companions: [2] })).body.trip.companions, [2]);
+  assert.equal((await r.get('/api/people')).status, 503);
+  r.setMembers([{ userId: 1, pseudo: 'Camille' }, { userId: 3, pseudo: 'Alice' }, { userId: 2, pseudo: 'Bob' }]);
+  assert.deepEqual((await r.get('/api/people')).body.people.map((p: any) => [p.userId, p.pseudo, p.avatarUrl]), [[3, 'Alice', null], [2, 'Bob', null], [1, 'Camille', null]]);
+  // deleting the trip takes the marks with it
+  await r.del(`/api/trips/${id}`);
+  assert.equal((r.db.prepare('SELECT count(*) n FROM trip_members').get() as any).n, 0);
+});

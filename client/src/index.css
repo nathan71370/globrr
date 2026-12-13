@@ -203,6 +203,17 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
   .sheet-phone, .trip-marker { transition: none; }
 }
 
+/* ---- trips made together ---- */
+.trip-with { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; color: var(--muted); font-size: 14px; }
+.trip-with b { color: var(--ink); font-weight: 600; }
+.trip-with-owner { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-weight: 600; }
+.trip-with .avatar, .chip .avatar { width: 22px; height: 22px; font-size: 11px; }
+.companions-field { display: grid; gap: 8px; margin-top: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed='true'] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+
 /* ---- trip editor: the same panel, every field edited in place ---- */
 .btn-danger { background: var(--danger); color: var(--paper); }
 .editor .field, .editor .textarea { transition: border-color 0.12s, background-color 0.12s; }
