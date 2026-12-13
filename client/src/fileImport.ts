@@ -1,6 +1,7 @@
 // Import of a file: a GPX or KML file, or a Google Maps Timeline export (JSON), read in the browser and turned
 // into the steps of one trip. Nothing of the file is sent anywhere: only the steps kept become a trip.
 import { haversineKm } from '../../server/src/geo.ts';
+import type { TransportMode } from './types.ts';
 
 /** A place or a recorded position of the file. Times in ms; `end` only for a stay. */
 export type RawPoint = { lat: number; lng: number; name: string | null; start: number | null; end: number | null };
@@ -11,8 +12,13 @@ export type ParsedFile = {
   places: RawPoint[];
   /** recorded lines (a track per outing), used when the file names no place */
   tracks: RawPoint[][];
+  /** how one moved between the stays (a Timeline says it); absent: not known */
+  moves?: Move[];
 };
-export type FileStep = { name: string | null; lat: number; lng: number; arriveDate: string | null; leaveDate: string | null };
+/** A journey of a Timeline: when, how, and how far. */
+export type Move = { start: number; end: number; mode: TransportMode; km: number };
+/** `transport`, `transportMinutes`: how one came from the step before, when the file tells. */
+export type FileStep = { name: string | null; lat: number; lng: number; arriveDate: string | null; leaveDate: string | null; transport?: TransportMode; transportMinutes?: number };
 
 /** Most steps a file gives one trip: beyond, neighbouring steps are merged. */
 export const MAX_FILE_STEPS = 50;
@@ -100,22 +106,49 @@ function latLng(v: any): [number, number] | null {
   return null;
 }
 
+/** Google's activity types ("FLYING", "IN_PASSENGER_VEHICLE", "in train"…) as a means of transport; `null`: none of ours (cycling, unknown). */
+export function modeOf(type: unknown): TransportMode | null {
+  const t = typeof type === 'string' ? type.toLowerCase().replace(/[\s_]+/g, ' ').replace(/^in /, '') : '';
+  if (/fly|plane/.test(t)) return 'plane';
+  if (/train|subway|tram|rail/.test(t)) return 'train';
+  if (/bus/.test(t)) return 'bus';
+  if (/ferry|boat|sail/.test(t)) return 'boat';
+  if (/vehicle|car|taxi|motorcycl/.test(t)) return 'car';
+  if (/walk|run|hik|on foot/.test(t)) return 'walk';
+  return null;
+}
+
 function parseGoogle(data: any): ParsedFile | null {
   const places: RawPoint[] = [];
   const tracks: RawPoint[][] = [];
+  const moves: Move[] = [];
+  const move = (type: unknown, from: [number, number] | null, to: [number, number] | null, metres: unknown, start: unknown, end: unknown) => {
+    const mode = modeOf(type), a = time(start), b = time(end);
+    if (!mode || a === null || b === null || b < a) return;
+    const m = Number(metres);
+    const km = Number.isFinite(m) && m > 0 ? m / 1000 : from && to ? haversineKm({ lat: from[0], lng: from[1] }, { lat: to[0], lng: to[1] }) : 0;
+    moves.push({ start: a, end: b, mode, km });
+  };
   const visit = (at: [number, number] | null, name: unknown, start: unknown, end: unknown) => { if (at) places.push({ lat: at[0], lng: at[1], name: clean(typeof name === 'string' ? name : null), start: time(start), end: time(end) }); };
   // the phone's export: { semanticSegments: [...] } on Android, a bare list on iOS
   const segments = Array.isArray(data) ? data : Array.isArray(data?.semanticSegments) ? data.semanticSegments : null;
-  if (segments) for (const s of segments) if (s?.visit) visit(latLng(s.visit.topCandidate?.placeLocation), null, s.startTime, s.endTime);
+  if (segments) for (const s of segments) {
+    if (s?.visit) visit(latLng(s.visit.topCandidate?.placeLocation), null, s.startTime, s.endTime);
+    else if (s?.activity) move(s.activity.topCandidate?.type, latLng(s.activity.start), latLng(s.activity.end), s.activity.distanceMeters, s.startTime, s.endTime);
+  }
   // Takeout, one file per month
-  if (Array.isArray(data?.timelineObjects)) for (const o of data.timelineObjects) { const v = o?.placeVisit; if (v) visit(latLng(v.location), v.location?.name, v.duration?.startTimestamp ?? Number(v.duration?.startTimestampMs), v.duration?.endTimestamp ?? Number(v.duration?.endTimestampMs)); }
+  if (Array.isArray(data?.timelineObjects)) for (const o of data.timelineObjects) {
+    const v = o?.placeVisit, a = o?.activitySegment;
+    if (v) visit(latLng(v.location), v.location?.name, v.duration?.startTimestamp ?? Number(v.duration?.startTimestampMs), v.duration?.endTimestamp ?? Number(v.duration?.endTimestampMs));
+    else if (a) move(a.activityType, latLng(a.startLocation), latLng(a.endLocation), a.distance, a.duration?.startTimestamp ?? Number(a.duration?.startTimestampMs), a.duration?.endTimestamp ?? Number(a.duration?.endTimestampMs));
+  }
   // every recorded position
   if (Array.isArray(data?.locations)) {
     const pts: RawPoint[] = [];
     for (const l of data.locations) { const at = latLng(l); if (at) pts.push({ lat: at[0], lng: at[1], name: null, start: time(l.timestamp ?? Number(l.timestampMs)), end: null }); }
     if (pts.length) tracks.push(pts);
   }
-  return segments || Array.isArray(data?.timelineObjects) || Array.isArray(data?.locations) ? { format: 'google', title: null, places, tracks } : null;
+  return segments || Array.isArray(data?.timelineObjects) || Array.isArray(data?.locations) ? { format: 'google', title: null, places, tracks, moves } : null;
 }
 
 /** What the file holds, or `null` when it is none of the formats read (or holds no position). */
@@ -172,14 +205,32 @@ export function daysOfFile(p: ParsedFile): { from: string; to: string } | null {
   return a === Infinity ? null : { from: dayOf(a)!, to: dayOf(b)! };
 }
 
-/** Stays as the steps of one trip: gathered by `km`, wider while there are more than `MAX_FILE_STEPS`. */
-function stepsOfStays(stays: Stay[], km: number): FileStep[] {
-  stays = merge(stays, km);
+/** How one mostly travelled between two times: the means that covered the most distance, and the time spent on it. */
+function legBetween(moves: Move[], from: number, to: number): Pick<FileStep, 'transport' | 'transportMinutes'> {
+  const by = new Map<TransportMode, { km: number; ms: number }>();
+  for (const m of moves) {
+    if (m.start < from - 60_000 || m.start > to + 60_000) continue;
+    const x = by.get(m.mode) ?? { km: 0, ms: 0 };
+    by.set(m.mode, { km: x.km + m.km, ms: x.ms + (m.end - m.start) });
+  }
+  let best: [TransportMode, { km: number; ms: number }] | null = null;
+  for (const e of by) if (!best || e[1].km > best[1].km) best = e;
+  return best ? { transport: best[0], transportMinutes: Math.max(1, Math.round(best[1].ms / 60_000)) } : {};
+}
+
+/**
+ * Stays as the steps of one trip: gathered by `km`, wider while there are more than `MAX_FILE_STEPS`; `keep`
+ * can drop some of the gathered stays (a stopover). With `moves`, each step says how one came from the one before.
+ */
+function stepsOfStays(stays: Stay[], km: number, moves: Move[] = [], keep: (stays: Stay[]) => Stay[] = (s) => s): FileStep[] {
+  stays = keep(merge(stays, km));
   while (stays.length > MAX_FILE_STEPS) { km = Math.max(km, STAY_KM / 2) * 2; stays = merge(stays, km); }
-  return stays.map((s) => {
+  return stays.map((s, i) => {
     const arriveDate = dayOf(s.start);
     const leaveDate = dayOf(s.end ?? s.start);
-    return { name: s.name, lat: Math.round(s.lat * 1e5) / 1e5, lng: Math.round(s.lng * 1e5) / 1e5, arriveDate, leaveDate };
+    const prev = stays[i - 1];
+    const leg = prev && prev.start !== null && s.start !== null && moves.length ? legBetween(moves, prev.end ?? prev.start, s.start) : {};
+    return { name: s.name, lat: Math.round(s.lat * 1e5) / 1e5, lng: Math.round(s.lng * 1e5) / 1e5, arriveDate, leaveDate, ...leg };
   });
 }
 
@@ -199,7 +250,7 @@ export function stepsFrom(p: ParsedFile, range: { from?: string; to?: string } =
     : p.tracks.flatMap((t) => staysOfTrack(t.filter(inRange)));
   if (stays.length && stays.every((s) => s.start !== null)) stays = [...stays].sort((a, b) => a.start! - b.start!);
   // a Timeline lists every shop and street: gathered by town. Named places of a GPX or KML are kept apart.
-  return stepsOfStays(stays, p.format === 'google' || !named ? STAY_KM : 0.2);
+  return stepsOfStays(stays, p.format === 'google' || !named ? STAY_KM : 0.2, p.moves);
 }
 
 // ---- a whole history cut into trips ----
@@ -210,11 +261,30 @@ export type FileTrip = { start: string; end: string; days: number; minor: boolea
 export const AWAY_KM = 100;
 /** A trip ends after this long without any position (the phone was off, or the history paused). */
 const TRIP_GAP_MS = 4 * 86_400_000;
+/** A stopover: under this long in a place, this far from where one comes from and from where one goes next. */
+const STOPOVER_MS = 12 * 3600_000;
+const STOPOVER_KM = 500;
+
+/**
+ * The stays of a trip without its stopovers (an airport where one changes planes): short stays far from both
+ * the stay before and the one after, home standing for those at the two ends. The trip keeps at least one stay.
+ */
+function withoutStopovers(stays: Stay[], homes: { lat: number; lng: number }[]): Stay[] {
+  const fromHome = (s: Stay) => Math.min(...homes.map((h) => haversineKm(h, s)));
+  const spent = (s: Stay) => (s.end ?? s.start!) - s.start!;
+  const kept = stays.filter((s, i) => {
+    if (spent(s) >= STOPOVER_MS) return true;
+    const before = i > 0 ? haversineKm(stays[i - 1], s) : fromHome(s);
+    const after = i < stays.length - 1 ? haversineKm(stays[i + 1], s) : fromHome(s);
+    return before < STOPOVER_KM || after < STOPOVER_KM;
+  });
+  return kept.length ? kept : stays;
+}
 
 /**
  * Every trip of a dated history (a Timeline), oldest first: the stays farther than `awayKm` from every home,
  * from leaving home to coming back. A stay near a home ends the trip; time spent away under two hours in all
- * (a stray position) is no trip.
+ * (a stray position) is no trip. A stopover on the way is no step; the trip's dates still count it.
  */
 export function tripsFrom(p: ParsedFile, homes: { lat: number; lng: number }[], awayKm = AWAY_KM): FileTrip[] {
   if (!homes.length) return [];
@@ -226,8 +296,8 @@ export function tripsFrom(p: ParsedFile, homes: { lat: number; lng: number }[], 
   let run: Stay[] = [];
   const close = () => {
     if (run.reduce((ms, s) => ms + s.weight, 0) >= STAY_MS) {
-      const steps = stepsOfStays(run, STAY_KM);
-      const start = steps[0].arriveDate!, end = steps.reduce((d, s) => (s.leaveDate! > d ? s.leaveDate! : d), start);
+      const steps = stepsOfStays(run, STAY_KM, p.moves, (s) => withoutStopovers(s, homes));
+      const start = dayOf(run[0].start)!, end = run.reduce((d, s) => { const e = dayOf(s.end ?? s.start)!; return e > d ? e : d; }, start);
       const days = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
       trips.push({ start, end, days, minor: days < 2, steps });
     }

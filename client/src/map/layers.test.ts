@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Step, Trip } from '../types.ts';
-import { countryTints, stepZones, tripsToGeoJSON, ZONE_DEG } from './layers.ts';
+import { countryTints, midOfLeg, stepZones, tripsToGeoJSON, ZONE_DEG } from './layers.ts';
 
 const step = (id: number, name: string, lat: number, lng: number, countryCode: string | null): Step => ({ id, name, lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null });
 const trip = (id: number, state: Trip['state'], steps: Step[]): Trip => ({ id, userId: 1, companions: [], title: `Trip ${id}`, startDate: null, endDate: null, state, notePublic: '', albumUrl: null, steps });
@@ -65,4 +65,18 @@ describe('legs travelled by road', () => {
     expect(coords[1][0]).toEqual([4.83, 45.76]);
     expect(coords[1].at(-1)).toEqual([5.37, 43.3]);
   });
+});
+
+test('a leg whose means of transport is said carries it half-way along, from the zoom where it fits', () => {
+  const step = (id: number, lat: number, lng: number, transport: any = null, route: any = null) => ({ id, name: `S${id}`, lat, lng, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport, transportMinutes: null, route });
+  const trip: any = { id: 7, userId: 1, companions: [], title: 'T', startDate: null, endDate: null, state: 'done', notePublic: '', albumUrl: null, steps: [
+    step(1, 0, 0), step(2, 0, 40, 'plane'), step(3, 0, 41), step(4, 0, 42, 'car', [[41, 0], [41, 1], [42, 1], [42, 0]]),
+  ] };
+  const { legs } = tripsToGeoJSON([trip], 7);
+  expect(legs.features.map((f) => [f.properties.mode, f.properties.selected, f.geometry.coordinates.map((x) => Math.round(x * 10) / 10)])).toEqual([['plane', true, [20, 0]], ['car', true, [41.5, 1]]]);
+  // the long flight shows from further out than the short drive
+  expect(legs.features[0].properties.minZoom).toBeLessThan(legs.features[1].properties.minZoom);
+  expect(tripsToGeoJSON([trip], null).legs.features[0].properties.selected).toBe(false);
+  expect(midOfLeg([[[179, 0], [180, 0]], [[-180, 0], [-177, 0]]])!.at.map((x) => Math.round(x))).toEqual([-179, 0]);
+  expect(midOfLeg([])).toBeNull();
 });

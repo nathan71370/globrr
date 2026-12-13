@@ -33,7 +33,8 @@ const NAMES_AT_ONCE = 60;
 
 /**
  * Adds the steps of a file to a trip, in order; the number added. A step the file does not name (a Timeline's)
- * takes the name of its town, asked for its position rounded to about a kilometre; else « Étape 3 ».
+ * takes the name of its town, asked for its position rounded to about a kilometre; else « Étape 3 ». The means
+ * of transport the file gives for a leg is set on its step.
  */
 export async function addFileSteps(tripId: number, steps: FileStep[], lang: Lang): Promise<number> {
   const names = new Map<number, string>();
@@ -45,7 +46,12 @@ export async function addFileSteps(tripId: number, steps: FileStep[], lang: Lang
   }
   let added = 0;
   for (const [i, s] of steps.entries()) {
-    if (await appStore.getState().addStep(tripId, { name: s.name ?? names.get(i) ?? stepName(i, lang), lat: s.lat, lng: s.lng, ...(s.arriveDate ? { arriveDate: s.arriveDate, leaveDate: s.leaveDate ?? s.arriveDate } : {}) })) added++;
+    const trip = await appStore.getState().addStep(tripId, { name: s.name ?? names.get(i) ?? stepName(i, lang), lat: s.lat, lng: s.lng, ...(s.arriveDate ? { arriveDate: s.arriveDate, leaveDate: s.leaveDate ?? s.arriveDate } : {}) });
+    if (!trip) continue;
+    added++;
+    // how one came from the step before, when the file tells (a Timeline does)
+    const made = trip.steps.at(-1);
+    if (i > 0 && s.transport && made) await appStore.getState().updateStep(tripId, made.id, { transport: s.transport, ...(s.transportMinutes ? { transportMinutes: s.transportMinutes } : {}) });
   }
   return added;
 }

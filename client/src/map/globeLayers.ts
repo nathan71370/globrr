@@ -3,6 +3,7 @@
 // (the tile server known late) drops them, so `installLayers` is called again on every `style.load`.
 import type { ExpressionSpecification, GeoJSONSource, LayerSpecification, Map as MapLibre, StyleSpecification } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
+import { MODE_ICONS } from '../transportIcons.ts';
 import type { Trip } from '../types.ts';
 import { countryTints, stepZones, tripsToGeoJSON } from './layers.ts';
 import { markerUntilZoom } from './spin.ts';
@@ -24,7 +25,7 @@ const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
 const HATCH = 'globrr-hatch';
 const STIPPLE = 'globrr-stipple';
 /** The trip layers, hidden while the draw has the globe (`showQuiet`). */
-const TRIP_LAYERS = ['trip-lines', 'trip-lines-planned', 'trip-dots', 'sel-casing', 'sel-line', 'sel-line-planned', 'sel-dots', 'sel-names'];
+const TRIP_LAYERS = ['trip-lines', 'trip-lines-planned', 'trip-dots', 'sel-casing', 'sel-line', 'sel-line-planned', 'sel-legs', 'sel-dots', 'sel-names'];
 /** The drawn country, lit in the accent colour (the one coloured element during the draw). */
 const DRAW_LAYERS = ['draw-fill', 'draw-glow', 'draw-casing', 'draw-line'];
 /** How long the drawn country takes to light up, in ms. */
@@ -34,6 +35,30 @@ export const DOT_LAYERS = ['sel-dots', 'trip-dots'];
 export const LINE_LAYERS = ['sel-line', 'sel-line-planned', 'trip-lines', 'trip-lines-planned'];
 /** The AI ideas' numbered pins, clicked before anything else. */
 export const PIN_LAYERS = ['pin-dots'];
+
+const LEG_ICON = 'globrr-leg-';
+/** The badge of a means of transport on the selected trip's line: its pictogram on a disc of the accent colour, at twice the pixel density. */
+function legBadge(path: string): ImageData | null {
+  const size = 44;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  g.beginPath();
+  g.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+  g.fillStyle = ACCENT;
+  g.fill();
+  g.lineWidth = 2;
+  g.strokeStyle = ACCENT_INK;
+  g.stroke();
+  // the 16 × 16 pictogram, 26 px wide in the middle of the disc
+  g.translate(9, 9);
+  g.scale(26 / 16, 26 / 16);
+  g.lineWidth = 1.5;
+  g.lineCap = g.lineJoin = 'round';
+  g.stroke(new Path2D(path));
+  return g.getImageData(0, 0, size, size);
+}
 
 /** Pencil hatching for visited countries: thin diagonal strokes, drawn at twice the pixel density. */
 function hatch(rgba: readonly number[]): { width: number; height: number; data: Uint8Array } {
@@ -100,6 +125,12 @@ export function globrrLayers(theme: Theme): LayerSpecification[] {
     { id: 'sel-casing', type: 'line', source: 'trip-lines', filter: sel, layout: round, paint: { 'line-color': c.casing, 'line-width': width(6) } },
     { id: 'sel-line', type: 'line', source: 'trip-lines', filter: ['all', sel, done], layout: round, paint: { 'line-color': ACCENT, 'line-width': width(3) } },
     { id: 'sel-line-planned', type: 'line', source: 'trip-lines', filter: ['all', sel, planned], layout: { 'line-join': 'round' }, paint: { 'line-color': ACCENT, 'line-width': width(3), 'line-dasharray': [1.5, 1.5] } },
+    // How each leg of the selected trip was travelled, half-way along it, once the leg is long enough on screen.
+    {
+      id: 'sel-legs', type: 'symbol', source: 'trip-legs', filter: ['all', sel, ['>=', ['zoom'], ['get', 'minZoom']]],
+      layout: { 'icon-image': ['concat', LEG_ICON, ['get', 'mode']], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      paint: { 'icon-opacity': 1 },
+    },
     {
       id: 'sel-dots', type: 'circle', source: 'trip-points', filter: sel,
       paint: {
@@ -225,6 +256,11 @@ export function installLayers(map: MapLibre, theme: Theme): void {
   map.addSource('countries', { type: 'geojson', data: EMPTY });
   map.addSource('trip-lines', { type: 'geojson', data: EMPTY });
   map.addSource('trip-points', { type: 'geojson', data: EMPTY });
+  map.addSource('trip-legs', { type: 'geojson', data: EMPTY });
+  for (const [mode, path] of Object.entries(MODE_ICONS)) {
+    const badge = map.hasImage(LEG_ICON + mode) ? null : legBadge(path);
+    if (badge) map.addImage(LEG_ICON + mode, badge, { pixelRatio: 2 });
+  }
   map.addSource('draw-point', { type: 'geojson', data: EMPTY });
   map.addSource('idea-pins', { type: 'geojson', data: EMPTY });
   // Countries: above the water, under the borders, roads and labels of the tiles.
@@ -267,9 +303,10 @@ export function applyTheme(map: MapLibre, theme: Theme, base: StyleSpecification
 
 /** Feeds the trips (and the countries they tint) to the layers added by `installLayers`. */
 export function showTrips(map: MapLibre, trips: Trip[], selectedId: number | null): void {
-  const { lines, points } = tripsToGeoJSON(trips, selectedId);
+  const { lines, points, legs } = tripsToGeoJSON(trips, selectedId);
   (map.getSource('trip-lines') as GeoJSONSource | undefined)?.setData(lines);
   (map.getSource('trip-points') as GeoJSONSource | undefined)?.setData(points);
+  (map.getSource('trip-legs') as GeoJSONSource | undefined)?.setData(legs);
   if (map.getLayer('countries-visited')) map.setFilter('countries-visited', ['in', ['get', 'code'], ['literal', countryTints(trips).visited]]);
   // With a trip selected, the others step back.
   const selected = selectedId === null ? undefined : trips.find((t) => t.id === selectedId);

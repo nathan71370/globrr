@@ -116,7 +116,7 @@ export function TripEditor({ trip, placing, onPlacing, onShowTrip, openId, onOpe
           ? <p className="muted empty-steps">{t.noSteps}</p>
           : <StepList trip={trip} openId={openId} onOpen={onOpen} renameId={renameId} onRenamed={onRenamed}
               movingId={placing?.kind === 'move' ? placing.stepId : null}
-              onMoveOnMap={(s) => onPlacing(placing?.kind === 'move' && placing.stepId === s.id ? null : { kind: 'move', stepId: s.id })} />}
+              onMoveOnMap={(s) => onPlacing(placing?.kind === 'move' && placing.stepId === s.id ? null : { kind: 'move', stepId: s.id })} onMoved={onShowTrip} />}
         <div className="add-step">
           <PlaceSearch onChoose={choose} onFallback={() => onPlacing({ kind: 'new' })} />
           <span className="add-or muted">{t.or}</span>

@@ -1,12 +1,42 @@
 import type { Feature, FeatureCollection, MultiLineString, MultiPolygon, Point } from 'geojson';
-import type { Trip } from '../types.ts';
+import type { TransportMode, Trip } from '../types.ts';
 import { greatCircle } from './arcs.ts';
 
 export type LineProps = { tripId: number; planned: boolean; selected: boolean };
+/** `minZoom`: from where the leg is long enough on screen to carry its pictogram between its two dots. */
+export type LegProps = { tripId: number; mode: TransportMode; selected: boolean; minZoom: number };
 export type PointProps = { tripId: number; stepId: number; name: string; planned: boolean; selected: boolean };
 
-/** One line per trip with at least two steps (its legs between consecutive steps: real routes by road, great circles otherwise) and one point per step. */
-export function tripsToGeoJSON(trips: Trip[], selectedId: number | null): { lines: FeatureCollection<MultiLineString, LineProps>; points: FeatureCollection<Point, PointProps> } {
+const RAD = Math.PI / 180;
+const km = (a: [number, number], b: [number, number]): number => {
+  const h = Math.sin(((b[1] - a[1]) * RAD) / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(((b[0] - a[0]) * RAD) / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+};
+/** The leg has to be about this long on screen for its pictogram to fit between the two steps. */
+const LEG_PX = 64;
+
+/** Half-way along a leg drawn as `pieces` (several when it crosses the antimeridian), and its length in km. */
+export function midOfLeg(pieces: [number, number][][]): { at: [number, number]; km: number } | null {
+  let total = 0;
+  for (const p of pieces) for (let i = 1; i < p.length; i++) total += km(p[i - 1], p[i]);
+  if (!(total > 0)) return null;
+  let left = total / 2;
+  for (const p of pieces) {
+    for (let i = 1; i < p.length; i++) {
+      const d = km(p[i - 1], p[i]);
+      if (d >= left && d > 0) { const t = left / d; return { at: [p[i - 1][0] + t * (p[i][0] - p[i - 1][0]), p[i - 1][1] + t * (p[i][1] - p[i - 1][1])], km: total }; }
+      left -= d;
+    }
+  }
+  return null;
+}
+
+/**
+ * One line per trip with at least two steps (its legs between consecutive steps: real routes by road, great circles
+ * otherwise), one point per step, and one point half-way along each leg whose means of transport is said.
+ */
+export function tripsToGeoJSON(trips: Trip[], selectedId: number | null): { lines: FeatureCollection<MultiLineString, LineProps>; points: FeatureCollection<Point, PointProps>; legs: FeatureCollection<Point, LegProps> } {
+  const legs: Feature<Point, LegProps>[] = [];
   const lines: Feature<MultiLineString, LineProps>[] = [];
   const points: Feature<Point, PointProps>[] = [];
   for (const t of trips) {
@@ -18,8 +48,11 @@ export function tripsToGeoJSON(trips: Trip[], selectedId: number | null): { line
         const a = t.steps[i - 1];
         const b = t.steps[i];
         // a leg travelled by road follows its real route; any other is the shortest path on the globe
-        if (b.route && b.route.length > 1) coordinates.push(b.route);
-        else coordinates.push(...greatCircle([a.lng, a.lat], [b.lng, b.lat]));
+        const pieces = b.route && b.route.length > 1 ? [b.route] : greatCircle([a.lng, a.lat], [b.lng, b.lat]);
+        coordinates.push(...pieces);
+        const mid = b.transport ? midOfLeg(pieces) : null;
+        // a world 512 px wide at zoom 0: the zoom from which the leg spans LEG_PX at its latitude
+        if (mid) legs.push({ type: 'Feature', geometry: { type: 'Point', coordinates: mid.at }, properties: { tripId: t.id, mode: b.transport!, selected, minZoom: Math.max(0, Math.log2((LEG_PX * 40075 * Math.cos(mid.at[1] * RAD)) / (512 * mid.km))) } });
       }
       lines.push({ type: 'Feature', geometry: { type: 'MultiLineString', coordinates }, properties: { tripId: t.id, planned, selected } });
     }
@@ -27,7 +60,7 @@ export function tripsToGeoJSON(trips: Trip[], selectedId: number | null): { line
       points.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { tripId: t.id, stepId: s.id, name: s.name, planned, selected } });
     }
   }
-  return { lines: { type: 'FeatureCollection', features: lines }, points: { type: 'FeatureCollection', features: points } };
+  return { lines: { type: 'FeatureCollection', features: lines }, points: { type: 'FeatureCollection', features: points }, legs: { type: 'FeatureCollection', features: legs } };
 }
 
 /** Country codes of the steps of trips already made or under way (planned trips do not tint the map). */

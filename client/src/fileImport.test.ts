@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { countryOf, daysOfFile, hasTimes, MAX_FILE_STEPS, parseFile, stepsFrom, tripsFrom } from './fileImport.ts';
+import { countryOf, daysOfFile, hasTimes, MAX_FILE_STEPS, modeOf, parseFile, stepsFrom, tripsFrom } from './fileImport.ts';
 
 const GPX = `<?xml version="1.0"?><gpx version="1.1" creator="t"><metadata><name>Tour du Mont &amp; Blanc</name></metadata>
 <wpt lat="45.9237" lon="6.8694"><name>Chamonix</name><time>2025-07-01T08:00:00Z</time></wpt>
@@ -138,5 +138,48 @@ describe('every trip of a history', () => {
     expect(countryOf(shapes, 5, 25)).toBe('BB');
     expect(countryOf(shapes, 50, 50)).toBeNull();
     expect(countryOf(null, 5, 5)).toBeNull();
+  });
+});
+
+describe('stopovers and means of transport of a Timeline', () => {
+  const PARIS = { lat: 48.85, lng: 2.35 };
+  const visit = (lat: number, lng: number, startTime: string, endTime: string) => ({ startTime, endTime, visit: { topCandidate: { placeLocation: { latLng: `${lat}°, ${lng}°` } } } });
+  const go = (type: string, km: number, startTime: string, endTime: string) => ({ startTime, endTime, activity: { distanceMeters: km * 1000, topCandidate: { type } } });
+  const history = parseFile(JSON.stringify({ semanticSegments: [
+    visit(48.85, 2.35, '2025-01-01T08:00:00Z', '2025-02-01T18:00:00Z'),
+    go('FLYING', 5200, '2025-02-01T20:00:00Z', '2025-02-02T03:00:00Z'),
+    visit(25.25, 55.36, '2025-02-02T03:30:00Z', '2025-02-02T07:00:00Z'), // Dubai, between two planes
+    go('FLYING', 5100, '2025-02-02T08:00:00Z', '2025-02-02T14:30:00Z'),
+    visit(-20.16, 57.5, '2025-02-02T16:00:00Z', '2025-02-08T08:00:00Z'), // Mauritius, north
+    go('WALKING', 2, '2025-02-08T08:10:00Z', '2025-02-08T08:40:00Z'),
+    go('IN_PASSENGER_VEHICLE', 60, '2025-02-08T09:00:00Z', '2025-02-08T10:30:00Z'),
+    visit(-20.45, 57.33, '2025-02-08T11:00:00Z', '2025-02-14T15:00:00Z'), // Mauritius, south
+    go('FLYING', 9400, '2025-02-14T18:00:00Z', '2025-02-15T06:00:00Z'),
+    visit(48.85, 2.35, '2025-02-15T08:00:00Z', '2025-03-01T08:00:00Z'),
+  ] }))!;
+
+  test('an airport where one changes planes is no step; the trip still starts the day one was there', () => {
+    const [trip, ...others] = tripsFrom(history, [PARIS]);
+    expect(others).toEqual([]);
+    expect([trip.start, trip.end, trip.days]).toEqual(['2025-02-02', '2025-02-14', 13]);
+    expect(trip.steps.map((s) => [s.lat, s.arriveDate, s.transport ?? null, s.transportMinutes ?? null])).toEqual([[-20.16, '2025-02-02', null, null], [-20.45, '2025-02-08', 'car', 90]]);
+  });
+  test('a short stay is kept when it is the whole trip, or close to the stay before or after', () => {
+    const day = parseFile(JSON.stringify({ semanticSegments: [visit(48.85, 2.35, '2025-01-01T08:00:00Z', '2025-02-01T06:00:00Z'), visit(41.9, 12.5, '2025-02-01T10:00:00Z', '2025-02-01T18:00:00Z'), visit(48.85, 2.35, '2025-02-01T22:00:00Z', '2025-02-05T06:00:00Z')] }))!;
+    expect(tripsFrom(day, [PARIS]).map((t) => t.steps.length)).toEqual([1]);
+    const road = parseFile(JSON.stringify({ semanticSegments: [visit(41.9, 12.5, '2025-02-01T10:00:00Z', '2025-02-03T08:00:00Z'), visit(43.77, 11.25, '2025-02-03T11:00:00Z', '2025-02-03T16:00:00Z'), visit(45.44, 12.33, '2025-02-03T19:00:00Z', '2025-02-06T08:00:00Z')] }))!;
+    expect(tripsFrom(road, [PARIS])[0].steps.map((s) => s.lat)).toEqual([41.9, 43.77, 45.44]);
+  });
+  test('the means that covered the most distance between two steps; the single trip by dates has it too', () => {
+    const steps = stepsFrom(history, { from: '2025-02-02', to: '2025-02-14' });
+    expect(steps.map((s) => s.transport ?? null)).toEqual([null, 'plane', 'car']);
+    expect(steps[1].transportMinutes).toBe(390);
+    expect(['FLYING', 'in train', 'IN_SUBWAY', 'IN_BUS', 'IN_FERRY', 'in passenger vehicle', 'MOTORCYCLING', 'WALKING', 'CYCLING', 'UNKNOWN_ACTIVITY_TYPE', 42].map(modeOf)).toEqual(['plane', 'train', 'train', 'bus', 'boat', 'car', 'car', 'walk', null, null, null]);
+    const takeout = parseFile(JSON.stringify({ timelineObjects: [
+      { placeVisit: { location: { latitudeE7: 488500000, longitudeE7: 23500000, name: 'Paris' }, duration: { startTimestamp: '2022-05-01T08:00:00Z', endTimestamp: '2022-05-01T10:00:00Z' } } },
+      { activitySegment: { activityType: 'IN_TRAIN', distance: 465000, duration: { startTimestamp: '2022-05-01T10:30:00Z', endTimestamp: '2022-05-01T12:30:00Z' } } },
+      { placeVisit: { location: { latitudeE7: 457600000, longitudeE7: 48300000, name: 'Lyon' }, duration: { startTimestamp: '2022-05-01T13:00:00Z', endTimestamp: '2022-05-02T10:00:00Z' } } },
+    ] }))!;
+    expect(stepsFrom(takeout).map((s) => [s.name, s.transport ?? null, s.transportMinutes ?? null])).toEqual([['Paris', null, null], ['Lyon', 'train', 120]]);
   });
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { nameOf, useCountryList } from '../countries.ts';
-import { stepBounds } from '../editing.ts';
+import { placeName, stepBounds } from '../editing.ts';
 import { dateRange } from '../format.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
 import { move } from '../reorder.ts';
@@ -9,6 +9,7 @@ import type { Step, Trip } from '../types.ts';
 import { AlbumField } from './AlbumField.tsx';
 import { DateField, NoteField, TextField } from './Fields.tsx';
 import { LegField } from './Leg.tsx';
+import { PlaceSearch } from './PlaceSearch.tsx';
 import { useDragReorder } from './useDragReorder.ts';
 
 const M = msgs(
@@ -18,7 +19,7 @@ const M = msgs(
     moved: (name: string, n: number, of: number) => `${name} : étape ${n} sur ${of}.`,
     name: 'Nom de l’étape', arrive: 'Arrivée', leave: 'Départ', note: 'Note', pub: 'visible par les autres membres',
     notePh: 'Ce qu’il faut retenir de cette étape', moveOnMap: 'Déplacer sur la carte', movingOnMap: 'Clique sur le globe…', remove: 'Supprimer l’étape',
-    noDates: 'Sans dates',
+    noDates: 'Sans dates', change: 'Changer de lieu', changePh: 'Chercher le bon lieu', changeHint: 'L’étape prend le nom et la position du lieu choisi ; ses dates, sa note et ses photos restent.',
   },
   {
     steps: 'Steps', grip: (name, n, of) => `Move ${name}, step ${n} of ${of}`,
@@ -26,7 +27,7 @@ const M = msgs(
     moved: (name, n, of) => `${name}: step ${n} of ${of}.`,
     name: 'Step name', arrive: 'Arrive', leave: 'Leave', note: 'Note', pub: 'visible to other members',
     notePh: 'What to remember about this step', moveOnMap: 'Move on the map', movingOnMap: 'Click on the globe…', remove: 'Delete the step',
-    noDates: 'No dates',
+    noDates: 'No dates', change: 'Change the place', changePh: 'Search the right place', changeHint: 'The step takes the name and position of the place chosen; its dates, note and photos stay.',
   },
 );
 
@@ -49,10 +50,12 @@ type Props = {
   /** the step being moved on the map, if any */
   movingId: number | null;
   onMoveOnMap(step: Step): void;
+  /** a step took another place from the search: the globe frames the route again */
+  onMoved?(): void;
 };
 
 /** The trip's steps, in order: drag a row by its grip (mouse or touch) or move it with the arrow keys. */
-export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, onMoveOnMap }: Props) {
+export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, onMoveOnMap, onMoved }: Props) {
   const t = useT(M);
   const { reorderSteps, updateStep, deleteStep } = appStore.getState();
   const [said, setSaid] = useState('');
@@ -95,6 +98,12 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
                 <div className="edit-step-body">
                   <TextField value={s.name} label={t.name} onSave={(name) => updateStep(trip.id, s.id, { name })}
                     selectOnMount={renameId === s.id} onSelected={onRenamed} />
+                  <div className="edit-step-place">
+                    <span className="field-label">{t.change}</span>
+                    <PlaceSearch label={t.change} placeholder={t.changePh} onFallback={() => onMoveOnMap(s)}
+                      onChoose={(p) => { void updateStep(trip.id, s.id, { name: placeName(p.name), lat: p.lat, lng: p.lng }).then((ok) => { if (ok) onMoved?.(); }); }} />
+                    <small className="muted">{t.changeHint}</small>
+                  </div>
                   <div className="date-pair">
                     <DateField label={t.arrive} value={s.arriveDate} min={b.arrive.min} max={b.arrive.max} onSave={(arriveDate) => updateStep(trip.id, s.id, { arriveDate })} />
                     <DateField label={t.leave} value={s.leaveDate} min={b.leave.min} max={b.leave.max} onSave={(leaveDate) => updateStep(trip.id, s.id, { leaveDate })} />
