@@ -9,6 +9,7 @@ import { appStore, useMe } from '../store.ts';
 import { Lock } from '../components/organizer/bits.tsx';
 import { CompanionsLine, companionTexts, usePeople } from '../components/Companions.tsx';
 import { Comments } from '../components/Comments.tsx';
+import { LegLine } from '../components/Leg.tsx';
 import { AlbumLink, StepPhotos, TripPhotos, useAlbumCount } from './Photos.tsx';
 import { editorFocus } from './TripEditor.tsx';
 
@@ -163,6 +164,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
                 const when = dateRange(s.arriveDate, s.leaveDate);
                 return (
                   <li key={s.id} data-step={s.id} aria-current={s.id === stepId ? 'true' : undefined}>
+                    {i > 0 && <LegLine step={s} />}
                     <button type="button" className="route-step" onClick={() => onStep(s)}>
                       <span className="route-n">{i + 1}</span>
                       <span className="route-name">{s.name}</span>

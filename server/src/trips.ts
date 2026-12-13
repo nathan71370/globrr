@@ -6,14 +6,21 @@ import { normalizeAlbumUrl } from './albums/detect.ts';
 import { countryAt } from './countries.ts';
 import { isDate, todayOf, tripState } from './dates.ts';
 import { m } from './i18n.ts';
-import type { MemberSummary, Step, Trip } from './types.ts';
+import { ensureRoutes, keptRoute, ROAD_MODES, TRANSPORT_MODES } from './routes.ts';
+import type { MemberSummary, Step, TransportMode, Trip } from './types.ts';
 
 type Row = Record<string, any>;
 /** Longest trip title or step name. */
 export const MAX_NAME = 120;
 const MAX_NOTE = 5000;
 
-const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note, albumUrl: r.album_url ?? null });
+const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note, albumUrl: r.album_url ?? null, transport: r.transport ?? null, transportMinutes: r.transport_minutes ?? null, route: null });
+/** The steps of a trip in order, each road leg with its kept route. */
+function stepsOf(db: DatabaseSync, rows: Row[]): Step[] {
+  const steps = rows.map(stepOf);
+  steps.forEach((s, i) => { if (i > 0 && s.transport && ROAD_MODES.has(s.transport)) s.route = keptRoute(db, steps[i - 1], s)?.line ?? null; });
+  return steps;
+}
 const tripOf = (r: Row, steps: Step[], companions: number[], today: string): Trip => ({
   id: r.id, userId: r.user_id, companions, title: r.title, startDate: r.start_date, endDate: r.end_date,
   state: tripState(r.start_date, r.end_date, today), notePublic: r.note_public, albumUrl: r.album_url ?? null, steps,
@@ -22,7 +29,7 @@ const tripOf = (r: Row, steps: Step[], companions: number[], today: string): Tri
 function loadTrips(db: DatabaseSync, rows: Row[], today: string): Trip[] {
   const steps = db.prepare('SELECT * FROM steps WHERE trip_id = ? ORDER BY position, id');
   const companions = db.prepare('SELECT user_id FROM trip_members WHERE trip_id = ? ORDER BY user_id');
-  return rows.map((r) => tripOf(r, (steps.all(r.id) as Row[]).map(stepOf), (companions.all(r.id) as Row[]).map((x) => x.user_id as number), today));
+  return rows.map((r) => tripOf(r, stepsOf(db, steps.all(r.id) as Row[]), (companions.all(r.id) as Row[]).map((x) => x.user_id as number), today));
 }
 
 /** A member's trips, their own and those they were on: dated ones by start date descending, then undated ones, newest first. */
@@ -70,6 +77,18 @@ const TITLE = m('Le titre doit faire entre 1 et 120 caractères.', 'The title mu
 /** Most members that can be marked on one trip. */
 export const MAX_COMPANIONS = 50;
 const WHO = m('Les personnes du voyage doivent être d’autres membres de Globrr.', 'The people on the trip must be other members of Globrr.');
+/** Longest leg: a month. */
+export const MAX_TRANSPORT_MINUTES = 31 * 24 * 60;
+function transport(v: unknown): TransportMode | null {
+  if (v === null) return null;
+  if (typeof v !== 'string' || !(TRANSPORT_MODES as readonly string[]).includes(v)) bad(m('Mode de transport inconnu.', 'Unknown means of transport.'));
+  return v as TransportMode;
+}
+function minutes(v: unknown): number | null {
+  if (v === null) return null;
+  if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > MAX_TRANSPORT_MINUTES) bad(m('La durée du trajet est un nombre de minutes, un mois au plus.', 'The travel time is a number of minutes, a month at most.'));
+  return v as number;
+}
 const NAME = m('Le nom doit faire entre 1 et 120 caractères.', 'The name must be 1 to 120 characters long.');
 
 export function checkRange(start: string | null, end: string | null) {
@@ -256,23 +275,28 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const leave = has(b, 'leaveDate') ? date(b.leaveDate) : cur.leave_date;
     const n = has(b, 'note') ? note(b.note) : cur.note;
     const albumUrl = has(b, 'albumUrl') ? album(b.albumUrl) : cur.album_url;
+    const mode = has(b, 'transport') ? transport(b.transport) : (cur.transport ?? null);
+    // No means of transport, no travel time; another means: the old time goes unless a new one is given.
+    const took = mode === null ? null : has(b, 'transportMinutes') ? minutes(b.transportMinutes) : mode !== (cur.transport ?? null) ? null : (cur.transport_minutes ?? null);
     checkStay(arrive, leave);
     const moved = lat !== cur.lat || lng !== cur.lng;
     atomically(db, () => {
-      db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ?, album_url = ? WHERE id = ?')
-        .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, albumUrl, sid);
+      db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ?, album_url = ?, transport = ?, transport_minutes = ? WHERE id = ?')
+        .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, albumUrl, mode, took, sid);
       touch(cur.trip_id);
     });
+    if (moved || has(b, 'transport')) await ensureRoutes(db, ctx.router, cur.trip_id, now());
     return c.json({ trip: tripJson(cur.trip_id) });
   }));
 
-  app.delete('/api/steps/:id', (c) => {
+  app.delete('/api/steps/:id', async (c) => {
     const cur = ownStep(c, id(c.req.param('id')));
     if (!cur) return notFound(c);
     atomically(db, () => {
       db.prepare('DELETE FROM steps WHERE id = ?').run(cur.id);
       touch(cur.trip_id);
     });
+    await ensureRoutes(db, ctx.router, cur.trip_id, now());
     return c.json({ trip: tripJson(cur.trip_id) });
   });
 
@@ -288,6 +312,7 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
       (ids as number[]).forEach((sid, i) => up.run(i, sid));
       touch(tid);
     });
+    await ensureRoutes(db, ctx.router, tid, now());
     return c.json({ trip: tripJson(tid) });
   }));
 }

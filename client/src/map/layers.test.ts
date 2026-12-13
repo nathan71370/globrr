@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { Step, Trip } from '../types.ts';
 import { countryTints, stepZones, tripsToGeoJSON, ZONE_DEG } from './layers.ts';
 
-const step = (id: number, name: string, lat: number, lng: number, countryCode: string | null): Step => ({ id, name, lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null });
+const step = (id: number, name: string, lat: number, lng: number, countryCode: string | null): Step => ({ id, name, lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null });
 const trip = (id: number, state: Trip['state'], steps: Step[]): Trip => ({ id, userId: 1, companions: [], title: `Trip ${id}`, startDate: null, endDate: null, state, notePublic: '', albumUrl: null, steps });
 
 // A: done, 3 steps, id 1 (France, France, Japan); B: planned, 1 step, id 2; C: planned, 0 steps, id 3.
@@ -52,5 +52,17 @@ describe('stepZones', () => {
   test('stays on the map near the poles and the date line', () => {
     const z = stepZones([{ lat: 89.99, lng: 179.99 }])!;
     for (const [x, y] of z.coordinates[0][0]) { expect(Math.abs(x)).toBeLessThanOrEqual(180); expect(Math.abs(y)).toBeLessThanOrEqual(90); }
+  });
+});
+
+describe('legs travelled by road', () => {
+  test('a step with a route is drawn along it, the other legs as great circles', () => {
+    const route: [number, number][] = [[2.35, 48.85], [3.5, 47.2], [4.83, 45.76]];
+    const t = trip(9, 'done', [step(1, 'Paris', 48.85, 2.35, 'FR'), { ...step(2, 'Lyon', 45.76, 4.83, 'FR'), transport: 'car', route }, step(3, 'Marseille', 43.3, 5.37, 'FR')]);
+    const { lines } = tripsToGeoJSON([t], null);
+    const coords = lines.features[0].geometry.coordinates;
+    expect(coords[0]).toEqual(route);
+    expect(coords[1][0]).toEqual([4.83, 45.76]);
+    expect(coords[1].at(-1)).toEqual([5.37, 43.3]);
   });
 });

@@ -135,6 +135,10 @@ export function openDb(path: string): DatabaseSync {
     CREATE INDEX IF NOT EXISTS trip_comments_trip ON trip_comments (trip_id, created_at);
   `);
   // Columns added after milestone 1: an existing database gains them in place.
+  // How one gets to a step from the one before, and the real routes of the legs travelled by road (asked once, kept).
+  addColumn(db, 'steps', 'transport', 'TEXT');
+  addColumn(db, 'steps', 'transport_minutes', 'INTEGER');
+  db.exec('CREATE TABLE IF NOT EXISTS routes (key TEXT PRIMARY KEY, line TEXT NOT NULL, minutes INTEGER NOT NULL, created_at INTEGER NOT NULL)');
   addColumn(db, 'trips', 'album_url', 'TEXT');
   // The organizer opened (read-only: budget, bookings, expenses) to the members marked on the trip.
   addColumn(db, 'trip_plans', 'shared', 'INTEGER NOT NULL DEFAULT 0');

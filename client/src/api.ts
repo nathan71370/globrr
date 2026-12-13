@@ -11,7 +11,7 @@ import type { AiSettings, FeedItem, ItineraryAnswer, IdeasAnswer, LastIdeas, App
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl' | 'companions'>;
-export type StepFields = Pick<Step, 'name' | 'lat' | 'lng' | 'arriveDate' | 'leaveDate' | 'note' | 'albumUrl'>;
+export type StepFields = Pick<Step, 'name' | 'lat' | 'lng' | 'arriveDate' | 'leaveDate' | 'note' | 'albumUrl' | 'transport' | 'transportMinutes'>;
 /** The trip-wide part of a trip's organizer (owner only); `budgetPlanned: null` clears the budget. */
 export type OrganizerFields = Pick<Organizer, 'currency' | 'budgetPlanned' | 'notePrivate' | 'shared'>;
 export type BookingFields = Omit<Booking, 'id'>;

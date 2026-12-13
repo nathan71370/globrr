@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ago, count, dateRange, yearOf } from './format.ts';
+import { ago, count, dateRange, duration, yearOf } from './format.ts';
 
 const norm = (s: string | null) => s?.replace(/[   ]/g, ' ');
 
@@ -44,5 +44,15 @@ describe('ago', () => {
     expect(norm(ago(now - 12 * D, now, 'en-GB'))).toBe('12 days ago');
     expect(norm(ago(now - 70 * D, now, 'fr-FR'))).toBe('il y a 2 mois');
     expect(norm(ago(now - 800 * D, now, 'en-GB'))).toBe('2 years ago');
+  });
+});
+
+describe('duration', () => {
+  test('minutes, hours, days', () => {
+    expect(duration(45, 'fr-FR')).toBe('45 min');
+    expect(duration(120, 'fr-FR')).toBe('2 h');
+    expect(duration(125, 'en-GB')).toBe('2 h 05');
+    expect(duration(76 * 60, 'fr-FR')).toBe('3 j 4 h');
+    expect(duration(72 * 60, 'en-GB')).toBe('3 d');
   });
 });

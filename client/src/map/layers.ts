@@ -5,7 +5,7 @@ import { greatCircle } from './arcs.ts';
 export type LineProps = { tripId: number; planned: boolean; selected: boolean };
 export type PointProps = { tripId: number; stepId: number; name: string; planned: boolean; selected: boolean };
 
-/** One line per trip with at least two steps (great-circle legs between consecutive steps) and one point per step. */
+/** One line per trip with at least two steps (its legs between consecutive steps: real routes by road, great circles otherwise) and one point per step. */
 export function tripsToGeoJSON(trips: Trip[], selectedId: number | null): { lines: FeatureCollection<MultiLineString, LineProps>; points: FeatureCollection<Point, PointProps> } {
   const lines: Feature<MultiLineString, LineProps>[] = [];
   const points: Feature<Point, PointProps>[] = [];
@@ -17,7 +17,9 @@ export function tripsToGeoJSON(trips: Trip[], selectedId: number | null): { line
       for (let i = 1; i < t.steps.length; i++) {
         const a = t.steps[i - 1];
         const b = t.steps[i];
-        coordinates.push(...greatCircle([a.lng, a.lat], [b.lng, b.lat]));
+        // a leg travelled by road follows its real route; any other is the shortest path on the globe
+        if (b.route && b.route.length > 1) coordinates.push(b.route);
+        else coordinates.push(...greatCircle([a.lng, a.lat], [b.lng, b.lat]));
       }
       lines.push({ type: 'Feature', geometry: { type: 'MultiLineString', coordinates }, properties: { tripId: t.id, planned, selected } });
     }

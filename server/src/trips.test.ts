@@ -232,3 +232,43 @@ test('companions: other members of the app only', async () => {
   await r.del(`/api/trips/${id}`);
   assert.equal((r.db.prepare('SELECT count(*) n FROM trip_members').get() as any).n, 0);
 });
+test('legs: a means of transport and a travel time on a step; road legs get their real route, asked once', async () => {
+  const asked: string[] = [];
+  const line: [number, number][] = [[2.35, 48.85], [3.5, 47.2], [4.83, 45.76]];
+  const r = rig({ router: async (a, b) => { asked.push(`${a.lat},${a.lng}>${b.lat},${b.lng}`); return { line, minutes: 296 }; } });
+  const id = (await r.post('/api/trips', { title: 'France' })).body.trip.id;
+  await r.post(`/api/trips/${id}/steps`, { name: 'Paris', lat: 48.85, lng: 2.35 });
+  const t0 = (await r.post(`/api/trips/${id}/steps`, { name: 'Lyon', lat: 45.76, lng: 4.83 })).body.trip;
+  const [paris, lyon] = t0.steps.map((s: any) => s.id);
+  assert.deepEqual([t0.steps[1].transport, t0.steps[1].transportMinutes, t0.steps[1].route], [null, null, null]);
+  // by train: the time is the member's, no route is asked
+  let s = (await r.patch(`/api/steps/${lyon}`, { transport: 'train', transportMinutes: 120 })).body.trip.steps[1];
+  assert.deepEqual([s.transport, s.transportMinutes, s.route, asked.length], ['train', 120, null, 0]);
+  // by car: the route comes from the router, with its time since none was given for this means
+  s = (await r.patch(`/api/steps/${lyon}`, { transport: 'car' })).body.trip.steps[1];
+  assert.deepEqual([s.transport, s.transportMinutes, s.route], ['car', 296, line]);
+  assert.deepEqual(asked, ['48.85,2.35>45.76,4.83']);
+  // kept: read again and edited without asking again; a time typed stays
+  assert.deepEqual((await r.get('/api/trips')).body.trips[0].steps[1].route, line);
+  s = (await r.patch(`/api/steps/${lyon}`, { transportMinutes: 300, name: 'Lyon !' })).body.trip.steps[1];
+  assert.deepEqual([s.transportMinutes, s.route, asked.length], [300, line, 1]);
+  // the step before moves: another leg, asked for
+  await r.patch(`/api/steps/${paris}`, { lat: 48.0, lng: 2.0 });
+  assert.equal(asked.length, 2);
+  // no means: no time, no route
+  s = (await r.patch(`/api/steps/${lyon}`, { transport: null })).body.trip.steps[1];
+  assert.deepEqual([s.transport, s.transportMinutes, s.route], [null, null, null]);
+  for (const bad of [{ transport: 'rocket' }, { transport: 3 }, { transport: 'car', transportMinutes: -1 }, { transport: 'car', transportMinutes: 1.5 }, { transport: 'car', transportMinutes: 50_000 }])
+    assert.equal((await r.patch(`/api/steps/${lyon}`, bad)).status, 400);
+});
+test('legs: a router that fails or is absent leaves a straight line', async () => {
+  for (const router of [undefined, async () => { throw new Error('down'); }, async () => null]) {
+    const r = rig({ router });
+    const id = (await r.post('/api/trips', { title: 'France' })).body.trip.id;
+    await r.post(`/api/trips/${id}/steps`, { name: 'Paris', lat: 48.85, lng: 2.35 });
+    const lyon = (await r.post(`/api/trips/${id}/steps`, { name: 'Lyon', lat: 45.76, lng: 4.83 })).body.trip.steps[1].id;
+    const res = await r.patch(`/api/steps/${lyon}`, { transport: 'bus' });
+    assert.equal(res.status, 200);
+    assert.deepEqual([res.body.trip.steps[1].transport, res.body.trip.steps[1].transportMinutes, res.body.trip.steps[1].route], ['bus', null, null]);
+  }
+});

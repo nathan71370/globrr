@@ -278,7 +278,7 @@ describe('cache (stale while revalidate)', () => {
 
 describe('editing trips', () => {
   type Tr = import('./types.ts').Trip;
-  const step = (id: number, name = `S${id}`) => ({ id, name, lat: 0, lng: id, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null });
+  const step = (id: number, name = `S${id}`) => ({ id, name, lat: 0, lng: id, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null });
   const trip = (id: number, over: Partial<Tr> = {}): Tr => ({ id, userId: 1, companions: [], title: `T${id}`, startDate: null, endDate: null, state: 'planned', notePublic: '', albumUrl: null, steps: [], ...over });
   const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
   const loaded = async (trips: Tr[], deps: Parameters<typeof createAppStore>[0] = {}) => {
@@ -860,7 +860,7 @@ describe('organizer', () => {
   });
 
   test('deleting a step unhooks its bookings here too', async () => {
-    const tr = { id: 1, userId: 1, companions: [], title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [{ id: 9, name: 'S', lat: 0, lng: 0, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null }] };
+    const tr = { id: 1, userId: 1, companions: [], title: 'T', startDate: null, endDate: null, state: 'planned' as const, notePublic: '', albumUrl: null, steps: [{ id: 9, name: 'S', lat: 0, lng: 0, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null }] };
     const b = { id: 4, stepId: 9, type: 'lodging' as const, title: 'Hostel', url: null, startDate: null, endDate: null, price: null, paid: false, note: '' };
     const s = createAppStore({ trips: async () => [tr], organizer: async () => org({ bookings: [b] }), deleteStep: async () => ({ ...tr, steps: [] }) });
     await s.getState().loadTrips();

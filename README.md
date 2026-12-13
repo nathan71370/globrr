@@ -21,6 +21,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 
 - **Trips made of steps**: place a step by searching for a place or by tapping the globe, drag to reorder, add dates and notes. The country of each step is found for you.
 - **A 3D globe**: routes follow the shortest path, even across the Pacific, and the trip you open is highlighted.
+- **Getting from step to step**: say how you travelled between two steps (plane, train, car, bus, boat, on foot) and how long it took. Legs by car or bus are drawn along the real road.
 - **Done, ongoing, planned**: decided by the dates; a trip without dates is simply a plan.
 - **Photos**: put an album link on a trip or a step. Immich shared links and iCloud shared albums (public website) show their photos right in Globrr; Google Photos and any other link open the album. Globrr stores no photo.
 - **Import from Immich**: give your Immich address and a read-only API key, and Globrr proposes trips, with their steps, from the dates and places of your photos. You pick the ones to keep.
@@ -108,6 +109,7 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `MAP_TILES_URL` | `https://tiles.openfreemap.org/planet` | Vector tiles of the map (OpenFreeMap by default). Must be a TileJSON address serving the OpenMapTiles schema |
 | `MAP_GLYPHS_URL` | `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` | Font files of the map labels (`Noto Sans Regular` is requested). Set it, with `MAP_TILES_URL`, to run the map entirely from your own server |
 | `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it |
+| `ROUTER_URL` | `https://router.project-osrm.org` | An [OSRM](https://project-osrm.org) server that draws the legs travelled by car or bus along the road; only the two rounded positions of a leg are sent to it. `off` keeps straight lines |
 | `SECRET_KEY` | (a random key in `DATA_DIR/ai-secret.key`) | Secret that encrypts the members' AI keys. Set it before the first key is saved and keep it out of the data folder's backups; changing it makes the saved keys unreadable (members paste them again). Without it, Globrr creates a random one next to the database on first start. See [AI ideas](#ai-ideas) |
 | `PHOTO_ALLOWED_HOSTS` | | Comma-separated host names of private album servers Globrr may read: `host` allows port 443 only, `host:port` that port only. See [Photos](#photos) |
 | `TZ` | `UTC` | Time zone of the server: decides which day is "today", so the day a trip becomes ongoing, then done |
@@ -122,6 +124,7 @@ The map uses [OpenFreeMap](https://openfreemap.org) vector tiles and the place s
 
 - **Tiles**: point `MAP_TILES_URL` at any TileJSON address that serves the [OpenMapTiles](https://openmaptiles.org) schema (a self-hosted OpenFreeMap, or [tileserver-gl](https://github.com/maptiler/tileserver-gl) with an OpenMapTiles extract), and `MAP_GLYPHS_URL` at its font files (`{fontstack}` and `{range}` are filled in by the map). The browser fetches them directly.
 - **Place search**: point `GEOCODER_URL` at your own [Photon](https://github.com/komoot/photon) server. The Globrr server calls it, sending only the search text and the language.
+- **Road legs**: a leg marked car or bus is drawn along the real road, asked once to the public [OSRM](https://project-osrm.org) demo server and then kept. Point `ROUTER_URL` at your own OSRM server, or set it to `off` for straight lines. The Globrr server calls it, sending only the two positions, rounded to about 100 m.
 
 The globe itself (country outlines, the visited and wished tints) needs neither: country shapes ship with Globrr. If the tiles are unreachable, the globe still shows plain land and your routes.
 

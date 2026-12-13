@@ -16,7 +16,13 @@ export type CountryInfo = { code: string; nameFr: string; nameEn: string; sovere
 export type Place = { name: string; label: string; lat: number; lng: number; countryCode: string | null };
 export type Geocoder = (q: string, lang: 'fr' | 'en') => Promise<Place[]>;
 
-export type Step = { id: number; name: string; lat: number; lng: number; countryCode: string | null; arriveDate: string | null; leaveDate: string | null; note: string; albumUrl: string | null };
+/** How one gets to a step from the one before. */
+export type TransportMode = 'plane' | 'train' | 'car' | 'bus' | 'boat' | 'walk';
+/**
+ * `transport` and `transportMinutes`: how one arrives from the step before, and how long it takes (null: not said).
+ * `route`: the real line of that leg as [lng, lat] points when it is travelled by road and the router knows it.
+ */
+export type Step = { id: number; name: string; lat: number; lng: number; countryCode: string | null; arriveDate: string | null; leaveDate: string | null; note: string; albumUrl: string | null; transport: TransportMode | null; transportMinutes: number | null; route: [number, number][] | null };
 /** `userId`: the owner, the only one who edits it. `companions`: the other members who were on the trip (it shows on their globe too). */
 export type Trip = { id: number; userId: number; companions: number[]; title: string; startDate: string | null; endDate: string | null; state: TripState; notePublic: string; albumUrl: string | null; steps: Step[] };
 

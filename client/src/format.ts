@@ -34,3 +34,12 @@ export function ago(at: number, now: number, loc = locale()): string {
   if (d < 365) return f.format(-Math.floor(d / 30), 'month');
   return f.format(-Math.floor(d / 365), 'year');
 }
+
+/** A travel time: "45 min", "2 h", "2 h 05", "3 j 4 h" / "3 d 4 h" past two days. */
+export function duration(minutes: number, loc = locale()): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  if (h >= 48) return `${Math.floor(h / 24)} ${loc.startsWith('fr') ? 'j' : 'd'}${h % 24 ? ` ${h % 24} h` : ''}`;
+  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+}

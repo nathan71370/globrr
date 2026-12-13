@@ -8,6 +8,7 @@ import { appStore } from '../store.ts';
 import type { Step, Trip } from '../types.ts';
 import { AlbumField } from './AlbumField.tsx';
 import { DateField, NoteField, TextField } from './Fields.tsx';
+import { LegField } from './Leg.tsx';
 import { useDragReorder } from './useDragReorder.ts';
 
 const M = msgs(
@@ -98,6 +99,7 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
                     <DateField label={t.arrive} value={s.arriveDate} min={b.arrive.min} max={b.arrive.max} onSave={(arriveDate) => updateStep(trip.id, s.id, { arriveDate })} />
                     <DateField label={t.leave} value={s.leaveDate} min={b.leave.min} max={b.leave.max} onSave={(leaveDate) => updateStep(trip.id, s.id, { leaveDate })} />
                   </div>
+                  {i > 0 && <LegField tripId={trip.id} step={s} prev={steps[i - 1]} />}
                   <NoteField label={t.note} hint={t.pub} value={s.note} placeholder={t.notePh} onSave={(note) => updateStep(trip.id, s.id, { note })} />
                   <AlbumField value={s.albumUrl} onSave={(albumUrl) => updateStep(trip.id, s.id, { albumUrl })} />
                   <div className="edit-step-actions">

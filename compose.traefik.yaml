@@ -19,6 +19,7 @@ services:
       MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
       MAP_GLYPHS_URL: "${MAP_GLYPHS_URL:-}"
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
+      ROUTER_URL: "${ROUTER_URL:-https://router.project-osrm.org}"
       PHOTO_ALLOWED_HOSTS: "${PHOTO_ALLOWED_HOSTS:-}"
       SECRET_KEY: "${SECRET_KEY:-}"
       TZ: "${TZ:-UTC}"
