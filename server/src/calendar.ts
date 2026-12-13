@@ -9,7 +9,7 @@ import { id, notFound, tripsOf } from './trips.ts';
 import type { Booking, Trip } from './types.ts';
 
 /** Text as iCalendar wants it: backslash, semicolon, comma and line breaks escaped. */
-const esc = (s: string): string => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
+const esc = (s: string): string => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
 
 /** Lines longer than 75 bytes continue on the next line after a space (never inside a character). */
 function fold(line: string): string {

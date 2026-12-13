@@ -24,7 +24,7 @@ test('the calendar file: the trip, dated steps and dated bookings as all-day eve
   assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'));
   assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
   assert.equal(ics.match(/BEGIN:VEVENT/g)!.length, 3);   // the trip, Tokyo, the ryokan: Kyoto and the other booking have no date
-  assert.ok(ics.includes('SUMMARY:Japan\\, spring\; 2027\r\n'));
+  assert.ok(ics.includes('SUMMARY:Japan\\, spring\\; 2027\r\n'));
   assert.ok(ics.includes('DESCRIPTION:Temples\\nand trains\r\n'));
   assert.ok(ics.includes(`UID:trip-${id}@globrr\r\nDTSTAMP:20261203T100000Z\r\nDTSTART;VALUE=DATE:20270401\r\nDTEND;VALUE=DATE:20270411\r\n`));   // the end is the day after
   assert.ok(ics.includes('SUMMARY:Tokyo\r\n'));
