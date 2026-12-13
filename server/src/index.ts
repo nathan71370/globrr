@@ -10,7 +10,7 @@ import { createApp, DEFAULT_GLYPHS_URL, DEFAULT_TILES_URL, type AuthMode } from 
 import { parseDevUser } from './auth.ts';
 import { openDb } from './db.ts';
 import { osrmRouter } from './routes.ts';
-import { photonGeocoder } from './geocode.ts';
+import { photonGeocoder, photonNamer } from './geocode.ts';
 import { createLocalAuth, soloAuth } from './local.ts';
 import { authModeFrom } from './mode.ts';
 import { countryInfos } from './countries.ts';
@@ -64,6 +64,7 @@ const app = createApp({
   tilesUrl: env('MAP_TILES_URL') ?? DEFAULT_TILES_URL,
   glyphsUrl: env('MAP_GLYPHS_URL') ?? DEFAULT_GLYPHS_URL,
   geocoder: photonGeocoder({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io' }),
+  placeNamer: photonNamer({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io' }),
   // Real routes of the legs travelled by road (ROUTER_URL=off: straight lines only).
   router: env('ROUTER_URL') === 'off' ? undefined : osrmRouter({ baseUrl: env('ROUTER_URL') ?? 'https://router.project-osrm.org' }),
   // Public links of trips (PUBLIC_LINKS=off: none can be made, none is served).

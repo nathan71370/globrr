@@ -131,6 +131,8 @@ export const api = {
   /** The steps of a trip in a country, for a number of days, proposed by the member's own AI service. */
   itinerary: (countryCode: string, days: number) => call<ItineraryAnswer>('POST', '/api/ai/itinerary', { countryCode, days }),
   lastIdeas: async (): Promise<LastIdeas | null> => (await call<{ last: LastIdeas | null }>('GET', '/api/ai/ideas')).last,
+  /** The town of each position, in order; `null` where it is not known (or the service did not answer). */
+  placeNames: async (points: { lat: number; lng: number }[]): Promise<(string | null)[]> => (await call<{ names: (string | null)[] }>('POST', '/api/geocode/names', { points })).names,
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };
 /** One photo's image, through Globrr (same origin: the session cookie goes with it; the browser caches it). */

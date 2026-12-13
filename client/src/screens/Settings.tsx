@@ -9,10 +9,12 @@ const M = msgs(
   {
     logout: 'Se déconnecter',
     import: 'Importer depuis Immich', importText: 'Retrouve tes voyages dans tes photos : Globrr te les propose, tu choisis ceux à garder.', importGo: 'Chercher mes voyages',
+    timeline: 'Importer ta Timeline Google Maps', timelineText: 'Retrouve tous tes voyages dans l’historique de tes trajets : tu donnes ton domicile, tu coches ceux à créer.', timelineGo: 'Choisir le fichier',
   },
   {
     logout: 'Sign out',
     import: 'Import from Immich', importText: 'Find your trips in your photos: Globrr suggests them, you pick the ones to keep.', importGo: 'Find my trips',
+    timeline: 'Import your Google Maps Timeline', timelineText: 'Find every trip in your location history: you give your home, you tick the ones to create.', timelineGo: 'Choose the file',
   },
 );
 
@@ -25,6 +27,11 @@ export function Settings() {
         <h3>{t.import}</h3>
         <p className="muted">{t.importText}</p>
         <a className="btn btn-small" href="#/import">{t.importGo}</a>
+      </section>
+      <section className="surface-block account settings-import">
+        <h3>{t.timeline}</h3>
+        <p className="muted">{t.timelineText}</p>
+        <a className="btn btn-small" href="#/import/timeline">{t.timelineGo}</a>
       </section>
       <AiSettings />
       {me.authMode === 'local' && <LocalAccount />}

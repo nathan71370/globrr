@@ -247,7 +247,11 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .file-import-hint { margin: -4px 0 0; font-size: 13px; }
 .file-import-found { margin: 0; font-weight: 600; }
 .file-import-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.file-import-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.timeline-import .imp-field, .timeline-import .file-trips { width: 100%; }
+.timeline-import .file-trips { margin: 0; }
+.timeline-how { font-size: 14px; }
+.timeline-how summary { cursor: pointer; font-weight: 600; }
+.timeline-how p { margin: 6px 0 0; }
 .file-trips { display: grid; gap: 6px; margin: 0 -12px; padding: 0; list-style: none; }
 .file-trip-title { font: 700 17px/1.25 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 

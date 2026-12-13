@@ -37,6 +37,7 @@ describe('parse', () => {
   });
   test('the Immich import', () => {
     expect(parse('#/import')).toEqual({ name: 'import' });
+    expect(parse('#/import/timeline')).toEqual({ name: 'timeline' });
   });
   test('a member profile and one of their trips', () => {
     expect(parse('#/u/2')).toEqual({ name: 'member', userId: 2 });

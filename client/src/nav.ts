@@ -10,6 +10,7 @@ export type Route =
   | { name: 'memberTrip'; userId: number; id: number }
   | { name: 'settings' }
   | { name: 'import' }
+  | { name: 'timeline' }
   | { name: 'wishlist' }
   | { name: 'draw' }
   | { name: 'ideas' }
@@ -34,7 +35,7 @@ export function parse(hash: string): Route {
     }
     case 'members': return { name: 'members' };
     case 'settings': return { name: 'settings' };
-    case 'import': return { name: 'import' };
+    case 'import': return b === 'timeline' ? { name: 'timeline' } : { name: 'import' };
     case 'wishlist': return { name: 'wishlist' };
     case 'draw': return { name: 'draw' };
     case 'ideas': return { name: 'ideas' };

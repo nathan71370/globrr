@@ -4,7 +4,7 @@ import { fail, type Ctx } from './app.ts';
 import { countryAt } from './countries.ts';
 import { haversineKm } from './geo.ts';
 import { langOf, m } from './i18n.ts';
-import type { Geocoder, Place } from './types.ts';
+import type { Geocoder, Place, PlaceNamer } from './types.ts';
 
 const CACHE_TTL_MS = 24 * 3600_000;
 const CACHE_MAX = 500;
@@ -68,6 +68,39 @@ export function photonGeocoder(opts: { baseUrl: string; fetch?: typeof fetch; no
   };
 }
 
+/** To 0.01° (about 1 km): what is asked upstream never pinpoints an address. */
+const coarse = (deg: number) => Math.round(deg * 100) / 100 || 0;
+
+/**
+ * The town a position is in, through a Photon server's reverse search. Only the position, rounded to about a
+ * kilometre, and the language are sent upstream.
+ */
+export function photonNamer(opts: { baseUrl: string; fetch?: typeof fetch; now?: () => number }): PlaceNamer {
+  const { baseUrl, fetch: doFetch = fetch, now = () => Date.now() } = opts;
+  const cache = new Map<string, { at: number; name: string | null }>();
+  return async (lat, lng, lang) => {
+    const la = coarse(lat), lo = coarse(lng);
+    const key = `${lang}\n${la},${lo}`;
+    const hit = cache.get(key);
+    if (hit && now() - hit.at < CACHE_TTL_MS) return hit.name;
+    cache.delete(key);
+    const res = await doFetch(`${baseUrl.replace(/\/+$/, '')}/reverse?lat=${la}&lon=${lo}&lang=${lang}&limit=1`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`photon answered ${res.status}`);
+    const data: any = await res.json();
+    const p = data?.features?.[0]?.properties ?? {};
+    // the nearest thing is often a street or a house: its town is what names a step
+    const name = (str(p.city) || (str(p.osm_key) === 'place' ? str(p.name) : '') || str(p.county) || str(p.state) || str(p.country)).slice(0, 120) || null;
+    cache.set(key, { at: now(), name });
+    while (cache.size > CACHE_MAX * 4) cache.delete(cache.keys().next().value!);
+    return name;
+  };
+}
+
+/** Positions named in one request, and by one member in a minute. */
+const NAMES_MAX = 60;
+const NAMES_PER_MINUTE = 300;
+const NAMES_AT_ONCE = 4;
+
 export function registerGeocode(app: Hono, ctx: Ctx): void {
   /** request times of each member over the last minute */
   const recent = new Map<number, number[]>();
@@ -80,6 +113,38 @@ export function registerGeocode(app: Hono, ctx: Ctx): void {
     if (recent.size > 1000) for (const [id, xs] of recent) if (xs.every((x) => t - x >= WINDOW_MS)) recent.delete(id);
     return true;
   };
+
+  /** positions named for each member over the last minute: [time, how many] */
+  const named = new Map<number, [number, number][]>();
+
+  // The towns of some positions (the steps of an imported file); `null` where nothing is known, or upstream failed.
+  app.post('/api/geocode/names', async (c) => {
+    if (!ctx.placeNamer) return fail(c, 503, 'geocoder', m('La recherche de lieux n’est pas disponible.', 'Place search is not available.'));
+    const b: any = await c.req.json().catch(() => null);
+    const points: any[] = Array.isArray(b?.points) ? b.points : [];
+    const ok = (v: unknown, max: number) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max;
+    if (points.length < 1 || points.length > NAMES_MAX || !points.every((p) => p && ok(p.lat, 90) && ok(p.lng, 180))) {
+      return fail(c, 400, 'requete_invalide', m(`Donne entre 1 et ${NAMES_MAX} positions.`, `Give between 1 and ${NAMES_MAX} positions.`));
+    }
+    const userId = viewerOf(c).userId;
+    const t = ctx.now();
+    const past = (named.get(userId) ?? []).filter(([at]) => t - at < WINDOW_MS);
+    if (past.reduce((n, [, k]) => n + k, 0) + points.length > NAMES_PER_MINUTE) return fail(c, 429, 'trop_de_requetes', m('Trop de recherches, réessaie dans une minute.', 'Too many searches, try again in a minute.'));
+    named.set(userId, [...past, [t, points.length]]);
+    const lang = langOf(c);
+    const names: (string | null)[] = Array(points.length).fill(null);
+    let failed: string | null = null;
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(NAMES_AT_ONCE, points.length) }, async () => {
+      while (next < points.length) {
+        const i = next++;
+        try { names[i] = await ctx.placeNamer!(points[i].lat, points[i].lng, lang); } catch (err) { failed = err instanceof Error ? err.message : 'failed'; }
+      }
+    }));
+    // Upstream trouble only: the status or error message, never the positions or the member.
+    if (failed) console.error(`geocoder: ${failed}`);
+    return c.json({ names });
+  });
 
   app.get('/api/geocode', async (c) => {
     if (!ctx.geocoder) return fail(c, 503, 'geocoder', m('La recherche de lieux n’est pas disponible.', 'Place search is not available.'));

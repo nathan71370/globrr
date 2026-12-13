@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rig } from './apptest.ts';
-import { photonGeocoder } from './geocode.ts';
+import { photonGeocoder, photonNamer } from './geocode.ts';
 
 test('maps Photon features and caches', async () => {
   let calls = 0;
@@ -125,4 +125,37 @@ test('route: the rate limit is per member', async () => {
   assert.equal((await r.get('/api/geocode?q=kyoto')).status, 429);
   r.advance(61_000);
   assert.equal((await r.get('/api/geocode?q=kyoto')).status, 200);
+});
+
+test('names a position by its town, asked rounded to a kilometre, and caches', async () => {
+  const seen: string[] = [];
+  const answers: Record<string, unknown> = {
+    '48.86,2.35': { name: '12 Rue de Rivoli', osm_key: 'building', city: 'Paris', country: 'France' },
+    '35.01,135.77': { name: 'Kyoto', osm_key: 'place', country: 'Japan' },
+    '46.5,8': { name: 'Some path', osm_key: 'highway', state: 'Valais' },
+  };
+  const n = photonNamer({ baseUrl: 'https://p.test/', fetch: (async (u: any) => { seen.push(String(u)); const q = new URL(String(u)).searchParams; const p = answers[`${q.get('lat')},${q.get('lon')}`]; return Response.json({ features: p ? [{ properties: p }] : [] }); }) as any });
+  assert.equal(await n(48.85661, 2.35222, 'fr'), 'Paris');
+  assert.equal(seen[0], 'https://p.test/reverse?lat=48.86&lon=2.35&lang=fr&limit=1');
+  assert.equal(await n(48.8571, 2.3519, 'fr'), 'Paris');
+  assert.equal(seen.length, 1);
+  assert.equal(await n(35.01, 135.77, 'en'), 'Kyoto');
+  assert.equal(await n(46.5, 8, 'en'), 'Valais');
+  assert.equal(await n(0.5, -30, 'en'), null);
+});
+test('route: names in the order asked, null where upstream fails; bounds and limit', async () => {
+  const r = rig({ placeNamer: async (lat) => { if (lat === 1) throw new Error('photon answered 502'); return `P${lat}`; } });
+  assert.equal((await r.post('/api/geocode/names', { points: [] })).status, 400);
+  assert.equal((await r.post('/api/geocode/names', { points: [{ lat: 91, lng: 0 }] })).status, 400);
+  assert.equal((await r.post('/api/geocode/names', { points: Array(61).fill({ lat: 2, lng: 2 }) })).status, 400);
+  const quiet = mock.method(console, 'error', () => {});
+  try {
+    assert.deepEqual((await r.post('/api/geocode/names', { points: [{ lat: 3, lng: 0 }, { lat: 1, lng: 0 }, { lat: 2, lng: 0 }] })).body, { names: ['P3', null, 'P2'] });
+    assert.deepEqual(quiet.mock.calls.map((c) => c.arguments[0]), ['geocoder: photon answered 502']);
+  } finally { quiet.mock.restore(); }
+  for (let i = 0; i < 4; i++) assert.equal((await r.post('/api/geocode/names', { points: Array(60).fill({ lat: 2, lng: 2 }) })).status, 200);
+  assert.equal((await r.post('/api/geocode/names', { points: Array(60).fill({ lat: 2, lng: 2 }) })).status, 429);
+  r.advance(61_000);
+  assert.equal((await r.post('/api/geocode/names', { points: [{ lat: 2, lng: 2 }] })).status, 200);
+  assert.equal((await rig({}).post('/api/geocode/names', { points: [{ lat: 2, lng: 2 }] })).status, 503);
 });

@@ -21,7 +21,7 @@ import { registerSocial } from './social.ts';
 import { registerTrips } from './trips.ts';
 import { registerWishlist } from './wishlist.ts';
 import type { Router } from './routes.ts';
-import type { Geocoder } from './types.ts';
+import type { Geocoder, PlaceNamer } from './types.ts';
 
 export const DEFAULT_TILES_URL = 'https://tiles.openfreemap.org/planet';
 export const DEFAULT_GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
@@ -49,6 +49,7 @@ export interface AppOptions {
   random?: () => number;
   /** place search for the trip editor; absent: no search */
   geocoder?: Geocoder;
+  placeNamer?: PlaceNamer;
   /** real routes of the legs travelled by road; absent: straight lines */
   router?: Router;
   /** album sources (Immich, iCloud) whose photos are listed and proxied; absent: album links are links only */
@@ -66,7 +67,7 @@ export interface AppOptions {
 }
 
 /** What the route modules receive. */
-export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random' | 'publicLinks'>> & Pick<AppOptions, 'geocoder' | 'router' | 'albums' | 'importer' | 'ai'> & {
+export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random' | 'publicLinks'>> & Pick<AppOptions, 'geocoder' | 'placeNamer' | 'router' | 'albums' | 'importer' | 'ai'> & {
   /** app members by id; `null` if the identity service does not answer */
   group(c: Context): Promise<Map<number, Member> | null>;
   /**
@@ -149,6 +150,7 @@ export function createApp(opts: AppOptions): Hono {
   const ctx: Ctx = {
     db, now, random, publicLinks,
     geocoder: opts.geocoder,
+    placeNamer: opts.placeNamer,
     router: opts.router,
     albums: opts.albums,
     importer: opts.importer,

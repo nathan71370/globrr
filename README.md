@@ -26,7 +26,8 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Done, ongoing, planned**: decided by the dates; a trip without dates is simply a plan.
 - **Photos**: put an album link on a trip or a step. Immich shared links and iCloud shared albums (public website) show their photos right in Globrr; Google Photos and any other link open the album. Globrr stores no photo.
 - **Import from Immich**: give your Immich address and a read-only API key, and Globrr proposes trips, with their steps, from the dates and places of your photos. You pick the ones to keep.
-- **Import a file**: a GPX or KML file, or the JSON export of your Google Maps Timeline, becomes a trip with its steps. The file is read in your browser. A Timeline holds years of trips: give your home and Globrr lists every stay away from it, for you to tick the trips to create, or pick the dates of a single one.
+- **Import a file**: a GPX or KML file, or the JSON export of your Google Maps Timeline, becomes a trip with its steps. The file is read in your browser; for a Timeline you pick the dates to keep.
+- **Import your Google Maps Timeline**: in the settings, the export of your Timeline gives every trip it holds. You give your home, Globrr lists each stay away from it, you tick the ones to create. The file stays in your browser; on creation each step is named after its town, asked to the place search service for its position rounded to about a kilometre.
 - **AI ideas**: describe the trip you feel like in a few words and an AI service suggests destinations, numbered on the globe, each one a tap away from a planned trip. Each member brings their own key (Anthropic, or any OpenAI-compatible service such as Groq).
 - **Organizer**: a private tab on each of your trips for the budget, bookings, expenses, things to do and a note. Only you see it.
 - **Year in review**: the countries, kilometres and longest trip of each year, drawn as a picture you can share or download.
@@ -114,7 +115,7 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `OIDC_ALLOWED_GROUPS` | (everyone the provider lets in) | Comma-separated groups allowed to sign in |
 | `MAP_TILES_URL` | `https://tiles.openfreemap.org/planet` | Vector tiles of the map (OpenFreeMap by default). Must be a TileJSON address serving the OpenMapTiles schema |
 | `MAP_GLYPHS_URL` | `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` | Font files of the map labels (`Noto Sans Regular` is requested). Set it, with `MAP_TILES_URL`, to run the map entirely from your own server |
-| `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it |
+| `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it, and, when a file's steps are named after their town, their positions rounded to about a kilometre |
 | `ROUTER_URL` | `https://router.project-osrm.org` | An [OSRM](https://project-osrm.org) server that draws the legs travelled by car or bus along the road; only the two rounded positions of a leg are sent to it. `off` keeps straight lines |
 | `PUBLIC_LINKS` | `on` | Lets the owner of a trip make a public, read-only page of it (`/share/<random>`), the one thing served without an account. `off`: no link can be made and none is served |
 | `SECRET_KEY` | (a random key in `DATA_DIR/ai-secret.key`) | Secret that encrypts the members' AI keys. Set it before the first key is saved and keep it out of the data folder's backups; changing it makes the saved keys unreadable (members paste them again). Without it, Globrr creates a random one next to the database on first start. See [AI ideas](#ai-ideas) |
@@ -130,7 +131,7 @@ The compose files add their own: `GLOBRR_PORT` (the published port of `compose.y
 The map uses [OpenFreeMap](https://openfreemap.org) vector tiles and the place search uses [Photon](https://photon.komoot.io). Both are public services that need no API key. To use your own servers instead:
 
 - **Tiles**: point `MAP_TILES_URL` at any TileJSON address that serves the [OpenMapTiles](https://openmaptiles.org) schema (a self-hosted OpenFreeMap, or [tileserver-gl](https://github.com/maptiler/tileserver-gl) with an OpenMapTiles extract), and `MAP_GLYPHS_URL` at its font files (`{fontstack}` and `{range}` are filled in by the map). The browser fetches them directly.
-- **Place search**: point `GEOCODER_URL` at your own [Photon](https://github.com/komoot/photon) server. The Globrr server calls it, sending only the search text and the language.
+- **Place search**: point `GEOCODER_URL` at your own [Photon](https://github.com/komoot/photon) server. The Globrr server calls it, sending only the search text and the language (and, to name the steps of an imported file after their town, their positions rounded to about a kilometre).
 - **Road legs**: a leg marked car or bus is drawn along the real road, asked once to the public [OSRM](https://project-osrm.org) demo server and then kept. Point `ROUTER_URL` at your own OSRM server, or set it to `off` for straight lines. The Globrr server calls it, sending only the two positions, rounded to about 100 m.
 
 The globe itself (country outlines, the visited and wished tints) needs neither: country shapes ship with Globrr. If the tiles are unreachable, the globe still shows plain land and your routes.

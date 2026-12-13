@@ -15,6 +15,8 @@ export type CountryInfo = { code: string; nameFr: string; nameEn: string; sovere
 /** A place found by name. `label` is the context line (region, country). */
 export type Place = { name: string; label: string; lat: number; lng: number; countryCode: string | null };
 export type Geocoder = (q: string, lang: 'fr' | 'en') => Promise<Place[]>;
+/** The town (else the region) a position is in; `null` when nothing is known there. */
+export type PlaceNamer = (lat: number, lng: number, lang: 'fr' | 'en') => Promise<string | null>;
 
 /** How one gets to a step from the one before. */
 export type TransportMode = 'plane' | 'train' | 'car' | 'bus' | 'boat' | 'walk';
