@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { DateField } from '@azrodorza/inkrr/react';
 import { AiItinerary } from '../components/AiItinerary.tsx';
 import { FileImport } from '../components/FileImport.tsx';
-import { msgs, useT } from '../i18n.ts';
+import { msgs, useLang, useT } from '../i18n.ts';
 import { replace } from '../nav.ts';
 import { appStore } from '../store.ts';
 import { editorFocus } from './TripEditor.tsx';
@@ -22,6 +23,7 @@ const M = msgs(
 /** `+ Trip`: only a title is needed (dates optional); the trip then opens in the editor. */
 export function NewTrip() {
   const t = useT(M);
+  const lang = useLang();
   const [title, setTitle] = useState('');
   const [dates, setDates] = useState(false);
   const [start, setStart] = useState('');
@@ -48,8 +50,8 @@ export function NewTrip() {
         onChange={(e) => setTitle(e.target.value)} enterKeyHint="go" />
       {dates ? (
         <div className="date-pair">
-          <label className="date-field"><span className="field-label">{t.from}</span><input type="date" className="field" value={start} max={end || undefined} onChange={(e) => setStart(e.target.value)} /></label>
-          <label className="date-field"><span className="field-label">{t.to}</span><input type="date" className="field" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} /></label>
+          <label className="date-label"><span className="field-label">{t.from}</span><DateField value={start} max={end || undefined} onChange={setStart} lang={lang} /></label>
+          <label className="date-label"><span className="field-label">{t.to}</span><DateField value={end} min={start || undefined} onChange={setEnd} lang={lang} /></label>
         </div>
       ) : <button type="button" className="chip add-dates" onClick={() => setDates(true)}><span aria-hidden="true">+</span> {t.dates}</button>}
       <button type="submit" className="btn create-btn" disabled={!title.trim() || busy}>{busy ? t.creating : t.create}</button>

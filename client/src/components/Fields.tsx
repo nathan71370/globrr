@@ -2,15 +2,9 @@
 // or when it goes away while still focused (Back, the tab bar, Done: no blur comes then). When the saved
 // value changes (a newer edit, or a failed save taken back by the store), the draft follows it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { checkDay, dateInput, leaveDate, leaveText } from '../editing.ts';
-import { msgs, useT } from '../i18n.ts';
-import { useApp } from '../store.ts';
-import { dateRange } from '../format.ts';
-
-const M = msgs(
-  { outside: (range: string) => `Choisis un jour entre ${range}.`, after: (day: string) => `Choisis un jour à partir du ${day}.`, before: (day: string) => `Choisis un jour jusqu’au ${day}.` },
-  { outside: (range) => `Pick a day between ${range}.`, after: (day) => `Pick a day from ${day} on.`, before: (day) => `Pick a day up to ${day}.` },
-);
+import { DateField as InkDateField } from '@azrodorza/inkrr/react';
+import { leaveText } from '../editing.ts';
+import { useLang } from '../i18n.ts';
 
 export function useDraft<T>(value: T): [T, (v: T) => void] {
   const [draft, setDraft] = useState(value);
@@ -95,51 +89,13 @@ export function NoteField({ value, onSave, label, hint, placeholder, maxLength =
 
 type DateProps = { value: string | null; onSave(v: string | null): unknown; label: string; min?: string; max?: string };
 
-/**
- * A day; emptied, the date is cleared. Saved when picked from the calendar, and when left after typing:
- * while the day is being typed segment by segment, a half-typed or out-of-range value is only marked invalid.
- */
+/** A day, shown day first with the Inkrr calendar; emptied, the date is cleared. Saved as soon as it is a whole day within the bounds. */
 export function DateField({ value, onSave, label, min, max }: DateProps) {
-  const t = useT(M);
-  const notify = useApp((s) => s.notify);
-  const [draft, setDraft] = useDraft(value ?? '');
-  const typing = useRef(false);
-  // a half-typed day reads as '' (with `validity.badInput`): it must not clear the date
-  const partial = useRef(false);
-  const sent = useRef<string | null>(null);
-  useFlushOnLeave(() => {
-    if (partial.current) return;
-    const v = leaveDate(draft, value, sent.current, min, max);
-    if (v) onSave(v.value);
-  });
-  const commit = (input: HTMLInputElement) => {
-    typing.current = false;
-    if (input.validity.badInput) { partial.current = false; input.value = value ?? ''; setDraft(value ?? ''); return; }
-    const v = dateInput(input.value);
-    if (v === value) return;
-    const where = checkDay(v, min, max);
-    if (where !== 'ok') {
-      notify(min && max ? t.outside(dateRange(min, max)!) : min ? t.after(dateRange(min, null)!) : t.before(dateRange(max!, null)!));
-      setDraft(value ?? '');
-      return;
-    }
-    sent.current = v;
-    onSave(v);
-  };
-  const invalid = checkDay(dateInput(draft), min, max) !== 'ok';
+  const lang = useLang();
   return (
-    <label className="date-field">
+    <label className="date-label">
       <span className="field-label">{label}</span>
-      <input type="date" className="field" value={draft} min={min} max={max} aria-invalid={invalid || undefined}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit(e.currentTarget); else if (e.key !== 'Tab') typing.current = true; }}
-        onPointerDown={() => { typing.current = false; }}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          partial.current = e.target.validity.badInput;
-          // A day picked from the calendar (or cleared there) is saved at once; a typed one when the field is left.
-          if (!typing.current) commit(e.target);
-        }}
-        onBlur={(e) => commit(e.target)} />
+      <InkDateField value={value ?? ''} min={min} max={max} lang={lang} onChange={(iso) => { if ((iso || null) !== value) onSave(iso || null); }} />
     </label>
   );
 }

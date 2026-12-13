@@ -334,9 +334,9 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .title-input:hover { border-color: var(--line); }
 .title-input:focus { outline: none; border: 1px solid var(--ink); background: var(--surface); }
 .date-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
-.date-field { display: grid; gap: 4px; min-width: 0; }
-.date-field .field { min-width: 0; min-height: 40px; padding: 8px 10px; font-variant-numeric: tabular-nums; }
-.date-field .field:not(:focus):invalid, .date-field .field[value=''] { color: var(--muted); }
+.date-label { display: grid; gap: 4px; min-width: 0; }
+.date-label .field { min-width: 0; min-height: 40px; padding: 8px 38px 8px 10px; }
+.date-label .date-open { width: 36px; }
 .note-field { display: grid; gap: 4px; margin-top: 16px; }
 .note-field .textarea { min-height: 64px; resize: none; overflow: hidden; line-height: 1.45; }
 

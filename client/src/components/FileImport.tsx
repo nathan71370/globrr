@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { DateField } from '@azrodorza/inkrr/react';
 import { api } from '../api.ts';
 import { stepName } from '../editing.ts';
 import { daysOfFile, hasTimes, MAX_FILE_BYTES, parseFile, stepsFrom, type FileStep, type ParsedFile } from '../fileImport.ts';
@@ -116,8 +117,8 @@ export function FileImport() {
           {timed && (
             <>
               <div className="date-pair">
-                <label className="date-field"><span className="field-label">{t.from}</span><input type="date" className="field" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-                <label className="date-field"><span className="field-label">{t.to}</span><input type="date" className="field" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+                <label className="date-label"><span className="field-label">{t.from}</span><DateField value={from} max={to || undefined} onChange={setFrom} lang={lang} /></label>
+                <label className="date-label"><span className="field-label">{t.to}</span><DateField value={to} min={from || undefined} onChange={setTo} lang={lang} /></label>
               </div>
               {file.format === 'google' && <p className="muted file-import-hint">{t.rangeHint} {t.whole} <a className="link" href="#/import/timeline">{t.wholeGo}</a>.</p>}
             </>
