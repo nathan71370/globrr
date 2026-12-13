@@ -17,6 +17,7 @@ import { TripPanel } from './TripPanel.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { MemberWishes } from '../components/MemberWishes.tsx';
 import { Compare } from '../components/Compare.tsx';
+import { Badges } from '../components/Badges.tsx';
 import { DieIcon } from '../components/DieIcon.tsx';
 import { useWishes, wishedCodes, wishStore } from '../wishes.ts';
 
@@ -244,6 +245,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
             <TripList trips={trips} t={t} base={base} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
           </>
         )}
+        {trips && trips.length > 0 && <Badges trips={trips} />}
         {owner && trips && <Compare pseudo={owner.pseudo} trips={trips} />}
         {owner && <MemberWishes userId={owner.userId} pseudo={owner.pseudo} />}
       </>
