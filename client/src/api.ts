@@ -7,13 +7,13 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AiSettings, FeedItem, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip, TripComment } from './types.ts';
+import type { AiSettings, FeedItem, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, SharedOrganizer, Step, Todo, Trip, TripComment } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl' | 'companions'>;
 export type StepFields = Pick<Step, 'name' | 'lat' | 'lng' | 'arriveDate' | 'leaveDate' | 'note' | 'albumUrl'>;
 /** The trip-wide part of a trip's organizer (owner only); `budgetPlanned: null` clears the budget. */
-export type OrganizerFields = Pick<Organizer, 'currency' | 'budgetPlanned' | 'notePrivate'>;
+export type OrganizerFields = Pick<Organizer, 'currency' | 'budgetPlanned' | 'notePrivate' | 'shared'>;
 export type BookingFields = Omit<Booking, 'id'>;
 export type ExpenseFields = Omit<Expense, 'id'>;
 /** Whose album: a trip's or a step's (the photo routes live under each). */
@@ -98,6 +98,10 @@ export const api = {
   // The organizer: private, answered to the trip's owner only. Deletes go out with `keepalive`: one held for its
   // undo toast may be sent while the page is closing.
   organizer: async (tripId: number): Promise<Organizer> => (await call<{ organizer: Organizer }>('GET', `/api/trips/${tripId}/organizer`)).organizer,
+  /** What the owner of a trip one is marked on opened of its organizer; `null` when it is not opened. */
+  sharedOrganizer: async (tripId: number): Promise<SharedOrganizer | null> => {
+    try { return (await call<{ shared: SharedOrganizer }>('GET', `/api/trips/${tripId}/organizer/shared`)).shared; } catch (err) { if (err instanceof ApiError && err.status === 404) return null; throw err; }
+  },
   updateOrganizer: async (tripId: number, b: Partial<OrganizerFields>): Promise<Organizer> => (await call<{ organizer: Organizer }>('PATCH', `/api/trips/${tripId}/organizer`, b)).organizer,
   addBooking: async (tripId: number, b: Pick<BookingFields, 'title'> & Partial<BookingFields>): Promise<Booking> => (await call<{ booking: Booking }>('POST', `/api/trips/${tripId}/bookings`, b)).booking,
   updateBooking: async (id: number, b: Partial<BookingFields>): Promise<Booking> => (await call<{ booking: Booking }>('PATCH', `/api/bookings/${id}`, b)).booking,

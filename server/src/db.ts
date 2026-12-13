@@ -136,11 +136,13 @@ export function openDb(path: string): DatabaseSync {
   `);
   // Columns added after milestone 1: an existing database gains them in place.
   addColumn(db, 'trips', 'album_url', 'TEXT');
+  // The organizer opened (read-only: budget, bookings, expenses) to the members marked on the trip.
+  addColumn(db, 'trip_plans', 'shared', 'INTEGER NOT NULL DEFAULT 0');
   addColumn(db, 'steps', 'album_url', 'TEXT');
   return db;
 }
 
-function addColumn(db: DatabaseSync, table: 'trips' | 'steps', column: string, type: string): void {
+function addColumn(db: DatabaseSync, table: 'trips' | 'steps' | 'trip_plans', column: string, type: string): void {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }

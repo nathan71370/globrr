@@ -15,12 +15,16 @@ const M = msgs(
     intro: 'Budget, réservations, dépenses, choses à faire : prépare ce voyage ici, à ton rythme.',
     calendar: 'Exporter dans mon agenda (.ics)', calendarHint: 'Les dates du voyage, des étapes et des réservations, à ouvrir dans ton agenda.',
     note: 'Note privée', notePh: 'Codes, numéros utiles, idées en vrac…', onlyYou: 'toi seul la vois',
+    share: 'Ouvrir à ceux qui partent avec toi', shareHint: 'Ils lisent le budget, les réservations et les dépenses, sans pouvoir les modifier. Les choses à faire et la note restent privées.',
+    partly: 'Budget, réservations et dépenses lus par ceux du voyage ; le reste est privé',
   },
   {
     private: 'Private: only you see this tab', loading: 'Loading the organiser', failed: 'The organiser could not be loaded.', retry: 'Try again',
     intro: 'Budget, bookings, expenses, things to do: plan this trip here, at your own pace.',
     calendar: 'Export to my calendar (.ics)', calendarHint: 'The dates of the trip, its steps and its bookings, to open in your calendar.',
     note: 'Private note', notePh: 'Codes, useful numbers, loose ideas…', onlyYou: 'only you see it',
+    share: 'Open it to those who travel with you', shareHint: 'They read the budget, the bookings and the expenses, and cannot change them. The things to do and the note stay private.',
+    partly: 'Budget, bookings and expenses read by those on the trip; the rest is private',
   },
 );
 
@@ -44,7 +48,13 @@ export function Organizer({ trip }: { trip: Trip }) {
   const blank = o.budgetPlanned === null && !o.bookings.length && !o.expenses.length && !o.todos.length && !o.notePrivate.trim();
   return (
     <div className="org">
-      <p className="org-private"><Lock />{t.private}</p>
+      <p className="org-private"><Lock />{o.shared && trip.companions.length > 0 ? t.partly : t.private}</p>
+      {trip.companions.length > 0 && (
+        <label className="org-share">
+          <input type="checkbox" checked={o.shared} onChange={(e) => void appStore.getState().updateOrganizer(trip.id, { shared: e.target.checked })} />
+          <span className="org-share-text"><b>{t.share}</b><small>{t.shareHint}</small></span>
+        </label>
+      )}
       {blank && <p className="org-intro">{t.intro}</p>}
       <BudgetHeader tripId={trip.id} o={o} />
       <BookingList trip={trip} o={o} />

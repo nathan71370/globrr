@@ -73,7 +73,10 @@ export type Booking = { id: number; stepId: number | null; type: BookingType; ti
 export type Expense = { id: number; label: string; category: ExpenseCategory; amount: number; paid: boolean };
 export type Todo = { id: number; label: string; done: boolean };
 /** GET /api/trips/:id/organizer. `bookings` by start date (undated last), `expenses` in entry order, `todos` in their order. */
-export type Organizer = { tripId: number; currency: string; budgetPlanned: number | null; notePrivate: string; bookings: Booking[]; expenses: Expense[]; todos: Todo[] };
+/** `shared`: the members marked on the trip read its budget, bookings and expenses (never the todos or the private note). */
+export type Organizer = { tripId: number; currency: string; budgetPlanned: number | null; notePrivate: string; shared: boolean; bookings: Booking[]; expenses: Expense[]; todos: Todo[] };
+/** GET /api/trips/:id/organizer/shared: what a member marked on a trip reads of its organizer, once its owner opened it. */
+export type SharedOrganizer = Pick<Organizer, 'tripId' | 'currency' | 'budgetPlanned' | 'bookings' | 'expenses'>;
 
 // AI ideas: destinations suggested by the member's own AI service. The key itself never leaves the server.
 export type AiProvider = 'anthropic' | 'openai';

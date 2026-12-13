@@ -7,7 +7,7 @@ import { viewerOf } from './auth.ts';
 import { BOOKING_TYPES, EXPENSE_CATEGORIES, MAX_AMOUNT, convertMinor } from './budget.ts';
 import { m, type Msg } from './i18n.ts';
 import { atomically, bad, checkRange, date, guard, has, id, notFound, text } from './trips.ts';
-import type { Booking, BookingType, Expense, ExpenseCategory, Organizer, Todo } from './types.ts';
+import type { Booking, BookingType, Expense, ExpenseCategory, Organizer, SharedOrganizer, Todo } from './types.ts';
 
 type Row = Record<string, any>;
 const MAX_PRIVATE_NOTE = 5000;
@@ -30,6 +30,7 @@ export function organizerOf(db: DatabaseSync, tripId: number): Organizer {
     currency: plan?.currency ?? 'EUR',
     budgetPlanned: plan?.budget_planned ?? null,
     notePrivate: plan?.note_private ?? '',
+    shared: !!plan?.shared,
     bookings: bookingsOf(db, tripId),
     expenses: (db.prepare('SELECT * FROM expenses WHERE trip_id = ? ORDER BY id').all(tripId) as Row[]).map(expenseOf),
     todos: todosOf(db, tripId),
@@ -103,7 +104,7 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
   };
 
   // Private answers: never kept by a browser or a proxy, whatever their status.
-  const PRIVATE = /^\/api\/(?:trips\/[^/]+\/(?:organizer|bookings|expenses|todos)(?:\/order)?|bookings\/[^/]+|expenses\/[^/]+|todos\/[^/]+)$/;
+  const PRIVATE = /^\/api\/(?:trips\/[^/]+\/(?:organizer(?:\/shared)?|bookings|expenses|todos)(?:\/order)?|bookings\/[^/]+|expenses\/[^/]+|todos\/[^/]+)$/;
   app.use('/api/*', async (c, next) => {
     await next();
     if (PRIVATE.test(c.req.path)) c.res.headers.set('Cache-Control', 'private, no-store');
@@ -112,6 +113,17 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
   app.get('/api/trips/:id/organizer', (c) => {
     const tid = ownTrip(c);
     return tid === null ? notFound(c) : c.json({ organizer: organizerOf(db, tid) });
+  });
+
+  // The organizer opened by its owner to the members marked on the trip: budget, bookings and expenses, read-only.
+  // Anyone else, or a trip not opened, gets the same 404 as for a trip that does not exist.
+  app.get('/api/trips/:id/organizer/shared', (c) => {
+    const tid = id(c.req.param('id') ?? '');
+    const on = db.prepare('SELECT 1 FROM trip_members tm JOIN trip_plans p ON p.trip_id = tm.trip_id WHERE tm.trip_id = ? AND tm.user_id = ? AND p.shared = 1').get(tid, me(c));
+    if (!on) return notFound(c);
+    const o = organizerOf(db, tid);
+    const shared: SharedOrganizer = { tripId: tid, currency: o.currency, budgetPlanned: o.budgetPlanned, bookings: o.bookings, expenses: o.expenses };
+    return c.json({ shared });
   });
 
   // Every write reads its body first, then the current row: nothing it decides on is older than the request it answers.
@@ -129,13 +141,14 @@ export function registerOrganizer(app: Hono, ctx: Ctx): void {
       if (out > MAX_AMOUNT) bad(m('Un montant devient trop grand dans cette devise.', 'An amount becomes too large in this currency.'));
       return out;
     };
+    const shared = has(b, 'shared') ? flag(b.shared) : cur.shared;
     const budget = has(b, 'budgetPlanned') ? nullableAmount(b.budgetPlanned, BUDGET) : cur.budgetPlanned === null ? null : rescale(cur.budgetPlanned);
     const prices = cur.bookings.filter((x) => x.price !== null).map((x) => [rescale(x.price!), x.id]);
     const spent = cur.expenses.map((x) => [rescale(x.amount), x.id]);
     atomically(db, () => {
-      db.prepare(`INSERT INTO trip_plans (trip_id, currency, budget_planned, note_private) VALUES (?, ?, ?, ?)
-        ON CONFLICT (trip_id) DO UPDATE SET currency = excluded.currency, budget_planned = excluded.budget_planned, note_private = excluded.note_private`)
-        .run(tid, nextCurrency, budget, notePrivate);
+      db.prepare(`INSERT INTO trip_plans (trip_id, currency, budget_planned, note_private, shared) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (trip_id) DO UPDATE SET currency = excluded.currency, budget_planned = excluded.budget_planned, note_private = excluded.note_private, shared = excluded.shared`)
+        .run(tid, nextCurrency, budget, notePrivate, shared ? 1 : 0);
       if (nextCurrency === cur.currency) return;
       const price = db.prepare('UPDATE bookings SET price = ? WHERE id = ?');
       for (const [v, x] of prices) price.run(v, x);

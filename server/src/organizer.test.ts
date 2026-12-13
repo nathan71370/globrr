@@ -21,7 +21,7 @@ test('a new trip has an empty organizer in euros', async () => {
   const { id } = await trip(r);
   const res = await r.get(`/api/trips/${id}/organizer`);
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { organizer: { tripId: id, currency: 'EUR', budgetPlanned: null, notePrivate: '', bookings: [], expenses: [], todos: [] } });
+  assert.deepEqual(res.body, { organizer: { tripId: id, currency: 'EUR', budgetPlanned: null, notePrivate: '', shared: false, bookings: [], expenses: [], todos: [] } });
 });
 
 test('organizer PATCH: currency, budget, private note; only what is sent changes', async () => {
@@ -293,4 +293,45 @@ test('a milestone-2 database with rows upgrades in place, twice without harm', a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the owner opens the organizer to the members marked on the trip: budget, bookings and expenses, read-only', async () => {
+  const r = rig();
+  const id = (await r.post('/api/trips', { title: 'Japan' })).body.trip.id;
+  await r.patch(`/api/trips/${id}`, { companions: [2] });
+  await r.patch(`/api/trips/${id}/organizer`, { budgetPlanned: 200000, notePrivate: 'door code 4242' });
+  const booking = (await r.post(`/api/trips/${id}/bookings`, { title: 'Ryokan', type: 'lodging', price: 30000, note: 'late check-in' })).body.booking.id;
+  await r.post(`/api/trips/${id}/expenses`, { label: 'Rail pass', category: 'transport', amount: 25000 });
+  await r.post(`/api/trips/${id}/todos`, { label: 'Renew passport' });
+  // not opened: nothing for anyone
+  r.as(2, 'Bob');
+  assert.equal((await r.get(`/api/trips/${id}/organizer/shared`)).status, 404);
+  r.as(1);
+  for (const bad of ['yes', 1, null]) assert.equal((await r.patch(`/api/trips/${id}/organizer`, { shared: bad })).status, 400);
+  assert.equal((await r.patch(`/api/trips/${id}/organizer`, { shared: true })).body.organizer.shared, true);
+  assert.equal((await r.patch(`/api/trips/${id}/organizer`, { currency: 'USD' })).body.organizer.shared, true);   // kept by other edits
+  assert.equal((await r.get(`/api/trips/${id}/organizer/shared`)).status, 404);   // the owner has the whole organizer instead
+  r.as(2, 'Bob');
+  const res = await r.get(`/api/trips/${id}/organizer/shared`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(Object.keys(res.body.shared).sort(), ['bookings', 'budgetPlanned', 'currency', 'expenses', 'tripId']);
+  assert.deepEqual([res.body.shared.currency, res.body.shared.budgetPlanned, res.body.shared.bookings.map((b: any) => b.title), res.body.shared.expenses.map((e: any) => e.label)], ['USD', 200000, ['Ryokan'], ['Rail pass']]);
+  assert.ok(!JSON.stringify(res.body).includes('4242') && !JSON.stringify(res.body).includes('passport'));
+  // reading is all: the owner's routes stay closed
+  for (const x of [await r.get(`/api/trips/${id}/organizer`), await r.patch(`/api/trips/${id}/organizer`, { shared: false }), await r.post(`/api/trips/${id}/bookings`, { title: 'X' }), await r.patch(`/api/bookings/${booking}`, { paid: true }), await r.del(`/api/bookings/${booking}`)])
+    assert.equal(x.status, 404);
+  // a member who is not on the trip reads nothing
+  r.as(3, 'Alice');
+  assert.equal((await r.get(`/api/trips/${id}/organizer/shared`)).status, 404);
+  // closed again, or taken off the trip: nothing any more
+  r.as(1);
+  await r.patch(`/api/trips/${id}/organizer`, { shared: false });
+  r.as(2, 'Bob');
+  assert.equal((await r.get(`/api/trips/${id}/organizer/shared`)).status, 404);
+  r.as(1);
+  await r.patch(`/api/trips/${id}/organizer`, { shared: true });
+  await r.patch(`/api/trips/${id}`, { companions: [] });
+  r.as(2, 'Bob');
+  assert.equal((await r.get(`/api/trips/${id}/organizer/shared`)).status, 404);
 });

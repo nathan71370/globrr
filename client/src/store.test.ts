@@ -660,7 +660,7 @@ describe('organizer', () => {
   type Org = import('./types.ts').Organizer;
   type Todo = import('./types.ts').Todo;
   const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
-  const org = (over: Partial<Org> = {}): Org => ({ tripId: 1, currency: 'EUR', budgetPlanned: 100000, notePrivate: '', bookings: [], expenses: [], todos: [], ...over });
+  const org = (over: Partial<Org> = {}): Org => ({ tripId: 1, currency: 'EUR', budgetPlanned: 100000, notePrivate: '', shared: false, bookings: [], expenses: [], todos: [], ...over });
   const todo = (id: number, done = false): Todo => ({ id, label: `T${id}`, done });
   const tick = () => new Promise((r) => setTimeout(r, 0));
   const shown = (s: ReturnType<typeof createAppStore>, tripId = 1) => selectOrganizer(tripId)(s.getState())?.organizer ?? null;

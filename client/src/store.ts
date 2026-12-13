@@ -540,7 +540,7 @@ export function createAppStore(deps: Partial<Deps> = {}, opts: { now?: () => num
         const entry = stage(tripId, (o) => ({ ...(patch.currency ? withCurrency(o, patch.currency) : o), ...patch }));
         if (!entry) return Promise.resolve(false);
         return sendOrg(tripId, entry, () => d.updateOrganizer(tripId, patch),
-          (o, a) => ({ ...withCurrency(o, a.currency), budgetPlanned: a.budgetPlanned, notePrivate: a.notePrivate }));
+          (o, a) => ({ ...withCurrency(o, a.currency), budgetPlanned: a.budgetPlanned, notePrivate: a.notePrivate, shared: a.shared }));
       },
       addBooking: (tripId, b) => addItem<'bookings', Booking>(tripId, 'bookings',
         { stepId: null, type: 'other', url: null, startDate: null, endDate: null, price: null, paid: false, note: '', ...b }, () => d.addBooking(tripId, b)),

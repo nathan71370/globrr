@@ -243,3 +243,16 @@
 /* calendar export */
 .org-calendar { display: grid; gap: 6px; justify-items: start; font-size: 13px; }
 .org-calendar .btn { display: inline-flex; align-items: center; gap: 7px; }
+
+/* ---- the organizer read by those who were marked on the trip ---- */
+.org-shared .org-private { margin-bottom: 0; }
+.shared-list { display: grid; }
+.shared-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.shared-row + .shared-row { box-shadow: 0 -1px 0 var(--line); }
+.shared-main { display: grid; flex: 1; min-width: 0; }
+.shared-note { color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.org-share { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.org-share input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ink); }
+.org-share-text { display: grid; gap: 2px; }
+.org-share-text b { font-weight: 600; }
+.org-share-text small { color: var(--muted); font-size: 13px; }

@@ -2,11 +2,12 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { count, dateRange } from '../format.ts';
 import { msgs, useT } from '../i18n.ts';
 import { haversineKm } from '../../../server/src/geo.ts';
-import type { Step, Trip, TripState } from '../types.ts';
+import type { SharedOrganizer as Shared, Step, Trip, TripState } from '../types.ts';
+import { api } from '../api.ts';
 import { albumBadge, showsPhotos } from '../photos.ts';
 import { appStore, useMe } from '../store.ts';
 import { Lock } from '../components/organizer/bits.tsx';
-import { CompanionsLine, companionTexts } from '../components/Companions.tsx';
+import { CompanionsLine, companionTexts, usePeople } from '../components/Companions.tsx';
 import { Comments } from '../components/Comments.tsx';
 import { AlbumLink, StepPhotos, TripPhotos, useAlbumCount } from './Photos.tsx';
 import { editorFocus } from './TripEditor.tsx';
@@ -35,6 +36,7 @@ type View = 'steps' | 'photos' | 'organizer';
 // The Organisation tab is its owner's alone: its code is fetched apart, when one's own trip opens.
 const loadOrganizerTab = () => import('./Organizer.tsx');
 const Organizer = lazy(() => loadOrganizerTab().then((m) => ({ default: m.Organizer })));
+const SharedOrganizer = lazy(() => import('./SharedOrganizer.tsx').then((m) => ({ default: m.SharedOrganizer })));
 const Waiting = () => <div className="org-wait" aria-busy="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></div>;
 
 /**
@@ -50,7 +52,18 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
   const tc = useT(companionTexts);
   const provider = trip.albumUrl ? albumBadge(trip.albumUrl) : null;
   const gallery = trip.albumUrl && showsPhotos(provider === 'invalid' ? null : provider) ? trip.albumUrl : null;
-  const views: View[] = ['steps', ...(gallery ? ['photos' as const] : []), ...(own ? ['organizer' as const] : [])];
+  // Someone else's trip on one's own globe (one was marked on it): its organizer, if its owner opened it.
+  const [shared, setShared] = useState<Shared | null>(null);
+  const people = usePeople();
+  const mayBeShared = !own && !!onLeave;
+  useEffect(() => {
+    setShared(null);
+    if (!mayBeShared) return;
+    let on = true;
+    api.sharedOrganizer(trip.id).then((o) => { if (on) setShared(o); }).catch(() => {});
+    return () => { on = false; };
+  }, [trip.id, mayBeShared]);
+  const views: View[] = ['steps', ...(gallery ? ['photos' as const] : []), ...(own || shared ? ['organizer' as const] : [])];
   const [view, setView] = useState<View>('steps');
   const shown: View = views.includes(view) ? view : 'steps';
   const photoCount = useAlbumCount('trips', trip.id, gallery);
@@ -123,8 +136,8 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
           }}>
           {views.map((v) => (
             <button key={v} type="button" role="tab" id={`tab-${v}`} data-view={v} aria-selected={shown === v} aria-controls="trip-view" tabIndex={shown === v ? 0 : -1} onClick={() => choose(v)}
-              aria-label={v === 'organizer' ? t.organizerPrivate : undefined}>
-              {v === 'steps' ? t.stepsTab : v === 'photos' ? t.photosTab : <><Lock size={12} />{t.organizerTab}</>}
+              aria-label={v === 'organizer' && own ? t.organizerPrivate : undefined}>
+              {v === 'steps' ? t.stepsTab : v === 'photos' ? t.photosTab : <>{own && <Lock size={12} />}{t.organizerTab}</>}
               {v === 'steps' ? trip.steps.length > 0 && <span className="count">{trip.steps.length}</span> : v === 'photos' && photoCount !== null && <span className="count">{count(photoCount)}</span>}
             </button>
           ))}
@@ -133,6 +146,10 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
       {shown === 'organizer' && own ? (
         <div id="trip-view" role="tabpanel" aria-labelledby="tab-organizer" className="trip-view">
           <Suspense fallback={<Waiting />}><Organizer key={trip.id} trip={trip} /></Suspense>
+        </div>
+      ) : shown === 'organizer' && shared ? (
+        <div id="trip-view" role="tabpanel" aria-labelledby="tab-organizer" className="trip-view">
+          <Suspense fallback={<Waiting />}><SharedOrganizer trip={trip} o={shared} owner={people?.find((p) => p.userId === trip.userId)} /></Suspense>
         </div>
       ) : shown === 'photos' && gallery ? (
         <div id="trip-view" role="tabpanel" aria-labelledby="tab-photos" className="trip-view">
