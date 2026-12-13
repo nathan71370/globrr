@@ -38,12 +38,16 @@ const NAMES_AT_ONCE = 60;
  */
 export async function addFileSteps(tripId: number, steps: FileStep[], lang: Lang): Promise<number> {
   const names = new Map<number, string>();
-  const unnamed = steps.map((s, i) => ({ s, i })).filter((x) => !x.s.name);
-  for (let at = 0; at < unnamed.length; at += NAMES_AT_ONCE) {
-    const part = unnamed.slice(at, at + NAMES_AT_ONCE);
-    const found = await api.placeNames(part.map(({ s }) => ({ lat: s.lat, lng: s.lng }))).catch(() => []);
-    part.forEach(({ i }, k) => { if (found[k]) names.set(i, found[k]!); });
+  // one question per place: a place come back to takes the same name each time
+  const at = (s: FileStep) => `${s.lat},${s.lng}`;
+  const places = [...new Map(steps.filter((s) => !s.name).map((s) => [at(s), s])).values()];
+  const byPlace = new Map<string, string>();
+  for (let from = 0; from < places.length; from += NAMES_AT_ONCE) {
+    const part = places.slice(from, from + NAMES_AT_ONCE);
+    const found = await api.placeNames(part.map((s) => ({ lat: s.lat, lng: s.lng }))).catch(() => []);
+    part.forEach((s, k) => { if (found[k]) byPlace.set(at(s), found[k]!); });
   }
+  steps.forEach((s, i) => { const name = s.name ? undefined : byPlace.get(at(s)); if (name) names.set(i, name); });
   let added = 0;
   for (const [i, s] of steps.entries()) {
     const trip = await appStore.getState().addStep(tripId, { name: s.name ?? names.get(i) ?? stepName(i, lang), lat: s.lat, lng: s.lng, ...(s.arriveDate ? { arriveDate: s.arriveDate, leaveDate: s.leaveDate ?? s.arriveDate } : {}) });

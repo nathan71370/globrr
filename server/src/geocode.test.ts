@@ -159,3 +159,12 @@ test('route: names in the order asked, null where upstream fails; bounds and lim
   assert.equal((await r.post('/api/geocode/names', { points: [{ lat: 2, lng: 2 }] })).status, 200);
   assert.equal((await rig({}).post('/api/geocode/names', { points: [{ lat: 2, lng: 2 }] })).status, 503);
 });
+
+test('naming: one request for a position asked twice at once, one more try after a failure, no administrative suffix', async () => {
+  let calls = 0;
+  const n = photonNamer({ baseUrl: 'https://p.test', retryMs: 1, fetch: (async () => { calls++; if (calls === 1) return new Response('busy', { status: 429 }); return Response.json({ features: [{ properties: { name: 'Coastal Road', osm_key: 'highway', city: 'Grand Baie VCA, West' } }] }); }) as any });
+  assert.deepEqual(await Promise.all([n(-20.012, 57.571, 'fr'), n(-20.013, 57.572, 'fr')]), ['Grand Baie', 'Grand Baie']);
+  assert.equal(calls, 2);
+  const down = photonNamer({ baseUrl: 'https://p.test', retryMs: 1, fetch: (async () => new Response('', { status: 502 })) as any });
+  await assert.rejects(down(1, 1, 'fr'), /photon answered 502/);
+});

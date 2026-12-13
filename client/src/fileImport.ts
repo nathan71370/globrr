@@ -26,6 +26,8 @@ export const MAX_FILE_STEPS = 50;
 export const MAX_FILE_BYTES = 80 * 1024 * 1024;
 const STAY_KM = 25;
 const STAY_MS = 2 * 3600_000;
+/** Unnamed stays of one trip this close are the same place, come back to. */
+const SAME_PLACE_KM = 5;
 const MAX_NAME = 120;
 
 const ok = (lat: number, lng: number) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
@@ -225,13 +227,17 @@ function legBetween(moves: Move[], from: number, to: number): Pick<FileStep, 'tr
 function stepsOfStays(stays: Stay[], km: number, moves: Move[] = [], keep: (stays: Stay[]) => Stay[] = (s) => s): FileStep[] {
   stays = keep(merge(stays, km));
   while (stays.length > MAX_FILE_STEPS) { km = Math.max(km, STAY_KM / 2) * 2; stays = merge(stays, km); }
-  return stays.map((s, i) => {
+  const steps: FileStep[] = [];
+  stays.forEach((s, i) => {
     const arriveDate = dayOf(s.start);
     const leaveDate = dayOf(s.end ?? s.start);
     const prev = stays[i - 1];
     const leg = prev && prev.start !== null && s.start !== null && moves.length ? legBetween(moves, prev.end ?? prev.start, s.start) : {};
-    return { name: s.name, lat: Math.round(s.lat * 1e5) / 1e5, lng: Math.round(s.lng * 1e5) / 1e5, arriveDate, leaveDate, ...leg };
+    // back where one already stayed (the hotel between two outings): the very same point, not one a street away
+    const before = s.name ? undefined : steps.find((x) => !x.name && haversineKm(x, s) <= SAME_PLACE_KM);
+    steps.push({ name: s.name, lat: before?.lat ?? Math.round(s.lat * 1e5) / 1e5, lng: before?.lng ?? Math.round(s.lng * 1e5) / 1e5, arriveDate, leaveDate, ...leg });
   });
+  return steps;
 }
 
 /**

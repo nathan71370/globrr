@@ -164,6 +164,14 @@ describe('stopovers and means of transport of a Timeline', () => {
     expect([trip.start, trip.end, trip.days]).toEqual(['2025-02-02', '2025-02-14', 13]);
     expect(trip.steps.map((s) => [s.lat, s.arriveDate, s.transport ?? null, s.transportMinutes ?? null])).toEqual([[-20.16, '2025-02-02', null, null], [-20.45, '2025-02-08', 'car', 90]]);
   });
+  test('a place come back to between outings is the very same point each time', () => {
+    const back = parseFile(JSON.stringify({ semanticSegments: [
+      visit(-20.0105, 57.5712, '2025-02-02T16:00:00Z', '2025-02-04T08:00:00Z'), // the hotel
+      visit(-20.28, 57.37, '2025-02-04T10:00:00Z', '2025-02-04T16:00:00Z'), // a day out, 35 km away
+      visit(-20.0122, 57.5741, '2025-02-04T18:00:00Z', '2025-02-06T08:00:00Z'), // the hotel again, read a street away
+    ] }))!;
+    expect(tripsFrom(back, [PARIS])[0].steps.map((s) => [s.lat, s.lng])).toEqual([[-20.0105, 57.5712], [-20.28, 57.37], [-20.0105, 57.5712]]);
+  });
   test('a short stay is kept when it is the whole trip, or close to the stay before or after', () => {
     const day = parseFile(JSON.stringify({ semanticSegments: [visit(48.85, 2.35, '2025-01-01T08:00:00Z', '2025-02-01T06:00:00Z'), visit(41.9, 12.5, '2025-02-01T10:00:00Z', '2025-02-01T18:00:00Z'), visit(48.85, 2.35, '2025-02-01T22:00:00Z', '2025-02-05T06:00:00Z')] }))!;
     expect(tripsFrom(day, [PARIS]).map((t) => t.steps.length)).toEqual([1]);

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { haversineKm } from '../../../server/src/geo.ts';
 import { nameOf, useCountryList } from '../countries.ts';
 import { placeName, stepBounds } from '../editing.ts';
 import { dateRange } from '../format.ts';
@@ -30,6 +31,9 @@ const M = msgs(
     noDates: 'No dates', change: 'Change the place', changePh: 'Search the right place', changeHint: 'The step takes the name and position of the place chosen; its dates, note and photos stay.',
   },
 );
+
+/** A place chosen by the search this close to a step of the same name is that step's place. */
+const SAME_NAME_KM = 50;
 
 export const Grip = () => (
   <svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true">
@@ -101,7 +105,12 @@ export function StepList({ trip, openId, onOpen, renameId, onRenamed, movingId, 
                   <div className="edit-step-place">
                     <span className="field-label">{t.change}</span>
                     <PlaceSearch label={t.change} placeholder={t.changePh} onFallback={() => onMoveOnMap(s)}
-                      onChoose={(p) => { void updateStep(trip.id, s.id, { name: placeName(p.name), lat: p.lat, lng: p.lng }).then((ok) => { if (ok) onMoved?.(); }); }} />
+                      onChoose={(p) => {
+                        const name = placeName(p.name);
+                        // the place of another step of the trip (the hotel one comes back to): the very same point, not the search's
+                        const same = steps.find((x) => x.id !== s.id && x.name.trim().toLowerCase() === name.toLowerCase() && haversineKm(x, p) <= SAME_NAME_KM);
+                        void updateStep(trip.id, s.id, { name, lat: same?.lat ?? p.lat, lng: same?.lng ?? p.lng }).then((ok) => { if (ok) onMoved?.(); });
+                      }} />
                     <small className="muted">{t.changeHint}</small>
                   </div>
                   <div className="date-pair">

@@ -75,31 +75,46 @@ const coarse = (deg: number) => Math.round(deg * 100) / 100 || 0;
  * The town a position is in, through a Photon server's reverse search. Only the position, rounded to about a
  * kilometre, and the language are sent upstream.
  */
-export function photonNamer(opts: { baseUrl: string; fetch?: typeof fetch; now?: () => number }): PlaceNamer {
+export function photonNamer(opts: { baseUrl: string; fetch?: typeof fetch; now?: () => number; retryMs?: number }): PlaceNamer {
   const { baseUrl, fetch: doFetch = fetch, now = () => Date.now() } = opts;
+  const { retryMs = 500 } = opts;
   const cache = new Map<string, { at: number; name: string | null }>();
-  return async (lat, lng, lang) => {
-    const la = coarse(lat), lo = coarse(lng);
-    const key = `${lang}\n${la},${lo}`;
-    const hit = cache.get(key);
-    if (hit && now() - hit.at < CACHE_TTL_MS) return hit.name;
-    cache.delete(key);
+  /** the positions being asked: the same one asked twice at once is one request */
+  const asking = new Map<string, Promise<string | null>>();
+  const ask = async (la: number, lo: number, lang: string): Promise<string | null> => {
     const res = await doFetch(`${baseUrl.replace(/\/+$/, '')}/reverse?lat=${la}&lon=${lo}&lang=${lang}&limit=1`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw new Error(`photon answered ${res.status}`);
     const data: any = await res.json();
     const p = data?.features?.[0]?.properties ?? {};
     // the nearest thing is often a street or a house: its town is what names a step
-    const name = (str(p.city) || (str(p.osm_key) === 'place' ? str(p.name) : '') || str(p.county) || str(p.state) || str(p.country)).slice(0, 120) || null;
-    cache.set(key, { at: now(), name });
-    while (cache.size > CACHE_MAX * 4) cache.delete(cache.keys().next().value!);
-    return name;
+    const town = str(p.city) || (str(p.osm_key) === 'place' ? str(p.name) : '') || str(p.county) || str(p.state) || str(p.country);
+    // an administrative suffix is not part of a town's name (« Grand Baie VCA, West »: a village council area)
+    return town.replace(/\s+VCA\b.*$/, '').slice(0, 120) || null;
+  };
+  return (lat, lng, lang) => {
+    const la = coarse(lat), lo = coarse(lng);
+    const key = `${lang}\n${la},${lo}`;
+    const hit = cache.get(key);
+    if (hit && now() - hit.at < CACHE_TTL_MS) return Promise.resolve(hit.name);
+    cache.delete(key);
+    let going = asking.get(key);
+    if (!going) {
+      // a public server turns a burst away now and then: one more try, a moment later
+      going = ask(la, lo, lang).catch(() => new Promise((r) => setTimeout(r, retryMs)).then(() => ask(la, lo, lang))).then((name) => {
+        cache.set(key, { at: now(), name });
+        while (cache.size > CACHE_MAX * 4) cache.delete(cache.keys().next().value!);
+        return name;
+      }).finally(() => asking.delete(key));
+      asking.set(key, going);
+    }
+    return going;
   };
 }
 
 /** Positions named in one request, and by one member in a minute. */
 const NAMES_MAX = 60;
 const NAMES_PER_MINUTE = 300;
-const NAMES_AT_ONCE = 4;
+const NAMES_AT_ONCE = 2;
 
 export function registerGeocode(app: Hono, ctx: Ctx): void {
   /** request times of each member over the last minute */
