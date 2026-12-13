@@ -10,6 +10,7 @@ import { appStore, selectTrips, selectTripsFailed, useApp, useMe } from '../stor
 import type { MemberSummary, Step, Trip } from '../types.ts';
 import { statsOf } from '../../../server/src/stats.ts';
 import { recapYears } from '../recap.ts';
+import { REPLAY_END_MS, REPLAY_STEP_MS, replayTrips, replayZoom } from '../replay.ts';
 import { NewTrip } from './NewTrip.tsx';
 import { TripEditor, type Placing } from './TripEditor.tsx';
 import { TripPanel } from './TripPanel.tsx';
@@ -166,6 +167,21 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     setRaisePhotos(0);
     if (selectedId !== null) setFocus({ tripId: selectedId });
   }, [selectedId]);
+  // Replaying the open trip: how many of its steps the globe has drawn so far (null: not replaying).
+  const [replay, setReplay] = useState<number | null>(null);
+  useEffect(() => { setReplay(null); }, [selectedId, route.name]);
+  useEffect(() => {
+    if (replay === null || !selected) return;
+    const s = selected.steps[replay - 1];
+    if (!s) { setReplay(null); return; }
+    setStep({ tripId: selected.id, id: s.id });
+    setFocus({ lat: s.lat, lng: s.lng, zoom: replayZoom(selected.steps[replay - 2], s) });
+    const last = replay >= selected.steps.length;
+    // after the last step, the whole trip again
+    const timer = setTimeout(() => { if (last) { setReplay(null); setFocus({ tripId: selected.id }); } else setReplay(replay + 1); }, last ? REPLAY_END_MS : REPLAY_STEP_MS);
+    return () => clearTimeout(timer);
+  }, [replay, selected?.id]);
+  const shownTrips = useMemo(() => (trips && replay !== null && selectedId !== null ? replayTrips(trips, selectedId, replay) : trips), [trips, replay, selectedId]);
   // Leaving the editor (or switching trips) ends placing.
   useEffect(() => { setPlacing(null); }, [selectedId, route.name]);
 
@@ -193,7 +209,8 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     body = editing
       ? <TripEditor trip={editing} placing={placing} onPlacing={setPlacing} onShowTrip={() => setFocus({ tripId: editing.id })} openId={openId} onOpen={openStep} renameId={renameId} onRenamed={() => setRenameId(null)} />
       : selected
-        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onRaise={() => setRaisePhotos((n) => n + 1)} backHref={owner ? base : '#/'} globeOf={owner?.userId ?? me.userId}
+        ? <TripPanel trip={selected} stepId={step?.tripId === selected.id ? step.id : null} onStep={(s) => showStep(selected.id, s)} onRaise={() => setRaisePhotos((n) => n + 1)}
+            replaying={replay !== null} onReplay={() => { if (replay !== null) { setReplay(null); setFocus({ tripId: selected.id }); } else setReplay(1); }} backHref={owner ? base : '#/'} globeOf={owner?.userId ?? me.userId}
             onLeave={!owner && selected.userId !== me.userId ? () => { replace('#/'); void appStore.getState().leaveTrip(selected.id); } : undefined}
             own={!owner && selected.userId === me.userId}
             onCopy={owner ? async () => { const made = await appStore.getState().copyTrip(selected.id); if (made) go(`#/trip/${made.id}/edit`); } : undefined}
@@ -234,7 +251,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   }
 
   // On a phone the editor needs room: the sheet rises for it, and lowers while a step is being placed on the globe.
-  const lowerKey = `${selectedId}:${placing ? 'placing' : ''}`;
+  const lowerKey = `${selectedId}:${placing ? 'placing' : ''}:${replay !== null ? 'replay' : ''}`;
   const raiseKey = (editing || creating) && !placing ? `${route.name}:${selectedId}` : raisePhotos ? `photos:${raisePhotos}` : null;
 
   return (
@@ -242,7 +259,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
       {!owner && route.name === 'home' && <a className="btn draw-fab" href="#/draw" title={t.drawLabel}><DieIcon />{t.draw}</a>}
       <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? (owner ? t.globeOf(owner.pseudo) : t.panel)}>{body}</Sheet>
       <GlobeView
-        owner={ownerId} trips={trips} selectedId={selectedId ?? hovered} focus={focus} wished={wished}
+        owner={ownerId} trips={shownTrips} selectedId={selectedId ?? hovered} focus={focus} wished={wished}
         onPick={placing && editing ? pick : undefined}
         onSelectTrip={(id) => go(`${base}/trip/${id}`)}
         onSelectStep={(tripId, id) => {

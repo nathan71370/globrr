@@ -18,14 +18,14 @@ const M = msgs(
     back: 'Tous les voyages', edit: 'Modifier', noDates: 'Dates à venir', noSteps: 'Pas encore d’étape.',
     steps: (n: number) => (n > 1 ? `${n} étapes` : `${n} étape`), km: (n: string) => `${n} km`,
     done: 'Fait', ongoing: 'En cours', planned: 'Prévu', route: 'Parcours',
-    copy: 'Copier l’itinéraire', copying: 'Copie…',
+    copy: 'Copier l’itinéraire', copying: 'Copie…', replay: 'Rejouer', stop: 'Arrêter', replayLabel: 'Rejouer le voyage étape par étape sur le globe', stopLabel: 'Arrêter l’animation',
     views: 'Vues du voyage', stepsTab: 'Étapes', photosTab: 'Photos', organizerTab: 'Organisation', organizerPrivate: 'Organisation, privée',
   },
   {
     back: 'All trips', edit: 'Edit', noDates: 'Dates to come', noSteps: 'No steps yet.',
     steps: (n) => (n === 1 ? '1 step' : `${n} steps`), km: (n) => `${n} km`,
     done: 'Done', ongoing: 'Under way', planned: 'Planned', route: 'Route',
-    copy: 'Copy the itinerary', copying: 'Copying…',
+    copy: 'Copy the itinerary', copying: 'Copying…', replay: 'Replay', stop: 'Stop', replayLabel: 'Replay the trip step by step on the globe', stopLabel: 'Stop the replay',
     views: 'Views of the trip', stepsTab: 'Steps', photosTab: 'Photos', organizerTab: 'Organisation', organizerPrivate: 'Organisation, private',
   },
 );
@@ -47,7 +47,7 @@ const Waiting = () => <div className="org-wait" aria-busy="true"><span className
  * into one's own trips to prepare the next one (resolves once done). `globeOf`: whose globe the trip is seen on;
  * `onLeave`: the trip is someone else's, shown on one's own globe because one was on it, and can be taken off it.
  */
-export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRaise, globeOf, own = false, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onCopy?(): Promise<void>; onLeave?(): void; onRaise?(): void; globeOf: number; own?: boolean; backHref?: string }) {
+export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRaise, onReplay, replaying = false, globeOf, own = false, backHref = '#/' }: { trip: Trip; onReplay?(): void; replaying?: boolean; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onCopy?(): Promise<void>; onLeave?(): void; onRaise?(): void; globeOf: number; own?: boolean; backHref?: string }) {
   const t = useT(M);
   const me = useMe();
   const tc = useT(companionTexts);
@@ -101,16 +101,25 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
   useEffect(() => { if (stepId !== null) setView('steps'); }, [stepId]);
   useEffect(() => {
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (stepId !== null) list.current?.querySelector(`[data-step="${stepId}"]`)?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    // not during a replay: the panel stays put, its Stop button in reach
+    if (stepId !== null && !replaying) list.current?.querySelector(`[data-step="${stepId}"]`)?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
   }, [stepId, shown]);
 
   return (
     <article className="trip" aria-labelledby="trip-title">
       <div className="trip-bar">
         <a className="back" href={backHref}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t.back}</a>
+        <span className="trip-bar-tools">
+        {onReplay && trip.steps.length > 1 && (
+          <button type="button" className="btn btn-quiet btn-small trip-replay" aria-pressed={replaying} aria-label={replaying ? t.stopLabel : t.replayLabel} onClick={onReplay}>
+            <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">{replaying ? <rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor" /> : <path d="M3 1.6v8.8L10.4 6 3 1.6Z" fill="currentColor" />}</svg>
+            {replaying ? t.stop : t.replay}
+          </button>
+        )}
         {onEdit && <button ref={edit} type="button" className="btn btn-quiet btn-small" onClick={onEdit}>{t.edit}</button>}
         {onLeave && <button type="button" className="btn btn-quiet btn-small" onClick={onLeave}>{tc.leave}</button>}
         {onCopy && trip.steps.length > 0 && <button type="button" className="btn btn-quiet btn-small" disabled={copying} onClick={() => void copy()}>{copying ? t.copying : t.copy}</button>}
+        </span>
       </div>
       <header className="trip-head">
         <span className="sticker" data-state={trip.state}>{state[trip.state]}</span>

@@ -21,6 +21,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 
 - **Trips made of steps**: place a step by searching for a place or by tapping the globe, drag to reorder, add dates and notes. The country of each step is found for you.
 - **A 3D globe**: routes follow the shortest path, even across the Pacific, and the trip you open is highlighted.
+- **Replay**: watch a trip being drawn again on the globe, one step after the other.
 - **Getting from step to step**: say how you travelled between two steps (plane, train, car, bus, boat, on foot) and how long it took. Legs by car or bus are drawn along the real road.
 - **Done, ongoing, planned**: decided by the dates; a trip without dates is simply a plan.
 - **Photos**: put an album link on a trip or a step. Immich shared links and iCloud shared albums (public website) show their photos right in Globrr; Google Photos and any other link open the album. Globrr stores no photo.
