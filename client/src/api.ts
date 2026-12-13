@@ -7,7 +7,7 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AiSettings, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
+import type { AiSettings, FeedItem, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl' | 'companions'>;
@@ -65,6 +65,8 @@ export const api = {
   members: async (): Promise<MemberEntry[]> => (await call<{ members: MemberEntry[] }>('GET', '/api/members')).members,
   /** Everyone in the app, oneself included (the members screen only lists those with a trip). */
   people: async (): Promise<MemberSummary[]> => (await call<{ people: MemberSummary[] }>('GET', '/api/people')).people,
+  /** What the other members added lately (trips, wishes), newest first. */
+  feed: async (): Promise<FeedItem[]> => (await call<{ feed: FeedItem[] }>('GET', '/api/feed')).feed,
   /** Takes a trip one was marked on off one's own globe. */
   leaveTrip: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/trips/${id}/companions/me`); },
   trips: async (userId?: number): Promise<Trip[]> => (await call<{ trips: Trip[] }>('GET', `/api/trips${userId ? `?user=${userId}` : ''}`)).trips,

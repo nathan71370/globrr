@@ -20,6 +20,14 @@ export type Step = { id: number; name: string; lat: number; lng: number; country
 /** `userId`: the owner, the only one who edits it. `companions`: the other members who were on the trip (it shows on their globe too). */
 export type Trip = { id: number; userId: number; companions: number[]; title: string; startDate: string | null; endDate: string | null; state: TripState; notePublic: string; albumUrl: string | null; steps: Step[] };
 
+/**
+ * GET /api/feed: one line of news about another member. `trip`: the newest trip added that day (`count` trips in all);
+ * `wish`: the countries added to the wishlist that day.
+ */
+export type FeedItem =
+  | { kind: 'trip'; userId: number; at: number; tripId: number; title: string; count: number }
+  | { kind: 'wish'; userId: number; at: number; codes: string[] };
+
 /** One photo of an album (no image: the image is asked for by id). */
 export type Photo = { id: string; width: number | null; height: number | null; takenAt: string | null; video: boolean };
 export type AlbumError = 'gone' | 'protected' | 'unreachable' | 'blocked';

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { count, dateRange, yearOf } from './format.ts';
+import { ago, count, dateRange, yearOf } from './format.ts';
 
 const norm = (s: string | null) => s?.replace(/[   ]/g, ' ');
 
@@ -30,4 +30,19 @@ describe('count', () => {
 
 test('yearOf', () => {
   expect(yearOf('2024-07-14')).toBe('2024');
+});
+
+describe('ago', () => {
+  const now = Date.UTC(2026, 11, 13, 12);
+  const MIN = 60_000, H = 60 * MIN, D = 24 * H;
+  test('from a moment to years, in each language', () => {
+    expect(ago(now - 20_000, now, 'fr-FR')).toBe('à l’instant');
+    expect(ago(now + 5_000, now, 'en-GB')).toBe('just now');
+    expect(norm(ago(now - 5 * MIN, now, 'fr-FR'))).toBe('il y a 5 minutes');
+    expect(norm(ago(now - 3 * H, now, 'en-GB'))).toBe('3 hours ago');
+    expect(norm(ago(now - D, now, 'fr-FR'))).toBe('hier');
+    expect(norm(ago(now - 12 * D, now, 'en-GB'))).toBe('12 days ago');
+    expect(norm(ago(now - 70 * D, now, 'fr-FR'))).toBe('il y a 2 mois');
+    expect(norm(ago(now - 800 * D, now, 'en-GB'))).toBe('2 years ago');
+  });
 });

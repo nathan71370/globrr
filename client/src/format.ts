@@ -21,3 +21,16 @@ export const count = (n: number, loc = locale()): string => new Intl.NumberForma
 
 /** The year of a `YYYY-MM-DD` date. */
 export const yearOf = (date: string): string => date.slice(0, 4);
+
+/** How long ago, in words: "il y a 3 jours", "yesterday", "2 months ago"; "à l’instant" / "just now" under a minute. */
+export function ago(at: number, now: number, loc = locale()): string {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return loc.startsWith('fr') ? 'à l’instant' : 'just now';
+  const f = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
+  if (s < 3600) return f.format(-Math.floor(s / 60), 'minute');
+  if (s < 86_400) return f.format(-Math.floor(s / 3600), 'hour');
+  const d = Math.floor(s / 86_400);
+  if (d < 30) return f.format(-d, 'day');
+  if (d < 365) return f.format(-Math.floor(d / 30), 'month');
+  return f.format(-Math.floor(d / 365), 'year');
+}
