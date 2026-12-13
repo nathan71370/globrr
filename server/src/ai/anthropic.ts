@@ -4,7 +4,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import { BlockedAddress, TooLarge, type SafeFetch } from '../albums/safeFetch.ts';
-import { IDEAS_SCHEMA, SYSTEM_PROMPT, userMessage, type IdeasRequest } from './prompt.ts';
+import { taskOf, type IdeasRequest, type ItineraryRequest } from './prompt.ts';
 import { AI_MAX_BYTES, AI_TIMEOUT_MS, AiFailure, DEFAULTS, type Provider } from './provider.ts';
 
 type ParseParams = Parameters<Anthropic['beta']['messages']['parse']>[0];
@@ -40,16 +40,17 @@ export function acceptsEffort(model: string): boolean {
 }
 
 /** The request for a model: the same prompt and schema, with only the parameters that model accepts. */
-export function requestFor(model: string, request: IdeasRequest): ParseParams {
+export function requestFor(model: string, request: IdeasRequest | ItineraryRequest): ParseParams {
+  const task = taskOf(request);
   return {
     model,
     max_tokens: 16000,
     // A refusal on the requested model is retried server-side on the model's default fallback.
     ...(FALLBACK_MODELS.test(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
     // A short list of places does not need more than low effort (where the model has the setting).
-    output_config: { ...(acceptsEffort(model) ? { effort: 'low' as const } : {}), format: jsonSchemaOutputFormat(IDEAS_SCHEMA) },
-    system: SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: userMessage(request) }],
+    output_config: { ...(acceptsEffort(model) ? { effort: 'low' as const } : {}), format: jsonSchemaOutputFormat(task.schema as Parameters<typeof jsonSchemaOutputFormat>[0]) },
+    system: task.system,
+    messages: [{ role: 'user', content: task.user }],
   } as ParseParams;
 }
 

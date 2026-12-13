@@ -31,7 +31,7 @@ async function send(app: Hono, method: string, path: string, body: unknown, head
 /** AI options whose providers are fakes recording the key of every call (no network). */
 function fakeAi(): { ai: AiOptions; used: { key: string; userPrompt: string }[] } {
   const used: { key: string; userPrompt: string }[] = [];
-  const fake = async (call: ProviderCall) => { used.push({ key: call.apiKey, userPrompt: call.request.prompt }); return { ideas: [], note: 'fake' }; };
+  const fake = async (call: ProviderCall) => { used.push({ key: call.apiKey, userPrompt: 'prompt' in call.request ? call.request.prompt : 'itinerary' }); return { ideas: [], note: 'fake' }; };
   const ai: AiOptions = {
     box: keyBoxFromSecret('privacy test'),
     fetch: createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: (async () => { throw new Error('no network'); }) as any }),

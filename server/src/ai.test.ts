@@ -295,3 +295,35 @@ test('without AI options the routes say it is not available', async () => {
   assert.equal((await r.get('/api/ai/settings')).status, 503);
   assert.equal((await ask(r)).status, 503);
 });
+
+test('itinerary: the provider gets the country, the days, the language and today only; the answer is checked', async () => {
+  const { r, calls, answer } = setup();
+  assert.equal((await r.post('/api/ai/itinerary', { countryCode: 'JP', days: 10 })).body.error, 'no_key');
+  await r.put('/api/ai/settings', { apiKey: ANT_KEY });
+  await r.post('/api/trips', { title: 'Private title', startDate: '2025-05-01' });
+  const tokyo = { name: 'Tokyo', lat: 35.68, lng: 139.76, days: 4, why: 'Neighbourhoods and food.' };
+  answer({ steps: [tokyo, { ...tokyo, why: 'again' }, { name: 'Kyoto', lat: 35.01, lng: 135.77, days: 99.4, why: 'Temples.' }, { name: 'Paris', lat: 48.85, lng: 2.35, days: 2, why: 'Not in Japan.' }, { name: '', lat: 35, lng: 135, days: 1, why: 'x' }], note: '' });
+  const res = await r.post('/api/ai/itinerary', { countryCode: 'jp', days: 10 });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(res.body, { steps: [tokyo, { name: 'Kyoto', lat: 35.01, lng: 135.77, days: 10, why: 'Temples.' }] });
+  assert.deepEqual({ ...calls[0].request }, { kind: 'itinerary', countryCode: 'JP', countryName: 'Japan', days: 10, lang: 'fr', today: '2026-12-03' });
+  assert.ok(!JSON.stringify(calls[0].request).includes('Private'));
+  // nothing usable, a refusal, bad input
+  answer({ steps: [], note: '' });
+  assert.equal((await r.post('/api/ai/itinerary', { countryCode: 'JP', days: 10 })).body.error, 'invalid_answer');
+  answer({ steps: [], note: 'No trip there.' });
+  assert.deepEqual((await r.post('/api/ai/itinerary', { countryCode: 'JP', days: 10 })).body, { steps: [], note: 'No trip there.' });
+  answer(new AiFailure('refused'));
+  assert.equal((await r.post('/api/ai/itinerary', { countryCode: 'JP', days: 10 })).status, 502);
+  for (const bad of [{ countryCode: 'ZZ', days: 5 }, { countryCode: 'JP' }, { countryCode: 'JP', days: 0 }, { countryCode: 'JP', days: 61 }, { countryCode: 'JP', days: 2.5 }, { days: 5 }])
+    assert.equal((await r.post('/api/ai/itinerary', bad)).status, 400, JSON.stringify(bad));
+});
+test('itinerary: counted with the ideas, 30 requests an hour in all', async () => {
+  const { r, answer } = setup();
+  await r.put('/api/ai/settings', { apiKey: ANT_KEY });
+  for (let i = 0; i < 29; i++) assert.equal((await ask(r)).status, 200);
+  answer({ steps: [{ name: 'Tokyo', lat: 35.68, lng: 139.76, days: 3, why: 'x' }], note: '' });
+  assert.equal((await r.post('/api/ai/itinerary', { countryCode: 'JP', days: 3 })).status, 200);
+  assert.equal((await r.post('/api/ai/itinerary', { countryCode: 'JP', days: 3 })).status, 429);
+});

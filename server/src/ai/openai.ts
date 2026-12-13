@@ -1,7 +1,7 @@
 // Any "OpenAI-compatible" chat service (Groq by default, free), with the member's own key: one plain HTTPS request
 // through the guarded fetch (private addresses refused unless allow-listed, 60 s, 1 MB).
 import { BlockedAddress, TooLarge, type SafeFetch } from '../albums/safeFetch.ts';
-import { SYSTEM_PROMPT, userMessage } from './prompt.ts';
+import { taskOf } from './prompt.ts';
 import { AI_MAX_BYTES, AI_TIMEOUT_MS, AiFailure, DEFAULTS, type Provider } from './provider.ts';
 
 /** The error code of an HTTP status from the service. */
@@ -15,6 +15,7 @@ export function statusCode(status: number): AiFailure['code'] {
 export function openAiProvider(o: { fetch: SafeFetch }): Provider {
   return async ({ apiKey, baseUrl, model, request }) => {
     const url = `${(baseUrl ?? DEFAULTS.openai.baseUrl).replace(/\/+$/, '')}/chat/completions`;
+    const task = taskOf(request);
     let data: any;
     try {
       const res = await o.fetch(url, {
@@ -23,7 +24,7 @@ export function openAiProvider(o: { fetch: SafeFetch }): Provider {
         headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'Globrr' },
         body: JSON.stringify({
           model: model ?? DEFAULTS.openai.model,
-          messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: userMessage(request) }],
+          messages: [{ role: 'system', content: task.system }, { role: 'user', content: task.user }],
           response_format: { type: 'json_object' },
         }),
         timeoutMs: AI_TIMEOUT_MS,

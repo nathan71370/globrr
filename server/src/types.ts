@@ -88,5 +88,9 @@ export type Idea = { place: string; countryCode: string; lat: number; lng: numbe
 export type IdeasAnswer = { ideas: Idea[]; note?: string };
 /** GET /api/ai/ideas: the member's last answer and the wish that gave it, kept until the next one. */
 export type LastIdeas = { prompt: string; excludeVisited: boolean; answer: IdeasAnswer; at: number };
+/** One step of an itinerary proposed by the member's AI service, checked by the server: a place in the country asked for. */
+export type ItineraryStep = { name: string; lat: number; lng: number; days: number; why: string };
+/** POST /api/ai/itinerary. `note`: the model's word when it has no trip to propose. */
+export type ItineraryAnswer = { steps: ItineraryStep[]; note?: string };
 /** Why no ideas came back (the `error` field of the failed answer). */
 export type AiError = 'no_key' | 'bad_key' | 'bad_model' | 'quota' | 'refused' | 'unreachable' | 'blocked' | 'invalid_answer';

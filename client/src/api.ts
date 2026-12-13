@@ -7,7 +7,7 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AiSettings, FeedItem, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, SharedOrganizer, Step, Todo, Trip, TripComment } from './types.ts';
+import type { AiSettings, FeedItem, ItineraryAnswer, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, SharedOrganizer, Step, Todo, Trip, TripComment } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl' | 'companions'>;
@@ -124,6 +124,8 @@ export const api = {
   saveAiSettings: (b: { apiKey?: string; baseUrl?: string | null; model?: string | null }) => call<AiSettings>('PUT', '/api/ai/settings', b),
   deleteAiSettings: () => call<AiSettings>('DELETE', '/api/ai/settings'),
   ideas: (b: { prompt: string; excludeVisited: boolean }) => call<IdeasAnswer>('POST', '/api/ai/ideas', b),
+  /** The steps of a trip in a country, for a number of days, proposed by the member's own AI service. */
+  itinerary: (countryCode: string, days: number) => call<ItineraryAnswer>('POST', '/api/ai/itinerary', { countryCode, days }),
   lastIdeas: async (): Promise<LastIdeas | null> => (await call<{ last: LastIdeas | null }>('GET', '/api/ai/ideas')).last,
   geocode: async (q: string): Promise<Place[]> => (await call<{ places: Place[] }>('GET', `/api/geocode?q=${encodeURIComponent(q)}`)).places,
 };

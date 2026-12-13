@@ -2,8 +2,8 @@
 // reach the member. Pure.
 import { countryAt, countryByCode, countryInfos } from '../countries.ts';
 import { haversineKm } from '../geo.ts';
-import type { Idea, IdeasAnswer } from '../types.ts';
-import { MAX_IDEAS } from './prompt.ts';
+import type { Idea, IdeasAnswer, ItineraryAnswer, ItineraryStep } from '../types.ts';
+import { MAX_IDEAS, MAX_ITINERARY_STEPS } from './prompt.ts';
 
 export const LIMITS = { place: 80, why: 400, when: 120, note: 300 };
 /** How far from a country's main landmass a place may be before its coordinates are not believed. */
@@ -124,4 +124,35 @@ export function cleanIdeas(raw: unknown, o: { excludeVisited: boolean; visited: 
   const note = text(r.note, LIMITS.note);
   if (!ideas.length && !note) return null;
   return note ? { ideas, note } : { ideas };
+}
+
+export const ITINERARY_LIMITS = { name: 80, why: 300, note: 300 };
+
+/**
+ * The steps worth showing from a raw itinerary: each a named place in the country asked for (or close to it: an
+ * island off its coast), with whole days and a reason; places repeated in a row dropped, fifteen at most.
+ * `null` when nothing is left to say (no step, no note).
+ */
+export function cleanItinerary(raw: unknown, o: { countryCode: string; days: number }): ItineraryAnswer | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const info = infoOf(o.countryCode);
+  if (!info) return null;
+  const steps: ItineraryStep[] = [];
+  for (const item of Array.isArray(r.steps) ? r.steps : []) {
+    if (steps.length >= MAX_ITINERARY_STEPS) break;
+    if (!item || typeof item !== 'object') continue;
+    const it = item as Record<string, unknown>;
+    const name = text(it.name, ITINERARY_LIMITS.name);
+    const lat = coord(it.lat, 90);
+    const lng = coord(it.lng, 180);
+    if (!name || lat === null || lng === null) continue;
+    if (countryAt(lat, lng) !== o.countryCode && kmToBox(lat, lng, info.box) > NEAR_COUNTRY_KM) continue;
+    if (steps.at(-1)?.name.toLocaleLowerCase('en') === name.toLocaleLowerCase('en')) continue;
+    const days = typeof it.days === 'number' && Number.isFinite(it.days) ? Math.min(o.days, Math.max(1, Math.round(it.days))) : 1;
+    steps.push({ name, lat, lng, days, why: text(it.why, ITINERARY_LIMITS.why) });
+  }
+  const note = text(r.note, ITINERARY_LIMITS.note);
+  if (!steps.length && !note) return null;
+  return note ? { steps, note } : { steps };
 }

@@ -155,3 +155,12 @@ test('a 404 for an unknown model through the real SDK is bad_model', async () =>
   const safe = createSafeFetch({ allowedHosts: [], lookup: async () => ['93.184.216.34'], fetch: (async () => new Response(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'model: claude-nope' } }), { status: 404, headers: { 'content-type': 'application/json' } })) as any });
   await assert.rejects(anthropicProvider({ fetch: safe })({ apiKey: KEY, baseUrl: null, model: 'claude-nope', request: REQUEST }), (e: unknown) => e instanceof AiFailure && e.code === 'bad_model');
 });
+
+test('an itinerary request: the same call with its own prompt and schema', async () => {
+  const { ITINERARY_SCHEMA, ITINERARY_SYSTEM_PROMPT } = await import('./prompt.ts');
+  const p = requestFor('claude-opus-5-5', { kind: 'itinerary', countryCode: 'JP', countryName: 'Japan', days: 12, lang: 'en', today: '2026-12-13' }) as any;
+  assert.equal(p.system, ITINERARY_SYSTEM_PROMPT);
+  assert.deepEqual(Object.keys(p.output_config.format.schema.properties), Object.keys(ITINERARY_SCHEMA.properties));
+  assert.match(p.messages[0].content, /Country: Japan \(JP\)\nNumber of days: 12/);
+  assert.deepEqual([p.model, p.max_tokens, p.fallbacks, p.output_config.effort], ['claude-opus-5-5', 16000, 'default', 'low']);
+});

@@ -1,6 +1,6 @@
 // What both providers share: how a call is described, and the one error they raise.
 import type { AiError, AiProvider } from '../types.ts';
-import type { IdeasRequest } from './prompt.ts';
+import type { IdeasRequest, ItineraryRequest } from './prompt.ts';
 
 /** Why the member's AI service gave no usable answer. The message never carries the key or the service's own words. */
 export class AiFailure extends Error {
@@ -13,8 +13,8 @@ export class AiFailure extends Error {
 }
 
 /** One member's request, with their own key. */
-export type ProviderCall = { apiKey: string; baseUrl: string | null; model: string | null; request: IdeasRequest };
-/** Asks the service; resolves with the raw JSON answer (checked afterwards by `cleanIdeas`), or rejects with an `AiFailure`. */
+export type ProviderCall = { apiKey: string; baseUrl: string | null; model: string | null; request: IdeasRequest | ItineraryRequest };
+/** Asks the service; resolves with the raw JSON answer (checked afterwards by `cleanIdeas` or `cleanItinerary`), or rejects with an `AiFailure`. */
 export type Provider = (call: ProviderCall) => Promise<unknown>;
 
 export const DEFAULTS: Record<AiProvider, { baseUrl: string; model: string }> = {

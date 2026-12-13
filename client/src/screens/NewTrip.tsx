@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AiItinerary } from '../components/AiItinerary.tsx';
 import { msgs, useT } from '../i18n.ts';
 import { replace } from '../nav.ts';
 import { appStore } from '../store.ts';
@@ -36,6 +37,7 @@ export function NewTrip() {
   };
 
   return (
+    <>
     <form className="trip editor new-trip" onSubmit={submit}>
       <div className="trip-bar">
         <a className="back" href="#/"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t.back}</a>
@@ -52,5 +54,7 @@ export function NewTrip() {
       <button type="submit" className="btn create-btn" disabled={!title.trim() || busy}>{busy ? t.creating : t.create}</button>
       <p className="muted new-next">{t.next}</p>
     </form>
+    <AiItinerary />
+    </>
   );
 }

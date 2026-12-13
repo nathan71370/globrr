@@ -18,8 +18,10 @@ import { anthropicProvider, type AnthropicFactory } from './ai/anthropic.ts';
 import type { KeyBox } from './ai/keyBox.ts';
 import { openAiProvider } from './ai/openai.ts';
 import { AiFailure, providerOfKey, type Provider } from './ai/provider.ts';
-import { cleanIdeas } from './ai/validate.ts';
-import type { AiError, AiProvider, AiSettings, IdeasAnswer, LastIdeas } from './types.ts';
+import { MAX_ITINERARY_DAYS } from './ai/prompt.ts';
+import { cleanIdeas, cleanItinerary } from './ai/validate.ts';
+import { countryByCode } from './countries.ts';
+import type { AiError, AiProvider, AiSettings, IdeasAnswer, ItineraryAnswer, LastIdeas } from './types.ts';
 
 /** How the server keeps the keys and reaches the services. `providers` replaces a provider outright (tests). */
 export type AiOptions = { box: KeyBox; fetch: SafeFetch; anthropic?: AnthropicFactory; providers?: Partial<Record<AiProvider, Provider>> };
@@ -171,6 +173,35 @@ export function registerAi(app: Hono, ctx: Ctx): void {
     db.prepare(`INSERT INTO ai_ideas (user_id, prompt, exclude_visited, answer, created_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (user_id) DO UPDATE SET prompt = excluded.prompt, exclude_visited = excluded.exclude_visited, answer = excluded.answer, created_at = excluded.created_at`)
       .run(me, prompt, excludeVisited ? 1 : 0, JSON.stringify(answer), now());
+    return c.json(answer);
+  }));
+
+  // An itinerary: a country and a number of days in, the steps of a trip there out. Nothing is kept: the member
+  // turns the answer into a trip or asks again. The model gets the country, the days, the language and today's date only.
+  app.post('/api/ai/itinerary', (c) => guard(c, async () => {
+    const me = viewerOf(c).userId;
+    const b = await body(c);
+    const code = typeof b.countryCode === 'string' ? b.countryCode.trim().toUpperCase() : '';
+    const country = /^[A-Z0-9]{2}$/.test(code) ? countryByCode(code) : undefined;
+    if (!country) return bad(m('Ce pays n’existe pas dans la liste.', 'This country is not in the list.'));
+    if (!Number.isInteger(b.days) || (b.days as number) < 1 || (b.days as number) > MAX_ITINERARY_DAYS) bad(m(`La durée va de 1 à ${MAX_ITINERARY_DAYS} jours.`, `The length goes from 1 to ${MAX_ITINERARY_DAYS} days.`));
+    const days = b.days as number;
+    const row = rowOf(me);
+    if (!row) return aiFail(c, 'no_key');
+    const apiKey = ai!.box.open(row.key_cipher, me);
+    if (apiKey === null) return aiFail(c, 'no_key', UNREADABLE);
+    if (!allowed(me)) return c.json({ error: 'trop_de_requetes', message: say(m('30 demandes par heure au plus : réessaie plus tard.', '30 requests an hour at most: try again later.'), langOf(c)) }, 429);
+    let raw: unknown;
+    try {
+      raw = await providers![row.provider]({ apiKey, baseUrl: row.base_url, model: row.model, request: { kind: 'itinerary', countryCode: code, countryName: country.nameEn, days, lang: langOf(c), today: todayOf(now()) } });
+    } catch (err) {
+      const failure: AiError = err instanceof AiFailure ? err.code : 'unreachable';
+      if (REFUNDED.has(failure)) allowed.refund(me);
+      if (!(err instanceof AiFailure)) console.error('ai itinerary: provider failed');
+      return aiFail(c, failure);
+    }
+    const answer: ItineraryAnswer | null = cleanItinerary(raw, { countryCode: code, days });
+    if (!answer) return aiFail(c, 'invalid_answer');
     return c.json(answer);
   }));
 }
