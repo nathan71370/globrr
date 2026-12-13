@@ -13,6 +13,7 @@ import { Import } from './screens/Import.tsx';
 import { Wishlist } from './screens/Wishlist.tsx';
 import { Draw } from './screens/Draw.tsx';
 import { Ideas } from './screens/Ideas.tsx';
+import { Recap } from './screens/Recap.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SignIn } from './screens/SignIn.tsx';
 import { MeContext } from './store.ts';
@@ -32,24 +33,24 @@ const Icon = ({ name }: { name: string }) => (
 const M = msgs(
   {
     globe: 'Globe', wishlist: 'Envies', ideas: 'Idées', members: 'Membres', settings: 'Réglages', settingsOf: (pseudo: string) => `Réglages de ${pseudo}`,
-    down: 'Globrr ne répond pas.', retry: 'Réessayer', loading: 'Chargement', nav: 'Navigation principale',
+    recap: 'Rétrospective', down: 'Globrr ne répond pas.', retry: 'Réessayer', loading: 'Chargement', nav: 'Navigation principale',
   },
   {
     globe: 'Globe', wishlist: 'Wishlist', ideas: 'Ideas', members: 'Members', settings: 'Settings', settingsOf: (pseudo) => `${pseudo}’s settings`,
-    down: 'Globrr is not responding.', retry: 'Try again', loading: 'Loading', nav: 'Main navigation',
+    recap: 'Year in review', down: 'Globrr is not responding.', retry: 'Try again', loading: 'Loading', nav: 'Main navigation',
   },
 );
 type T = typeof M.fr;
 
 type Tab = { key: string; label: string; href: string; routes: Route['name'][] };
 const tabs = (t: T): Tab[] => [
-  { key: 'globe', label: t.globe, href: '#/', routes: ['home', 'trip', 'edit', 'new'] },
+  { key: 'globe', label: t.globe, href: '#/', routes: ['home', 'trip', 'edit', 'new', 'recap'] },
   { key: 'wishlist', label: t.wishlist, href: '#/wishlist', routes: ['wishlist', 'draw'] },
   { key: 'ideas', label: t.ideas, href: '#/ideas', routes: ['ideas'] },
   { key: 'members', label: t.members, href: '#/members', routes: ['members', 'member', 'memberTrip'] },
 ];
 
-const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, member: t.members, memberTrip: t.members, settings: t.settings, import: t.settings, wishlist: t.wishlist, draw: t.wishlist, ideas: t.ideas });
+const titles = (t: T): Record<Route['name'], string> => ({ home: t.globe, trip: t.globe, edit: t.globe, new: t.globe, members: t.members, member: t.members, memberTrip: t.members, settings: t.settings, import: t.settings, wishlist: t.wishlist, draw: t.wishlist, ideas: t.ideas, recap: t.recap });
 /** Screens drawn on the full-bleed globe: no page title, the tools float over the map. */
 const onGlobe = (r: Route) => r.name === 'home' || r.name === 'trip' || r.name === 'edit' || r.name === 'new' || r.name === 'member' || r.name === 'memberTrip' || r.name === 'import' || r.name === 'wishlist' || r.name === 'draw' || r.name === 'ideas';
 
@@ -63,6 +64,7 @@ function Screen({ route }: { route: Route }) {
     case 'wishlist': return <Wishlist />;
     case 'draw': return <Draw />;
     case 'ideas': return <Ideas />;
+    case 'recap': return <Recap year={route.year} />;
     default: return <Home />;
   }
 }

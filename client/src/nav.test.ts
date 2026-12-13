@@ -48,4 +48,9 @@ describe('parse', () => {
     expect(parse('#/u/abc')).toEqual({ name: 'members' });
     expect(parse('#/u/')).toEqual({ name: 'members' });
   });
+  test('the year in review, with or without a year', () => {
+    expect(parse('#/recap')).toEqual({ name: 'recap', year: null });
+    expect(parse('#/recap/2025')).toEqual({ name: 'recap', year: 2025 });
+    expect(parse('#/recap/soon')).toEqual({ name: 'recap', year: null });
+  });
 });

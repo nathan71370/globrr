@@ -9,6 +9,7 @@ import { go, replace, useRoute } from '../nav.ts';
 import { appStore, selectTrips, selectTripsFailed, useApp, useMe } from '../store.ts';
 import type { MemberSummary, Step, Trip } from '../types.ts';
 import { statsOf } from '../../../server/src/stats.ts';
+import { recapYears } from '../recap.ts';
 import { NewTrip } from './NewTrip.tsx';
 import { TripEditor, type Placing } from './TripEditor.tsx';
 import { TripPanel } from './TripPanel.tsx';
@@ -28,7 +29,7 @@ const M = msgs(
     pickMove: (name: string, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va « ${name} ».`,
     cancel: 'Annuler',
     next: 'Prochain voyage', daysLeft: (n: number) => (n === 1 ? 'Demain' : `J-${n}`), daysLeftLabel: (n: number) => (n === 1 ? 'demain' : `dans ${n} jours`),
-    members: 'Membres', globeOf: (pseudo: string) => `Globe de ${pseudo}`, emptyOf: (pseudo: string) => `${pseudo} n’a pas encore de voyage.`,
+    recap: (year: number) => `Rétrospective ${year}`, members: 'Membres', globeOf: (pseudo: string) => `Globe de ${pseudo}`, emptyOf: (pseudo: string) => `${pseudo} n’a pas encore de voyage.`,
   },
   {
     title: 'My globe', panel: 'Trips', loading: 'Loading trips', failed: 'The trips could not be loaded.', retry: 'Try again',
@@ -39,7 +40,7 @@ const M = msgs(
     pickMove: (name, touch) => `${touch ? 'Tap' : 'Click on'} the globe where “${name}” goes.`,
     cancel: 'Cancel',
     next: 'Next trip', daysLeft: (n) => (n === 1 ? 'Tomorrow' : `D-${n}`), daysLeftLabel: (n) => (n === 1 ? 'tomorrow' : `in ${n} days`),
-    members: 'Members', globeOf: (pseudo) => `${pseudo}’s globe`, emptyOf: (pseudo) => `${pseudo} has no trips yet.`,
+    recap: (year) => `${year} in review`, members: 'Members', globeOf: (pseudo) => `${pseudo}’s globe`, emptyOf: (pseudo) => `${pseudo} has no trips yet.`,
   },
 );
 type T = typeof M.fr;
@@ -221,6 +222,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
         ) : (
           <>
             <Stats trips={trips} t={t} />
+            {!owner && recapYears(trips).length > 0 && <a className="link recap-link" href="#/recap">{t.recap(recapYears(trips)[0])}</a>}
             {!owner && <Countdown trips={trips} t={t} onHover={phone ? () => {} : setHovered} />}
             <TripList trips={trips} t={t} base={base} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
           </>

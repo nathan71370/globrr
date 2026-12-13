@@ -27,6 +27,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Import from Immich**: give your Immich address and a read-only API key, and Globrr proposes trips, with their steps, from the dates and places of your photos. You pick the ones to keep.
 - **AI ideas**: describe the trip you feel like in a few words and an AI service suggests destinations, numbered on the globe, each one a tap away from a planned trip. Each member brings their own key (Anthropic, or any OpenAI-compatible service such as Groq).
 - **Organizer**: a private tab on each of your trips for the budget, bookings, expenses, things to do and a note. Only you see it.
+- **Year in review**: the countries, kilometres and longest trip of each year, drawn as a picture you can share or download.
 - **Wishlist and draw**: tick the countries you dream of, then let the planet spin and descend on your next destination, drawn at random.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered. Like a friend's trip? Copy its itinerary into your own trips to prepare yours: the places come along, their dates, notes and photos stay theirs.
 - **In English or French**, light and dark themes, designed for phones too, installable as an app.
