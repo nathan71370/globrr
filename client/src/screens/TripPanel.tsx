@@ -173,7 +173,6 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
                 const when = dateRange(s.arriveDate, s.leaveDate);
                 return (
                   <li key={s.id} data-step={s.id} aria-current={s.id === stepId ? 'true' : undefined}>
-                    {i > 0 && <LegLine step={s} />}
                     <button type="button" className="route-step" onClick={() => onStep(s)}>
                       <span className="route-n">{i + 1}</span>
                       <span className="route-name">{s.name}</span>
@@ -181,6 +180,8 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
                     </button>
                     {s.note.trim() && <p className="route-note">{s.note}</p>}
                     {s.albumUrl && <StepPhotos stepId={s.id} tripId={trip.id} name={s.name} url={s.albumUrl} />}
+                    {/* how one goes on to the next step: under this one, so every number sits at the top of its row, clear of the line joining them */}
+                    {i < trip.steps.length - 1 && <LegLine step={trip.steps[i + 1]} />}
                   </li>
                 );
               })}

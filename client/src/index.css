@@ -285,7 +285,7 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .recap-empty { max-width: 44ch; }
 
 /* ---- legs: how one gets from a step to the next ---- */
-.route-leg { display: flex; align-items: center; gap: 6px; margin: -2px 0 6px 40px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.route-leg { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px 40px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .leg-field { display: grid; gap: 8px; }
 .leg-field .chip svg { flex: none; }
 .leg-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
