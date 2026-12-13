@@ -7,7 +7,7 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AiSettings, FeedItem, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip } from './types.ts';
+import type { AiSettings, FeedItem, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, Step, Todo, Trip, TripComment } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl' | 'companions'>;
@@ -67,6 +67,10 @@ export const api = {
   people: async (): Promise<MemberSummary[]> => (await call<{ people: MemberSummary[] }>('GET', '/api/people')).people,
   /** What the other members added lately (trips, wishes), newest first. */
   feed: async (): Promise<FeedItem[]> => (await call<{ feed: FeedItem[] }>('GET', '/api/feed')).feed,
+  /** The comments of a trip (and of its steps), oldest first. */
+  comments: async (tripId: number): Promise<TripComment[]> => (await call<{ comments: TripComment[] }>('GET', `/api/trips/${tripId}/comments`)).comments,
+  addComment: async (tripId: number, body: string, stepId: number | null): Promise<TripComment> => (await call<{ comment: TripComment }>('POST', `/api/trips/${tripId}/comments`, { body, stepId })).comment,
+  deleteComment: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/comments/${id}`); },
   /** Takes a trip one was marked on off one's own globe. */
   leaveTrip: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/trips/${id}/companions/me`); },
   trips: async (userId?: number): Promise<Trip[]> => (await call<{ trips: Trip[] }>('GET', `/api/trips${userId ? `?user=${userId}` : ''}`)).trips,

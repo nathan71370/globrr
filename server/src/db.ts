@@ -122,6 +122,18 @@ export function openDb(path: string): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS trip_members_user ON trip_members (user_id);
   `);
+  // Comments on a trip or on one of its steps (a removed step leaves its comments on the trip).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS trip_comments (
+      id INTEGER PRIMARY KEY,
+      trip_id INTEGER NOT NULL REFERENCES trips (id) ON DELETE CASCADE,
+      step_id INTEGER REFERENCES steps (id) ON DELETE SET NULL,
+      user_id INTEGER NOT NULL,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS trip_comments_trip ON trip_comments (trip_id, created_at);
+  `);
   // Columns added after milestone 1: an existing database gains them in place.
   addColumn(db, 'trips', 'album_url', 'TEXT');
   addColumn(db, 'steps', 'album_url', 'TEXT');

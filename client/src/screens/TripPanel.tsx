@@ -4,9 +4,10 @@ import { msgs, useT } from '../i18n.ts';
 import { haversineKm } from '../../../server/src/geo.ts';
 import type { Step, Trip, TripState } from '../types.ts';
 import { albumBadge, showsPhotos } from '../photos.ts';
-import { appStore } from '../store.ts';
+import { appStore, useMe } from '../store.ts';
 import { Lock } from '../components/organizer/bits.tsx';
 import { CompanionsLine, companionTexts } from '../components/Companions.tsx';
+import { Comments } from '../components/Comments.tsx';
 import { AlbumLink, StepPhotos, TripPhotos, useAlbumCount } from './Photos.tsx';
 import { editorFocus } from './TripEditor.tsx';
 
@@ -45,6 +46,7 @@ const Waiting = () => <div className="org-wait" aria-busy="true"><span className
  */
 export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRaise, globeOf, own = false, backHref = '#/' }: { trip: Trip; stepId: number | null; onStep(step: Step): void; onEdit?(): void; onCopy?(): Promise<void>; onLeave?(): void; onRaise?(): void; globeOf: number; own?: boolean; backHref?: string }) {
   const t = useT(M);
+  const me = useMe();
   const tc = useT(companionTexts);
   const provider = trip.albumUrl ? albumBadge(trip.albumUrl) : null;
   const gallery = trip.albumUrl && showsPhotos(provider === 'invalid' ? null : provider) ? trip.albumUrl : null;
@@ -156,6 +158,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
               })}
             </ol>
           )}
+          <Comments trip={trip} own={trip.userId === me.userId} />
         </section>
       )}
     </article>

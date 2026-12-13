@@ -28,6 +28,9 @@ export type FeedItem =
   | { kind: 'trip'; userId: number; at: number; tripId: number; title: string; count: number }
   | { kind: 'wish'; userId: number; at: number; codes: string[] };
 
+/** A comment on a trip (`stepId` null) or on one of its steps. Public between members. */
+export type TripComment = { id: number; tripId: number; stepId: number | null; userId: number; body: string; at: number };
+
 /** One photo of an album (no image: the image is asked for by id). */
 export type Photo = { id: string; width: number | null; height: number | null; takenAt: string | null; video: boolean };
 export type AlbumError = 'gone' | 'protected' | 'unreachable' | 'blocked';
