@@ -48,6 +48,8 @@ const M = msgs(
 type T = typeof M.fr;
 
 const STEP_ZOOM = 8;
+/** How many of one's coming trips have their organizer read ahead, for offline use. */
+const OFFLINE_ORGANIZERS = 8;
 
 /** A short route sample: solid for trips made or under way, dashed for planned ones. */
 const Marker = ({ planned }: { planned: boolean }) => (
@@ -155,6 +157,11 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   const creating = !owner && route.name === 'new';
 
   useEffect(() => { void appStore.getState().loadTrips(owner?.userId); }, [owner?.userId]);
+  // My trips to come or under way: their organizers are read now, so the device has a copy to show without a network.
+  useEffect(() => {
+    if (owner || !trips || !navigator.onLine) return;
+    for (const t of trips.filter((x) => x.userId === me.userId && x.state !== 'done').slice(0, OFFLINE_ORGANIZERS)) void appStore.getState().loadOrganizer(t.id);
+  }, [owner, trips, me.userId]);
   // Wished countries, stippled on the globe: mine, or the member's.
   const wishes = useWishes((s) => (owner ? s.of[owner.userId] : s.mine));
   const wished = useMemo(() => wishedCodes(wishes), [wishes]);

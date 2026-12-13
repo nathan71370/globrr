@@ -236,6 +236,11 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .ai-trip-step small { display: block; color: var(--muted); font-size: 13.5px; }
 .ai-trip > .btn { justify-self: start; }
 
+/* ---- offline ---- */
+.offline-banner { position: fixed; z-index: 30; top: 18px; right: 124px; margin: 0; padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 600; white-space: nowrap; }
+/* on a phone, between the draw button and the tools: the two words only */
+@media (max-width: 760px) { .offline-banner { top: 15px; right: 104px; } .offline-more { display: none; } }
+
 /* ---- a trip from a file (GPX, KML, Google Maps Timeline) ---- */
 .file-import > .btn { justify-self: start; }
 .file-import-title { display: grid; gap: 4px; }

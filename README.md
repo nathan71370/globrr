@@ -34,6 +34,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Public link**: show one trip to someone who has no account, on a read-only page at an address nobody can guess. It shows the route and the notes, never the photos or the organizer, and you can take it back.
 - **Wishlist and draw**: tick the countries you dream of, then let the planet spin and descend on your next destination, drawn at random.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered. Like a friend's trip? Copy its itinerary into your own trips to prepare yours: the places come along, their dates, notes and photos stay theirs.
+- **Offline**: once opened with a connection, the installed app shows your trips and their organizer without a network (read-only), handy on the spot. The copy leaves the device when you sign out.
 - **In English or French**, light and dark themes, designed for phones too, installable as an app.
 
 | My globe | Photos of a trip |

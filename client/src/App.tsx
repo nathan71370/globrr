@@ -3,6 +3,7 @@ import { api, ApiError } from './api.ts';
 import { lang, msgs, useLang, useT } from './i18n.ts';
 import { useRoute, type Route } from './nav.ts';
 import { Notices } from './components/Notices.tsx';
+import { OfflineBanner } from './components/OfflineBanner.tsx';
 import { LangToggle, ThemeToggle } from '@azrodorza/inkrr/react';
 import { theme } from './theme.ts';
 import { Home } from './screens/Home.tsx';
@@ -116,6 +117,7 @@ export function App() {
           {/* after the screen in the reading and Tab order (the panel first); drawn behind it by z-index */}
           <Stage />
         </div>
+        <OfflineBanner />
         <Notices />
       </div>
     </MeContext.Provider>
