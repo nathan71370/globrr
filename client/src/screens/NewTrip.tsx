@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AiItinerary } from '../components/AiItinerary.tsx';
+import { FileImport } from '../components/FileImport.tsx';
 import { msgs, useT } from '../i18n.ts';
 import { replace } from '../nav.ts';
 import { appStore } from '../store.ts';
@@ -55,6 +56,7 @@ export function NewTrip() {
       <p className="muted new-next">{t.next}</p>
     </form>
     <AiItinerary />
+    <FileImport />
     </>
   );
 }
