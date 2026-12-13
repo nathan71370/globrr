@@ -239,3 +239,7 @@
   .bar-paid, .bar-unpaid, .bar-mark, .paid, .paid svg, .tick-box, .tick-box svg, .todo, .todo-list[data-dragging] .todo:not([data-lifted]) { transition: none; }
   .budget-hint, .bk-body, .bk-new, [data-new] { animation: none; }
 }
+
+/* calendar export */
+.org-calendar { display: grid; gap: 6px; justify-items: start; font-size: 13px; }
+.org-calendar .btn { display: inline-flex; align-items: center; gap: 7px; }
