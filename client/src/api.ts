@@ -71,6 +71,10 @@ export const api = {
   comments: async (tripId: number): Promise<TripComment[]> => (await call<{ comments: TripComment[] }>('GET', `/api/trips/${tripId}/comments`)).comments,
   addComment: async (tripId: number, body: string, stepId: number | null): Promise<TripComment> => (await call<{ comment: TripComment }>('POST', `/api/trips/${tripId}/comments`, { body, stepId })).comment,
   deleteComment: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/comments/${id}`); },
+  /** The public link of one's own trip: whether the server allows them, and the link's token when there is one. */
+  share: (tripId: number): Promise<{ enabled: boolean; token: string | null }> => call('GET', `/api/trips/${tripId}/share`),
+  makeShare: (tripId: number): Promise<{ enabled: boolean; token: string | null }> => call('POST', `/api/trips/${tripId}/share`, {}),
+  removeShare: (tripId: number): Promise<{ enabled: boolean; token: string | null }> => call('DELETE', `/api/trips/${tripId}/share`),
   /** Takes a trip one was marked on off one's own globe. */
   leaveTrip: async (id: number): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/trips/${id}/companions/me`); },
   trips: async (userId?: number): Promise<Trip[]> => (await call<{ trips: Trip[] }>('GET', `/api/trips${userId ? `?user=${userId}` : ''}`)).trips,

@@ -28,6 +28,7 @@ services:
       # Place search (Photon server).
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
       ROUTER_URL: "${ROUTER_URL:-https://router.project-osrm.org}"
+      PUBLIC_LINKS: "${PUBLIC_LINKS:-on}"
       # Host names (comma-separated) of private album servers Globrr may read, e.g. your Immich on the LAN.
       PHOTO_ALLOWED_HOSTS: "${PHOTO_ALLOWED_HOSTS:-}"
       # Secret that encrypts the members' AI keys (empty: a random one in the data volume, ai-secret.key).

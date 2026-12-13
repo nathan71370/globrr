@@ -30,6 +30,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Organizer**: a private tab on each of your trips for the budget, bookings, expenses, things to do and a note. Only you see it.
 - **Year in review**: the countries, kilometres and longest trip of each year, drawn as a picture you can share or download.
 - **Badges**: ten countries, a first trip outside Europe, a continent completed. Each globe shows the ones it has earned and how far the others are.
+- **Public link**: show one trip to someone who has no account, on a read-only page at an address nobody can guess. It shows the route and the notes, never the photos or the organizer, and you can take it back.
 - **Wishlist and draw**: tick the countries you dream of, then let the planet spin and descend on your next destination, drawn at random.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered. Like a friend's trip? Copy its itinerary into your own trips to prepare yours: the places come along, their dates, notes and photos stay theirs.
 - **In English or French**, light and dark themes, designed for phones too, installable as an app.
@@ -113,6 +114,7 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `MAP_GLYPHS_URL` | `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` | Font files of the map labels (`Noto Sans Regular` is requested). Set it, with `MAP_TILES_URL`, to run the map entirely from your own server |
 | `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it |
 | `ROUTER_URL` | `https://router.project-osrm.org` | An [OSRM](https://project-osrm.org) server that draws the legs travelled by car or bus along the road; only the two rounded positions of a leg are sent to it. `off` keeps straight lines |
+| `PUBLIC_LINKS` | `on` | Lets the owner of a trip make a public, read-only page of it (`/share/<random>`), the one thing served without an account. `off`: no link can be made and none is served |
 | `SECRET_KEY` | (a random key in `DATA_DIR/ai-secret.key`) | Secret that encrypts the members' AI keys. Set it before the first key is saved and keep it out of the data folder's backups; changing it makes the saved keys unreadable (members paste them again). Without it, Globrr creates a random one next to the database on first start. See [AI ideas](#ai-ideas) |
 | `PHOTO_ALLOWED_HOSTS` | | Comma-separated host names of private album servers Globrr may read: `host` allows port 443 only, `host:port` that port only. See [Photos](#photos) |
 | `TZ` | `UTC` | Time zone of the server: decides which day is "today", so the day a trip becomes ongoing, then done |

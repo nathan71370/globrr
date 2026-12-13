@@ -66,6 +66,8 @@ const app = createApp({
   geocoder: photonGeocoder({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io' }),
   // Real routes of the legs travelled by road (ROUTER_URL=off: straight lines only).
   router: env('ROUTER_URL') === 'off' ? undefined : osrmRouter({ baseUrl: env('ROUTER_URL') ?? 'https://router.project-osrm.org' }),
+  // Public links of trips (PUBLIC_LINKS=off: none can be made, none is served).
+  publicLinks: env('PUBLIC_LINKS') !== 'off',
   albums: { immich: immichSource(photoFetch), icloud: icloudSource(photoFetch) },
   // Import from Immich: same network rules as album links.
   importer: { fetch: photoFetch },

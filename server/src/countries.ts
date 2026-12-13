@@ -46,6 +46,8 @@ function load() {
 }
 
 export const countries = (): Country[] => load().list;
+/** The outlines of every country (the first ring of each polygon is its coast or border). */
+export const countryShapes = (): { code: string; polygons: { rings: [number, number][][]; minLng: number; maxLng: number; minLat: number; maxLat: number }[] }[] => load().shapes;
 export const countryByCode = (code: string): Country | undefined => load().byCode.get(code);
 /** Country names used by Immich (GeoNames) that the dataset spells differently. */
 const NAME_ALIASES: Record<string, string> = {

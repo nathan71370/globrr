@@ -16,6 +16,7 @@ import { registerFeed } from './feed.ts';
 import { registerImport, type Importer } from './importer.ts';
 import { registerOrganizer } from './organizer.ts';
 import { registerPhotos, type Albums } from './photos.ts';
+import { registerShare, registerSharePage } from './share.ts';
 import { registerSocial } from './social.ts';
 import { registerTrips } from './trips.ts';
 import { registerWishlist } from './wishlist.ts';
@@ -56,6 +57,8 @@ export interface AppOptions {
   importer?: Importer;
   /** how the members' AI keys are kept and their AI services reached; absent: no AI ideas */
   ai?: AiOptions;
+  /** owners may make a public, read-only link of a trip (default: yes); false: no such page is served */
+  publicLinks?: boolean;
   /** vector tiles address given to the map */
   tilesUrl?: string;
   /** address of the map's font files (`{fontstack}` and `{range}` are filled in by the map) */
@@ -63,7 +66,7 @@ export interface AppOptions {
 }
 
 /** What the route modules receive. */
-export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random'>> & Pick<AppOptions, 'geocoder' | 'router' | 'albums' | 'importer' | 'ai'> & {
+export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random' | 'publicLinks'>> & Pick<AppOptions, 'geocoder' | 'router' | 'albums' | 'importer' | 'ai'> & {
   /** app members by id; `null` if the identity service does not answer */
   group(c: Context): Promise<Map<number, Member> | null>;
   /**
@@ -85,7 +88,7 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
 }
 
 export function createApp(opts: AppOptions): Hono {
-  const { db, auth, members, staticDir, publicOrigin, logoutHref = null, authRoutes, authMode = 'oidc', local, now = () => Date.now(), random = Math.random, tilesUrl = DEFAULT_TILES_URL, glyphsUrl = DEFAULT_GLYPHS_URL } = opts;
+  const { db, auth, members, staticDir, publicOrigin, logoutHref = null, authRoutes, authMode = 'oidc', local, now = () => Date.now(), random = Math.random, publicLinks = true, tilesUrl = DEFAULT_TILES_URL, glyphsUrl = DEFAULT_GLYPHS_URL } = opts;
   const app = new Hono();
   // Responses are compressed when the client accepts it (the API's JSON and the static files alike).
   app.use('*', compress());
@@ -94,7 +97,8 @@ export function createApp(opts: AppOptions): Hono {
     await next();
     if (c.res.headers.get('content-type')?.startsWith('text/html')) {
       c.res.headers.set('X-Frame-Options', 'DENY');
-      c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+      // a page that brings a stricter policy of its own (a shared trip) keeps it
+      if (!c.res.headers.has('Content-Security-Policy')) c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
     }
   });
   // The API reads small JSON bodies only: a form post from another site cannot reach it.
@@ -133,6 +137,8 @@ export function createApp(opts: AppOptions): Hono {
   }
   // The sign-in routes answer before the guard: they are how one gets a session.
   if (authRoutes) app.use('/auth/*', async (c, next) => (await authRoutes(c.req.raw)) ?? next());
+  // The page of a shared trip is the one thing read without an account: one trip, by its unguessable address.
+  registerSharePage(app, { db, now, enabled: publicLinks });
   app.use('*', authGuard({ resolve: auth, pagesPublic: !!local }));
   local?.privateRoutes(app, viewerOf);
 
@@ -141,7 +147,7 @@ export function createApp(opts: AppOptions): Hono {
     return m ? new Map(m.map((x) => [x.userId, x])) : null;
   };
   const ctx: Ctx = {
-    db, now, random,
+    db, now, random, publicLinks,
     geocoder: opts.geocoder,
     router: opts.router,
     albums: opts.albums,
@@ -182,4 +188,4 @@ const CTX = new WeakMap<Hono, Ctx>();
 export const ctxOf = (app: Hono): Ctx => CTX.get(app)!;
 
 /** Route modules, added as features come. */
-const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerImport, registerWishlist, registerAi, registerCalendar, registerFeed, registerComments];
+const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerImport, registerWishlist, registerAi, registerCalendar, registerFeed, registerComments, registerShare];

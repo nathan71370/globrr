@@ -136,6 +136,9 @@ export function openDb(path: string): DatabaseSync {
   `);
   // Columns added after milestone 1: an existing database gains them in place.
   // How one gets to a step from the one before, and the real routes of the legs travelled by road (asked once, kept).
+  // the public link of a trip: a long random token, null when the trip has none
+  addColumn(db, 'trips', 'share_token', 'TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS trips_share ON trips (share_token) WHERE share_token IS NOT NULL');
   addColumn(db, 'steps', 'transport', 'TEXT');
   addColumn(db, 'steps', 'transport_minutes', 'INTEGER');
   db.exec('CREATE TABLE IF NOT EXISTS routes (key TEXT PRIMARY KEY, line TEXT NOT NULL, minutes INTEGER NOT NULL, created_at INTEGER NOT NULL)');

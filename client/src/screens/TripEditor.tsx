@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlbumField } from '../components/AlbumField.tsx';
+import { ShareLink } from '../components/ShareLink.tsx';
 import { CompanionsField } from '../components/Companions.tsx';
 import { DateField, NoteField, TextField } from '../components/Fields.tsx';
 import { PlaceSearch } from '../components/PlaceSearch.tsx';
@@ -107,6 +108,7 @@ export function TripEditor({ trip, placing, onPlacing, onShowTrip, openId, onOpe
       <NoteField label={t.note} hint={t.pub} placeholder={t.notePh} value={trip.notePublic} onSave={(notePublic) => updateTrip(trip.id, { notePublic })} />
       <AlbumField value={trip.albumUrl} onSave={(albumUrl) => updateTrip(trip.id, { albumUrl })} />
       <CompanionsField trip={trip} />
+      <ShareLink tripId={trip.id} />
 
       <section className="editor-steps" aria-labelledby="editor-steps">
         <h3 id="editor-steps">{t.steps}{trip.steps.length > 0 && <span className="count">{trip.steps.length}</span>}</h3>
