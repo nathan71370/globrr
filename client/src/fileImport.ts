@@ -172,6 +172,17 @@ export function daysOfFile(p: ParsedFile): { from: string; to: string } | null {
   return a === Infinity ? null : { from: dayOf(a)!, to: dayOf(b)! };
 }
 
+/** Stays as the steps of one trip: gathered by `km`, wider while there are more than `MAX_FILE_STEPS`. */
+function stepsOfStays(stays: Stay[], km: number): FileStep[] {
+  stays = merge(stays, km);
+  while (stays.length > MAX_FILE_STEPS) { km = Math.max(km, STAY_KM / 2) * 2; stays = merge(stays, km); }
+  return stays.map((s) => {
+    const arriveDate = dayOf(s.start);
+    const leaveDate = dayOf(s.end ?? s.start);
+    return { name: s.name, lat: Math.round(s.lat * 1e5) / 1e5, lng: Math.round(s.lng * 1e5) / 1e5, arriveDate, leaveDate };
+  });
+}
+
 /**
  * The steps of the trip a file gives, between two days when asked (`from`, `to`: dates, both included).
  * Named places are steps as they are; a Timeline's visits and a recorded line are gathered into stays of about a
@@ -188,12 +199,66 @@ export function stepsFrom(p: ParsedFile, range: { from?: string; to?: string } =
     : p.tracks.flatMap((t) => staysOfTrack(t.filter(inRange)));
   if (stays.length && stays.every((s) => s.start !== null)) stays = [...stays].sort((a, b) => a.start! - b.start!);
   // a Timeline lists every shop and street: gathered by town. Named places of a GPX or KML are kept apart.
-  let km = p.format === 'google' || !named ? STAY_KM : 0.2;
-  stays = merge(stays, km);
-  while (stays.length > MAX_FILE_STEPS) { km = Math.max(km, STAY_KM / 2) * 2; stays = merge(stays, km); }
-  return stays.map((s) => {
-    const arriveDate = dayOf(s.start);
-    const leaveDate = dayOf(s.end ?? s.start);
-    return { name: s.name, lat: Math.round(s.lat * 1e5) / 1e5, lng: Math.round(s.lng * 1e5) / 1e5, arriveDate, leaveDate };
-  });
+  return stepsOfStays(stays, p.format === 'google' || !named ? STAY_KM : 0.2);
+}
+
+// ---- a whole history cut into trips ----
+
+/** A trip found in a history: a period spent away from home. `minor`: over within the day. */
+export type FileTrip = { start: string; end: string; days: number; minor: boolean; steps: FileStep[] };
+/** Away = farther than this from every home (the Immich import's default). */
+export const AWAY_KM = 100;
+/** A trip ends after this long without any position (the phone was off, or the history paused). */
+const TRIP_GAP_MS = 4 * 86_400_000;
+
+/**
+ * Every trip of a dated history (a Timeline), oldest first: the stays farther than `awayKm` from every home,
+ * from leaving home to coming back. A stay near a home ends the trip; time spent away under two hours in all
+ * (a stray position) is no trip.
+ */
+export function tripsFrom(p: ParsedFile, homes: { lat: number; lng: number }[], awayKm = AWAY_KM): FileTrip[] {
+  if (!homes.length) return [];
+  const stays: Stay[] = (p.places.length
+    ? p.places.map((x): Stay => ({ ...x, weight: x.start !== null && x.end !== null ? x.end - x.start : 0 }))
+    : p.tracks.flatMap((t) => (t.every((x) => x.start !== null) ? staysOfTrack(t) : []))
+  ).filter((s) => s.start !== null).sort((a, b) => a.start! - b.start!);
+  const trips: FileTrip[] = [];
+  let run: Stay[] = [];
+  const close = () => {
+    if (run.reduce((ms, s) => ms + s.weight, 0) >= STAY_MS) {
+      const steps = stepsOfStays(run, STAY_KM);
+      const start = steps[0].arriveDate!, end = steps.reduce((d, s) => (s.leaveDate! > d ? s.leaveDate! : d), start);
+      const days = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
+      trips.push({ start, end, days, minor: days < 2, steps });
+    }
+    run = [];
+  };
+  for (const s of stays) {
+    if (homes.some((h) => haversineKm(h, s) <= awayKm)) { close(); continue; }
+    const last = run.at(-1);
+    if (last && s.start! - (last.end ?? last.start!) > TRIP_GAP_MS) close();
+    run.push(s);
+  }
+  close();
+  return trips;
+}
+
+type Ring = [number, number][];
+type CountryShapes = { features: { properties: unknown; geometry: { type: string; coordinates?: unknown } | null }[] };
+const inRing = (ring: Ring, lng: number, lat: number): boolean => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+/** ISO code of the country whose outline (the globe's) holds the point; `null` at sea or without outlines. */
+export function countryOf(shapes: CountryShapes | null, lat: number, lng: number): string | null {
+  for (const f of shapes?.features ?? []) {
+    const g = f.geometry;
+    const polys = (g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : []) as Ring[][];
+    if (polys.some((rings) => rings.length > 0 && inRing(rings[0], lng, lat) && !rings.slice(1).some((h) => inRing(h, lng, lat)))) return (f.properties as { code?: string } | null)?.code ?? null;
+  }
+  return null;
 }

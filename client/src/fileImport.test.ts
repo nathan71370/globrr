@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { daysOfFile, hasTimes, MAX_FILE_STEPS, parseFile, stepsFrom } from './fileImport.ts';
+import { countryOf, daysOfFile, hasTimes, MAX_FILE_STEPS, parseFile, stepsFrom, tripsFrom } from './fileImport.ts';
 
 const GPX = `<?xml version="1.0"?><gpx version="1.1" creator="t"><metadata><name>Tour du Mont &amp; Blanc</name></metadata>
 <wpt lat="45.9237" lon="6.8694"><name>Chamonix</name><time>2025-07-01T08:00:00Z</time></wpt>
@@ -92,4 +92,51 @@ test('what is not a file of positions is refused; a long file is gathered into a
   expect(steps.length).toBeLessThanOrEqual(MAX_FILE_STEPS);
   expect(steps.length).toBeGreaterThan(10);
   expect(steps[0].name).toBe('P0');
+});
+
+describe('every trip of a history', () => {
+  const PARIS = { lat: 48.85, lng: 2.35 };
+  const visit = (lat: number, lng: number, startTime: string, endTime: string) => ({ startTime, endTime, visit: { topCandidate: { placeLocation: { latLng: `${lat}°, ${lng}°` } } } });
+  const history = parseFile(JSON.stringify({ semanticSegments: [
+    visit(48.85, 2.35, '2025-03-01T08:00:00Z', '2025-04-10T06:00:00Z'),
+    // Lisbon then Porto, back home
+    visit(38.72, -9.14, '2025-04-10T12:00:00Z', '2025-04-13T08:00:00Z'),
+    visit(38.73, -9.15, '2025-04-13T09:00:00Z', '2025-04-13T18:00:00Z'),
+    visit(41.15, -8.63, '2025-04-14T10:00:00Z', '2025-04-16T15:00:00Z'),
+    visit(48.86, 2.34, '2025-04-16T21:00:00Z', '2025-05-02T07:00:00Z'),
+    // a stray position far away, an afternoon in Lyon, a weekend 60 km from home
+    visit(40.0, 20.0, '2025-05-02T08:00:00Z', '2025-05-02T08:10:00Z'),
+    visit(48.85, 2.35, '2025-05-02T09:00:00Z', '2025-05-10T07:00:00Z'),
+    visit(45.76, 4.83, '2025-05-10T11:00:00Z', '2025-05-10T17:00:00Z'),
+    visit(48.85, 2.35, '2025-05-10T21:00:00Z', '2025-05-20T07:00:00Z'),
+    visit(48.4, 2.7, '2025-05-20T10:00:00Z', '2025-05-22T17:00:00Z'),
+    // Tokyo, the history paused for a week, then Rome without a stay at home in between
+    visit(35.68, 139.76, '2025-06-01T03:00:00Z', '2025-06-05T03:00:00Z'),
+    visit(41.9, 12.5, '2025-06-12T10:00:00Z', '2025-06-14T10:00:00Z'),
+  ] }))!;
+
+  test('one trip per period away from home, cut into steps; a day out is minor', () => {
+    const trips = tripsFrom(history, [PARIS]);
+    expect(trips.map((t) => [t.start, t.end, t.days, t.minor, t.steps.length])).toEqual([
+      ['2025-04-10', '2025-04-16', 7, false, 2],
+      ['2025-05-10', '2025-05-10', 1, true, 1],
+      ['2025-06-01', '2025-06-05', 5, false, 1],
+      ['2025-06-12', '2025-06-14', 3, false, 1],
+    ]);
+    expect(trips[0].steps.map((s) => [s.lat, s.arriveDate, s.leaveDate])).toEqual([[38.72, '2025-04-10', '2025-04-13'], [41.15, '2025-04-14', '2025-04-16']]);
+  });
+  test('another home takes its stays out; no home, no trip', () => {
+    expect(tripsFrom(history, [PARIS, { lat: 45.76, lng: 4.83 }]).map((t) => t.start)).toEqual(['2025-04-10', '2025-06-01', '2025-06-12']);
+    expect(tripsFrom(history, [])).toEqual([]);
+    // a file without times cannot be cut
+    expect(tripsFrom(parseFile('<gpx><wpt lat="1" lon="1"/><wpt lat="30" lon="30"/></gpx>')!, [PARIS])).toEqual([]);
+  });
+  test('the country of a position, from the outlines of the globe', () => {
+    const square = (code: string, x: number, y: number) => ({ properties: { code }, geometry: { type: 'Polygon', coordinates: [[[x, y], [x + 10, y], [x + 10, y + 10], [x, y + 10], [x, y]]] } });
+    const shapes = { features: [square('AA', 0, 0), { properties: { code: 'BB' }, geometry: { type: 'MultiPolygon', coordinates: [square('BB', 20, 0).geometry.coordinates] } }] };
+    expect(countryOf(shapes, 5, 5)).toBe('AA');
+    expect(countryOf(shapes, 5, 25)).toBe('BB');
+    expect(countryOf(shapes, 50, 50)).toBeNull();
+    expect(countryOf(null, 5, 5)).toBeNull();
+  });
 });
