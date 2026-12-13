@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, usePhone } from '../components/Sheet.tsx';
-import { count, yearOf } from '../format.ts';
+import { count, dateRange, yearOf } from '../format.ts';
+import { localToday, nextTrip } from '../countdown.ts';
 import { stepName } from '../editing.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
 import { GlobeView, type Focus } from '../map/globeView.ts';
@@ -25,6 +26,7 @@ const M = msgs(
     pickNew: (n: number, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va l’étape ${n}.`,
     pickMove: (name: string, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va « ${name} ».`,
     cancel: 'Annuler',
+    next: 'Prochain voyage', daysLeft: (n: number) => (n === 1 ? 'Demain' : `J-${n}`), daysLeftLabel: (n: number) => (n === 1 ? 'demain' : `dans ${n} jours`),
     members: 'Membres', globeOf: (pseudo: string) => `Globe de ${pseudo}`, emptyOf: (pseudo: string) => `${pseudo} n’a pas encore de voyage.`,
   },
   {
@@ -35,6 +37,7 @@ const M = msgs(
     pickNew: (n, touch) => `${touch ? 'Tap' : 'Click on'} the globe where step ${n} goes.`,
     pickMove: (name, touch) => `${touch ? 'Tap' : 'Click on'} the globe where “${name}” goes.`,
     cancel: 'Cancel',
+    next: 'Next trip', daysLeft: (n) => (n === 1 ? 'Tomorrow' : `D-${n}`), daysLeftLabel: (n) => (n === 1 ? 'tomorrow' : `in ${n} days`),
     members: 'Members', globeOf: (pseudo) => `${pseudo}’s globe`, emptyOf: (pseudo) => `${pseudo} has no trips yet.`,
   },
 );
@@ -58,6 +61,23 @@ function Stats({ trips, t }: { trips: Trip[]; t: T }) {
       <span><b>{count(s.trips)}</b> {t.trips(s.trips)}</span>
       <span><b>{count(s.km)}</b> km</span>
     </p>
+  );
+}
+
+/** The home's countdown: one's next dated trip and the days left before it starts. */
+function Countdown({ trips, t, onHover }: { trips: Trip[]; t: T; onHover(id: number | null): void }) {
+  const next = nextTrip(trips, localToday());
+  if (!next) return null;
+  const { trip, days } = next;
+  return (
+    <a className="countdown" href={`#/trip/${trip.id}`} aria-label={`${t.next} : ${trip.title}, ${t.daysLeftLabel(days)}`} onMouseEnter={() => onHover(trip.id)} onMouseLeave={() => onHover(null)}>
+      <span className="countdown-days" aria-hidden="true">{t.daysLeft(days)}</span>
+      <span className="countdown-text">
+        <span className="countdown-label">{t.next}</span>
+        <span className="countdown-title">{trip.title}</span>
+        <span className="countdown-when">{dateRange(trip.startDate, trip.endDate)}</span>
+      </span>
+    </a>
   );
 }
 
@@ -199,6 +219,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
         ) : (
           <>
             <Stats trips={trips} t={t} />
+            {!owner && <Countdown trips={trips} t={t} onHover={phone ? () => {} : setHovered} />}
             <TripList trips={trips} t={t} base={base} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
           </>
         )}
