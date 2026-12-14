@@ -47,24 +47,80 @@ function distinct(places: Place[]): Place[] {
 }
 
 /** Place search through a Photon server (https://photon.komoot.io by default). Only the query text and language are sent upstream. */
-export function photonGeocoder(opts: { baseUrl: string; fetch?: typeof fetch; now?: () => number }): Geocoder {
-  const { baseUrl, fetch: doFetch = fetch, now = () => Date.now() } = opts;
+export function photonGeocoder(opts: { baseUrl: string; fetch?: typeof fetch; now?: () => number; fallback?: Geocoder }): Geocoder {
+  const { baseUrl, fetch: doFetch = fetch, now = () => Date.now(), fallback } = opts;
   const cache = new Map<string, { at: number; places: Place[] }>();
+  const first = resting(now);
+  const keep = (key: string, places: Place[]) => {
+    cache.set(key, { at: now(), places });
+    // Oldest entries first (insertion order): keep the cache bounded.
+    while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
+    return places;
+  };
+  const ask = async (query: string, lang: 'fr' | 'en'): Promise<Place[]> => {
+    const url = `${baseUrl.replace(/\/+$/, '')}/api?q=${encodeURIComponent(query.toLowerCase())}&lang=${lang}&limit=${ASKED}`;
+    const res = await doFetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`photon answered ${res.status}`);
+    const data: any = await res.json();
+    return distinct((Array.isArray(data?.features) ? data.features : []).map(toPlace).filter((p: Place | null): p is Place => !!p)).slice(0, GIVEN);
+  };
   return async (q, lang) => {
     const query = q.trim();
     const key = `${lang}\n${query.toLowerCase()}`;
     const hit = cache.get(key);
     if (hit && now() - hit.at < CACHE_TTL_MS) return hit.places;
     cache.delete(key);
-    const url = `${baseUrl.replace(/\/+$/, '')}/api?q=${encodeURIComponent(query.toLowerCase())}&lang=${lang}&limit=${ASKED}`;
-    const res = await doFetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!res.ok) throw new Error(`photon answered ${res.status}`);
-    const data: any = await res.json();
-    const places = distinct((Array.isArray(data?.features) ? data.features : []).map(toPlace).filter((p: Place | null): p is Place => !!p)).slice(0, GIVEN);
-    cache.set(key, { at: now(), places });
-    // Oldest entries first (insertion order): keep the cache bounded.
-    while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
-    return places;
+    if (!fallback) return keep(key, await ask(query, lang));
+    return keep(key, await first.or(() => ask(query, lang), () => fallback(query, lang)));
+  };
+}
+
+/** How long a server that did not answer is left alone: meanwhile the second one is asked straight away. */
+const REST_MS = 60_000;
+
+/** Asks a first server, and a second one when the first fails; a first server that failed is not asked again for a minute. */
+function resting(now: () => number) {
+  let until = 0;
+  return {
+    or: async <T>(ask: () => Promise<T>, other: () => Promise<T>): Promise<T> => {
+      if (now() < until) return other();
+      try { return await ask(); } catch { until = now() + REST_MS; return other(); }
+    },
+  };
+}
+
+/**
+ * A Nominatim server (https://nominatim.openstreetmap.org), asked when the Photon server does not answer: the same
+ * things are sent to it, and nothing else. One request at a time, a second apart, as its usage policy asks.
+ */
+export function nominatim(opts: { baseUrl: string; fetch?: typeof fetch; gapMs?: number }): { search: Geocoder; name: PlaceNamer } {
+  const { baseUrl, fetch: doFetch = fetch, gapMs = 1_000 } = opts;
+  const root = baseUrl.replace(/\/+$/, '');
+  let line: Promise<unknown> = Promise.resolve();
+  const get = (path: string): Promise<any> => {
+    const turn = line.then(async () => {
+      const res = await doFetch(`${root}${path}`, { headers: { 'User-Agent': 'Globrr (https://github.com/nathan71370/globrr)' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!res.ok) throw new Error(`nominatim answered ${res.status}`);
+      return res.json();
+    });
+    line = turn.catch(() => {}).then(() => new Promise((r) => setTimeout(r, gapMs)));
+    return turn;
+  };
+  return {
+    search: async (q, lang) => {
+      const data = await get(`/search?q=${encodeURIComponent(q.trim().toLowerCase())}&format=jsonv2&addressdetails=1&limit=${ASKED}&accept-language=${lang}`);
+      const features = (Array.isArray(data) ? data : []).map((r: any) => {
+        const a = r?.address ?? {};
+        return { geometry: { coordinates: [Number(r?.lon), Number(r?.lat)] }, properties: { osm_key: r?.category, name: r?.name, city: str(a.city) || str(a.town) || str(a.village), state: a.state, country: a.country } };
+      });
+      return distinct(features.map(toPlace).filter((p: Place | null): p is Place => !!p)).slice(0, GIVEN);
+    },
+    name: async (lat, lng, lang) => {
+      const data = await get(`/reverse?lat=${coarse(lat)}&lon=${coarse(lng)}&format=jsonv2&zoom=10&accept-language=${lang}`);
+      const a = data?.address ?? {};
+      const town = str(a.city) || str(a.town) || str(a.village) || str(a.municipality) || str(a.county) || str(a.state) || str(a.country);
+      return town.slice(0, 120) || null;
+    },
   };
 }
 
@@ -75,9 +131,10 @@ const coarse = (deg: number) => Math.round(deg * 100) / 100 || 0;
  * The town a position is in, through a Photon server's reverse search. Only the position, rounded to about a
  * kilometre, and the language are sent upstream.
  */
-export function photonNamer(opts: { baseUrl: string; fetch?: typeof fetch; now?: () => number; retryMs?: number }): PlaceNamer {
+export function photonNamer(opts: { baseUrl: string; fetch?: typeof fetch; now?: () => number; retryMs?: number; fallback?: PlaceNamer }): PlaceNamer {
   const { baseUrl, fetch: doFetch = fetch, now = () => Date.now() } = opts;
-  const { retryMs = 500 } = opts;
+  const { retryMs = 500, fallback } = opts;
+  const first = resting(now);
   const cache = new Map<string, { at: number; name: string | null }>();
   /** the positions being asked: the same one asked twice at once is one request */
   const asking = new Map<string, Promise<string | null>>();
@@ -100,7 +157,8 @@ export function photonNamer(opts: { baseUrl: string; fetch?: typeof fetch; now?:
     let going = asking.get(key);
     if (!going) {
       // a public server turns a burst away now and then: one more try, a moment later
-      going = ask(la, lo, lang).catch(() => new Promise((r) => setTimeout(r, retryMs)).then(() => ask(la, lo, lang))).then((name) => {
+      const twice = () => ask(la, lo, lang).catch(() => new Promise((r) => setTimeout(r, retryMs)).then(() => ask(la, lo, lang)));
+      going = (fallback ? first.or(twice, () => fallback(la, lo, lang)) : twice()).then((name) => {
         cache.set(key, { at: now(), name });
         while (cache.size > CACHE_MAX * 4) cache.delete(cache.keys().next().value!);
         return name;

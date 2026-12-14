@@ -10,7 +10,7 @@ import { createApp, DEFAULT_GLYPHS_URL, DEFAULT_TILES_URL, type AuthMode } from 
 import { parseDevUser } from './auth.ts';
 import { openDb } from './db.ts';
 import { osrmRouter } from './routes.ts';
-import { photonGeocoder, photonNamer } from './geocode.ts';
+import { nominatim, photonGeocoder, photonNamer } from './geocode.ts';
 import { createLocalAuth, soloAuth } from './local.ts';
 import { authModeFrom } from './mode.ts';
 import { countryInfos } from './countries.ts';
@@ -51,6 +51,8 @@ const solo = authMode === 'none' ? soloAuth(env('GLOBRR_USER') ?? 'Me') : undefi
 // Album links and the Immich import: Immich and iCloud are read by the server, which never reaches a private
 // address unless its host is listed here (your own Immich on the local network, for instance).
 const photoFetch = createSafeFetch({ allowedHosts: (env('PHOTO_ALLOWED_HOSTS') ?? '').split(',').map((h) => h.trim()).filter(Boolean) });
+// Asked when the Photon server does not answer (GEOCODER_FALLBACK_URL=off: no second server).
+const backup = env('GEOCODER_FALLBACK_URL') === 'off' ? undefined : nominatim({ baseUrl: env('GEOCODER_FALLBACK_URL') ?? 'https://nominatim.openstreetmap.org' });
 const app = createApp({
   db,
   staticDir,
@@ -63,8 +65,8 @@ const app = createApp({
   logoutHref: oidc ? '/auth/logout' : null,
   tilesUrl: env('MAP_TILES_URL') ?? DEFAULT_TILES_URL,
   glyphsUrl: env('MAP_GLYPHS_URL') ?? DEFAULT_GLYPHS_URL,
-  geocoder: photonGeocoder({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io' }),
-  placeNamer: photonNamer({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io' }),
+  geocoder: photonGeocoder({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io', fallback: backup?.search }),
+  placeNamer: photonNamer({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io', fallback: backup?.name }),
   // Real routes of the legs travelled by road (ROUTER_URL=off: straight lines only).
   router: env('ROUTER_URL') === 'off' ? undefined : osrmRouter({ baseUrl: env('ROUTER_URL') ?? 'https://router.project-osrm.org' }),
   // Public links of trips (PUBLIC_LINKS=off: none can be made, none is served).

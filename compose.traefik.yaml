@@ -19,6 +19,8 @@ services:
       MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
       MAP_GLYPHS_URL: "${MAP_GLYPHS_URL:-}"
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
+      # Asked when the Photon server does not answer (a Nominatim server; "off": none).
+      GEOCODER_FALLBACK_URL: "${GEOCODER_FALLBACK_URL:-https://nominatim.openstreetmap.org}"
       ROUTER_URL: "${ROUTER_URL:-https://router.project-osrm.org}"
       PUBLIC_LINKS: "${PUBLIC_LINKS:-on}"
       PHOTO_ALLOWED_HOSTS: "${PHOTO_ALLOWED_HOSTS:-}"

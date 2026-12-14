@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rig } from './apptest.ts';
-import { photonGeocoder, photonNamer } from './geocode.ts';
+import { nominatim, photonGeocoder, photonNamer } from './geocode.ts';
 
 test('maps Photon features and caches', async () => {
   let calls = 0;
@@ -167,4 +167,52 @@ test('naming: one request for a position asked twice at once, one more try after
   assert.equal(calls, 2);
   const down = photonNamer({ baseUrl: 'https://p.test', retryMs: 1, fetch: (async () => new Response('', { status: 502 })) as any });
   await assert.rejects(down(1, 1, 'fr'), /photon answered 502/);
+});
+
+const refused = (async () => { throw new TypeError('fetch failed'); }) as any;
+
+test('search falls back to a second server when the first does not answer, caches its answer, and leaves the first alone for a minute', async () => {
+  const seen: string[] = [];
+  let t = 0, first = 0;
+  const backup = nominatim({ baseUrl: 'https://n.test/', gapMs: 0, fetch: (async (u: any, init: any) => {
+    seen.push(String(u));
+    assert.match(init.headers['User-Agent'], /globrr/i);
+    return Response.json([
+      { category: 'boundary', name: 'Lyon', lat: '45.76', lon: '4.83', address: { city: 'Lyon', state: 'Auvergne-Rhône-Alpes', country: 'France' } },
+      { category: 'highway', name: 'Rue de Lyon', lat: '48.85', lon: '2.37', address: { city: 'Paris', country: 'France' } },
+    ]);
+  }) as any });
+  const g = photonGeocoder({ baseUrl: 'https://p.test', now: () => t, fetch: (async () => { first++; throw new TypeError('fetch failed'); }) as any, fallback: backup.search });
+  assert.deepEqual(await g('Lyon', 'fr'), [{ name: 'Lyon', label: 'Auvergne-Rhône-Alpes, France', lat: 45.76, lng: 4.83, countryCode: 'FR' }]);
+  assert.equal(seen[0], 'https://n.test/search?q=lyon&format=jsonv2&addressdetails=1&limit=10&accept-language=fr');
+  await g('lyon', 'fr');
+  assert.equal(seen.length, 1);
+  await g('paris', 'fr');
+  assert.equal(first, 1);
+  t = 61_000;
+  await g('rome', 'fr');
+  assert.equal(first, 2);
+  await assert.rejects(photonGeocoder({ baseUrl: 'https://p.test', fetch: refused })('lyon', 'fr'), /fetch failed/);
+});
+
+test('naming falls back to a second server when the first does not answer, one request at a time', async () => {
+  const seen: string[] = [];
+  let busy = 0, most = 0;
+  const answers: Record<string, unknown> = {
+    '43.68,5.37': { village: 'Rognes', county: 'Aix-en-Provence', country: 'France' },
+    '21.05,105.84': { city: 'Hanoï', country: 'Viêt Nam' },
+  };
+  const backup = nominatim({ baseUrl: 'https://n.test', gapMs: 1, fetch: (async (u: any) => {
+    seen.push(String(u)); busy++; most = Math.max(most, busy);
+    await new Promise((r) => setTimeout(r, 2));
+    busy--;
+    const q = new URL(String(u)).searchParams;
+    return Response.json({ address: answers[`${q.get('lat')},${q.get('lon')}`] ?? undefined });
+  }) as any });
+  const n = photonNamer({ baseUrl: 'https://p.test', retryMs: 1, fetch: refused, fallback: backup.name });
+  assert.deepEqual(await Promise.all([n(43.681, 5.372, 'fr'), n(21.05, 105.84, 'fr'), n(0.5, -30, 'fr')]), ['Rognes', 'Hanoï', null]);
+  assert.equal(seen[0], 'https://n.test/reverse?lat=43.68&lon=5.37&format=jsonv2&zoom=10&accept-language=fr');
+  assert.equal(most, 1);
+  await n(43.68, 5.37, 'fr');
+  assert.equal(seen.length, 3);
 });

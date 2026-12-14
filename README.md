@@ -116,6 +116,7 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `MAP_TILES_URL` | `https://tiles.openfreemap.org/planet` | Vector tiles of the map (OpenFreeMap by default). Must be a TileJSON address serving the OpenMapTiles schema |
 | `MAP_GLYPHS_URL` | `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` | Font files of the map labels (`Noto Sans Regular` is requested). Set it, with `MAP_TILES_URL`, to run the map entirely from your own server |
 | `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it, and, when a file's steps are named after their town, their positions rounded to about a kilometre |
+| `GEOCODER_FALLBACK_URL` | `https://nominatim.openstreetmap.org` | A [Nominatim](https://nominatim.org) server asked when the Photon server does not answer; the same things are sent to it, one request a second. `off`: no second server |
 | `ROUTER_URL` | `https://router.project-osrm.org` | An [OSRM](https://project-osrm.org) server that draws the legs travelled by car or bus along the road; only the two rounded positions of a leg are sent to it. `off` keeps straight lines |
 | `PUBLIC_LINKS` | `on` | Lets the owner of a trip make a public, read-only page of it (`/share/<random>`), the one thing served without an account. `off`: no link can be made and none is served |
 | `SECRET_KEY` | (a random key in `DATA_DIR/ai-secret.key`) | Secret that encrypts the members' AI keys. Set it before the first key is saved and keep it out of the data folder's backups; changing it makes the saved keys unreadable (members paste them again). Without it, Globrr creates a random one next to the database on first start. See [AI ideas](#ai-ideas) |
@@ -131,7 +132,7 @@ The compose files add their own: `GLOBRR_PORT` (the published port of `compose.y
 The map uses [OpenFreeMap](https://openfreemap.org) vector tiles and the place search uses [Photon](https://photon.komoot.io). Both are public services that need no API key. To use your own servers instead:
 
 - **Tiles**: point `MAP_TILES_URL` at any TileJSON address that serves the [OpenMapTiles](https://openmaptiles.org) schema (a self-hosted OpenFreeMap, or [tileserver-gl](https://github.com/maptiler/tileserver-gl) with an OpenMapTiles extract), and `MAP_GLYPHS_URL` at its font files (`{fontstack}` and `{range}` are filled in by the map). The browser fetches them directly.
-- **Place search**: point `GEOCODER_URL` at your own [Photon](https://github.com/komoot/photon) server. The Globrr server calls it, sending only the search text and the language (and, to name the steps of an imported file after their town, their positions rounded to about a kilometre).
+- **Place search**: point `GEOCODER_URL` at your own [Photon](https://github.com/komoot/photon) server. The Globrr server calls it, sending only the search text and the language (and, to name the steps of an imported file after their town, their positions rounded to about a kilometre). When it does not answer, a [Nominatim](https://nominatim.org) server is asked the same thing instead: point `GEOCODER_FALLBACK_URL` at your own, or set it to `off`.
 - **Road legs**: a leg marked car or bus is drawn along the real road, asked once to the public [OSRM](https://project-osrm.org) demo server and then kept. Point `ROUTER_URL` at your own OSRM server, or set it to `off` for straight lines. The Globrr server calls it, sending only the two positions, rounded to about 100 m.
 
 The globe itself (country outlines, the visited and wished tints) needs neither: country shapes ship with Globrr. If the tiles are unreachable, the globe still shows plain land and your routes.
@@ -237,7 +238,7 @@ Globrr is free and stays that way. If it is useful to you, you can buy me a coff
 
 ## Credits
 
-Map tiles and fonts by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema, with data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Country shapes from [Natural Earth](https://www.naturalearthdata.com) (public domain). Place search by [Photon](https://photon.komoot.io), from komoot, on OpenStreetMap data.
+Map tiles and fonts by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema, with data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Country shapes from [Natural Earth](https://www.naturalearthdata.com) (public domain). Place search by [Photon](https://photon.komoot.io), from komoot, and by [Nominatim](https://nominatim.org) when Photon does not answer, both on OpenStreetMap data.
 
 ## License
 

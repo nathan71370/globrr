@@ -27,6 +27,8 @@ services:
       MAP_GLYPHS_URL: "${MAP_GLYPHS_URL:-}"
       # Place search (Photon server).
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
+      # Asked when the Photon server does not answer (a Nominatim server; "off": none).
+      GEOCODER_FALLBACK_URL: "${GEOCODER_FALLBACK_URL:-https://nominatim.openstreetmap.org}"
       ROUTER_URL: "${ROUTER_URL:-https://router.project-osrm.org}"
       PUBLIC_LINKS: "${PUBLIC_LINKS:-on}"
       # Host names (comma-separated) of private album servers Globrr may read, e.g. your Immich on the LAN.
