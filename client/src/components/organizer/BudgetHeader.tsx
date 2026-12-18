@@ -83,11 +83,10 @@ export function BudgetHeader({ tripId, o }: { tripId: number; o: Organizer }) {
 /** The currency as a quiet pill (its code); the list's own button lies over it, unseen. The common ones come first. */
 function CurrencyPicker({ value, onChange, label, common, all, describedBy }: { value: string; onChange(c: string): void; label: string; common: string; all: string; describedBy?: string }) {
   const lang = useLang();
-  // The list has no groups: each group's name is a line that cannot be picked.
   const options = useMemo(() => {
     const { common: first, others } = currencyChoices(lang);
-    const line = (c: { code: string; name: string }) => ({ value: c.code, label: `${c.code} · ${c.name}` });
-    return [{ value: '', label: common, disabled: true }, ...first.map(line), { value: ' ', label: all, disabled: true }, ...others.map(line)];
+    const line = (group: string) => (c: { code: string; name: string }) => ({ value: c.code, label: `${c.code} · ${c.name}`, group });
+    return [...first.map(line(common)), ...others.map(line(all))];
   }, [lang, common, all]);
   // Select takes no aria-describedby: it is set on its button by hand.
   const host = useRef<HTMLSpanElement>(null);
