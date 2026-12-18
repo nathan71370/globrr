@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Select } from '@azrodorza/inkrr/react';
 import { totalsOf } from '../../../../server/src/budget.ts';
 import { msgs, useLang, useT } from '../../i18n.ts';
 import { barOf, budgetSentence, currencyChoices, fewerDecimals, money } from '../../organizer.ts';
@@ -79,16 +80,24 @@ export function BudgetHeader({ tripId, o }: { tripId: number; o: Organizer }) {
   );
 }
 
-/** The currency as a quiet pill (its code); the native list underneath, the common ones first. */
+/** The currency as a quiet pill (its code); the list's own button lies over it, unseen. The common ones come first. */
 function CurrencyPicker({ value, onChange, label, common, all, describedBy }: { value: string; onChange(c: string): void; label: string; common: string; all: string; describedBy?: string }) {
   const lang = useLang();
-  const list = useMemo(() => currencyChoices(lang), [lang]);
+  // The list has no groups: each group's name is a line that cannot be picked.
+  const options = useMemo(() => {
+    const { common: first, others } = currencyChoices(lang);
+    const line = (c: { code: string; name: string }) => ({ value: c.code, label: `${c.code} · ${c.name}` });
+    return [{ value: '', label: common, disabled: true }, ...first.map(line), { value: ' ', label: all, disabled: true }, ...others.map(line)];
+  }, [lang, common, all]);
+  // Select takes no aria-describedby: it is set on its button by hand.
+  const host = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const button = host.current?.querySelector('.select-open');
+    if (describedBy) button?.setAttribute('aria-describedby', describedBy); else button?.removeAttribute('aria-describedby');
+  }, [describedBy]);
   return (
-    <span className="currency">
-      <select value={value} aria-label={label} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)}>
-        <optgroup label={common}>{list.common.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</optgroup>
-        <optgroup label={all}>{list.others.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</optgroup>
-      </select>
+    <span className="currency" ref={host}>
+      <Select value={value} aria-label={label} onChange={onChange} options={options} />
       <span className="currency-code" aria-hidden="true">{value}</span>
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </span>

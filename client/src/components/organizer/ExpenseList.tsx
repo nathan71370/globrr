@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Select } from '@azrodorza/inkrr/react';
 import { EXPENSE_CATEGORIES } from '../../../../server/src/budget.ts';
 import { msgs, useLang, useT } from '../../i18n.ts';
 import { money, quickAdd } from '../../organizer.ts';
@@ -28,14 +29,9 @@ const M = msgs(
 );
 type T = typeof M.fr;
 
-function CategorySelect({ value, onChange, label, t, className = '' }: { value: ExpenseCategory; onChange(c: ExpenseCategory): void; label: string; t: T; className?: string }) {
+function CategorySelect({ value, onChange, label, t, className = 'cat' }: { value: ExpenseCategory; onChange(c: ExpenseCategory): void; label: string; t: T; className?: string }) {
   return (
-    <span className={`cat ${className}`}>
-      <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value as ExpenseCategory)}>
-        {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{t[c]}</option>)}
-      </select>
-      <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    </span>
+    <Select className={className} value={value} aria-label={label} onChange={(c) => onChange(c as ExpenseCategory)} options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: t[c] }))} />
   );
 }
 
@@ -110,7 +106,7 @@ function QuickAdd({ tripId, currency, t, inputRef }: { tripId: number; currency:
     <form className="ex-add" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <input ref={inputRef} className="field ex-add-label" maxLength={140} value={label} placeholder={t.newPh} aria-label={t.newLabel} aria-describedby="ex-add-hint ex-add-next"
         enterKeyHint="enter" autoComplete="off" onChange={(e) => { setLabel(e.target.value); setTrouble(''); }} />
-      <CategorySelect value={category} onChange={setCategory} label={t.newCategory} t={t} className="field" />
+      <CategorySelect value={category} onChange={setCategory} label={t.newCategory} t={t} className="cat-new" />
       <MoneyInput inputRef={amountEl} currency={currency} className="field ex-add-amount" value={amount} aria-label={t.newAmount} placeholder="0"
         aria-invalid={trouble !== '' && amount.trim() !== '' && read.amount === null ? true : undefined} aria-describedby="ex-add-next"
         onChange={(e) => { setAmount(e.target.value); setTrouble(''); }} />

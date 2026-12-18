@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Select } from '@azrodorza/inkrr/react';
 import { BOOKING_TYPES } from '../../../../server/src/budget.ts';
 import { dateRange } from '../../format.ts';
 import { msgs, useLang, useT } from '../../i18n.ts';
@@ -160,7 +161,7 @@ function BookingEditor({ trip, o, b, t, onClose, onRemove }: { trip: Trip; o: Or
   const { updateBooking } = appStore.getState();
   const save = (patch: Partial<Booking>) => updateBooking(trip.id, b.id, patch);
   return (
-    <div className="bk-body" onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).matches('input, textarea, select')) onClose(); }}>
+    <div className="bk-body" onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).matches('input, textarea, .select-open')) onClose(); }}>
       <TextField value={b.title} label={t.name} className="field bk-name" onSave={(title) => save({ title })} />
       <TypeChips value={b.type} onChange={(type) => save({ type })} t={t} label={t.type} />
       <div className="date-pair">
@@ -174,13 +175,9 @@ function BookingEditor({ trip, o, b, t, onClose, onRemove }: { trip: Trip; o: Or
         </label>
         <label className="bk-labelled">
           <span className="field-label">{t.step}</span>
-          <span className="select-wrap">
-            <select className="field" value={b.stepId !== null && trip.steps.some((s) => s.id === b.stepId) ? String(b.stepId) : ''}
-              onChange={(e) => save({ stepId: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">{t.noStep}</option>
-              {trip.steps.map((s, i) => <option key={s.id} value={s.id}>{i + 1}. {s.name}</option>)}
-            </select>
-          </span>
+          <Select value={b.stepId !== null && trip.steps.some((s) => s.id === b.stepId) ? String(b.stepId) : ''}
+            onChange={(v) => save({ stepId: v ? Number(v) : null })}
+            options={[{ value: '', label: t.noStep }, ...trip.steps.map((s, i) => ({ value: String(s.id), label: `${i + 1}. ${s.name}` }))]} />
         </label>
       </div>
       <LinkField value={b.url} t={t} onSave={(url) => save({ url })} />

@@ -76,15 +76,19 @@
 .budget-hint { margin-top: 8px; color: var(--muted); font-size: 12.5px; animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .budget-hint[hidden] { display: none; }
 
-/* the currency: a quiet pill showing its code, the native list over it */
+/* the currency: a quiet pill showing its code, the list's button over it */
 .currency {
   position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 10px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--paper); font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; transition: border-color 0.12s;
 }
 .currency:hover { border-color: var(--ink); }
-.currency:has(select:focus-visible) { outline: 2px solid var(--action); outline-offset: 2px; }
-.currency select { position: absolute; inset: -8px -4px; width: calc(100% + 8px); opacity: 0; cursor: pointer; font-size: 16px; }
-.currency svg { color: var(--muted); }
+.currency:has(.select-open:focus-visible), .currency:has(.select-open[aria-expanded='true']) { border-color: var(--ink); }
+.currency:has(.select-open:focus-visible) { outline: 2px solid var(--action); outline-offset: 2px; }
+.currency .select-field { position: absolute; inset: 0; opacity: 0; }
+.currency .select-open { height: 100%; padding: 0; }
+/* 40 px tall to touch, without moving where the list opens */
+.currency .select-open::after { content: ''; position: absolute; inset: -8px -4px; }
+.currency > svg { color: var(--muted); }
 
 /* ---- sections ---- */
 .org-sec { display: grid; gap: 8px; }
@@ -149,7 +153,7 @@
 .bk-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .bk-labelled { display: grid; gap: 4px; min-width: 0; }
 .bk-labelled .money.field { padding: 10px 14px; }
-.bk-labelled select.field { min-height: 44px; padding: 9px 10px; }
+.bk-labelled .select-open { min-height: 44px; padding: 9px 10px; background: var(--paper); }
 .bk-link { font-size: 14px; text-overflow: ellipsis; }
 .bk-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .type-chips { display: flex; flex-wrap: wrap; gap: 10px 6px; }
@@ -168,23 +172,19 @@
 .ex-main { display: grid; min-width: 0; }
 .ex-label { font-weight: 600; }
 .money.inline-money { width: 7em; font-weight: 600; }
-.cat { position: relative; display: inline-flex; align-items: center; justify-self: start; color: var(--muted); font-size: 12.5px; font-weight: 500; }
-.cat select { -webkit-appearance: none; appearance: none; padding: 0 15px 0 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.cat svg { position: absolute; right: 0; pointer-events: none; }
-.cat:hover { color: var(--ink); }
-.cat select:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 4px; }
-.ex > .cat, .ex-main > .cat { margin-top: -1px; }
+.cat { justify-self: start; margin-top: -1px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.cat .select-open { position: relative; gap: 4px; width: auto; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; }
+.cat .select-chevron { width: 11px; height: 11px; color: inherit; }
+.cat:hover, .cat:has(.select-open[aria-expanded='true']) { color: var(--ink); }
 /* a row's category: small to look at, 40 px tall to touch (reaching into the room under it) */
-.ex-main > .cat select { margin: -6px 0 -17px -6px; padding: 6px 15px 17px 6px; }
+.cat .select-open::after { content: ''; position: absolute; inset: -6px 0 -17px -6px; }
 
 /* the next line: a label, then category, amount, Add */
 .ex-add { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; margin-top: 2px; }
 .ex-add-label { grid-column: 1 / -1; border-style: dashed; }
 .ex-add .field { padding: 8px 12px; font-size: 14.5px; }
 .ex-add-label:focus { border-style: solid; }
-.cat.field { color: var(--ink); font-size: 14px; }
-.cat.field select { padding-right: 18px; }
-.cat.field svg { right: 12px; }
+.cat-new .select-open { gap: 6px; padding: 8px 10px 8px 12px; font-size: 14px; }
 .ex-add-amount { width: auto; }
 .ex-add-btn { border-radius: 10px; }
 /* what Enter will add, or what is missing: one quiet line kept for it, so nothing jumps while typing */

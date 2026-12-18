@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Select } from '@azrodorza/inkrr/react';
 import { api } from '../api.ts';
 import { ago } from '../format.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
@@ -94,10 +95,8 @@ export function Comments({ trip, own }: { trip: Trip; own: boolean }) {
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send(e); }} />
         <div className="comment-form-row">
           {trip.steps.length > 0 && (
-            <select className="field" aria-label={t.about} value={about === null ? '' : String(about)} onChange={(e) => setStepId(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">{t.whole}</option>
-              {trip.steps.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <Select aria-label={t.about} value={about === null ? '' : String(about)} onChange={(v) => setStepId(v ? Number(v) : null)}
+              options={[{ value: '', label: t.whole }, ...trip.steps.map((s) => ({ value: String(s.id), label: s.name }))]} />
           )}
           <button type="submit" className="btn btn-small" disabled={!text.trim() || busy}>{busy ? t.sending : t.send}</button>
         </div>

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { Select } from '@azrodorza/inkrr/react';
 import { api, ApiError } from '../api.ts';
 import { nameOf, useCountryList } from '../countries.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
@@ -77,10 +78,7 @@ export function AiItinerary() {
       <p className="muted">{t.intro}</p>
       <form className="ai-trip-form" onSubmit={ask}>
         <label className="ai-trip-country"><span className="field-label">{t.country}</span>
-          <select className="field" value={code} onChange={(e) => setCode(e.target.value)} required>
-            <option value="">{t.pick}</option>
-            {countries.map((c) => <option key={c.code} value={c.code}>{nameOf(c, lang)}</option>)}
-          </select>
+          <Select value={code} onChange={setCode} placeholder={t.pick} options={countries.map((c) => ({ value: c.code, label: nameOf(c, lang) }))} />
         </label>
         <label className="ai-trip-days"><span className="field-label">{t.days}</span>
           <input className="field" type="number" inputMode="numeric" min={1} max={MAX_DAYS} step={1} value={days} onChange={(e) => setDays(e.target.value)} required />
