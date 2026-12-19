@@ -63,6 +63,7 @@ const app = createApp({
   authRoutes: oidc ? (request) => oidc.handle(request) : undefined,
   publicOrigin: env('PUBLIC_ORIGIN') ?? oidc?.config.appUrl,
   logoutHref: oidc ? '/auth/logout' : null,
+  accountHref: oidc ? oidc.accountPath() : null,
   tilesUrl: env('MAP_TILES_URL') ?? DEFAULT_TILES_URL,
   glyphsUrl: env('MAP_GLYPHS_URL') ?? DEFAULT_GLYPHS_URL,
   geocoder: photonGeocoder({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io', fallback: backup?.search }),

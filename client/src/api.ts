@@ -53,7 +53,7 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
 }
 
 export const api = {
-  me: async (): Promise<Me> => { const r = await call<MeResponse>('GET', '/api/me'); return { ...r.me, authMode: r.authMode, logoutHref: r.logoutHref }; },
+  me: async (): Promise<Me> => { const r = await call<MeResponse>('GET', '/api/me'); return { ...r.me, authMode: r.authMode, logoutHref: r.logoutHref, accountHref: r.accountHref }; },
   config: () => call<AppConfig>('GET', '/api/config'),
   authState: (invite?: string | null) => call<AuthInfo>('GET', `/api/auth/state${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`),
   signup: (b: { pseudo?: string; password: string; invite?: string | null }) => call<{ ok: true }>('POST', '/api/auth/signup', b),

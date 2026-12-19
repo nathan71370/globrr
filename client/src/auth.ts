@@ -21,3 +21,9 @@ export function signInUrl(loginUrl: string, at: { pathname: string; search: stri
   const here = at.pathname + at.search + at.hash;
   return loginUrl === '/auth/login' && here !== '/' ? `${loginUrl}?next=${encodeURIComponent(here)}` : loginUrl;
 }
+
+/** The link to the provider's account page, which links back to the screen one was on. */
+export function accountUrl(accountHref: string, at: { pathname: string; search: string; hash: string }): string {
+  const here = at.pathname + at.search + at.hash;
+  return here !== '/' ? `${accountHref}?next=${encodeURIComponent(here)}` : accountHref;
+}

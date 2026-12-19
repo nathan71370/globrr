@@ -7,13 +7,14 @@ import { statsOf } from './stats.ts';
 import { tripsOf } from './trips.ts';
 import type { MemberEntry, MeResponse } from './types.ts';
 
-export function registerSocial(app: Hono, ctx: Ctx, info: { authMode: MeResponse['authMode']; logoutHref: string | null }): void {
+export function registerSocial(app: Hono, ctx: Ctx, info: { authMode: MeResponse['authMode']; logoutHref: string | null; accountHref: string | null }): void {
   app.get('/api/me', (c) => {
     const v = viewerOf(c);
     const out: MeResponse = {
       me: { userId: v.userId, pseudo: v.pseudo, isAdmin: v.isAdmin, avatarUrl: v.avatarUrl ?? null },
       authMode: info.authMode,
       logoutHref: info.logoutHref,
+      accountHref: info.accountHref,
     };
     return c.json(out);
   });

@@ -2,7 +2,7 @@
 import type { TripState } from './dates.ts';
 
 export type Me = { userId: number; pseudo: string; isAdmin: boolean; avatarUrl: string | null };
-export type MeResponse = { me: Me; authMode: 'oidc' | 'local' | 'none'; logoutHref: string | null };
+export type MeResponse = { me: Me; authMode: 'oidc' | 'local' | 'none'; logoutHref: string | null; accountHref: string | null };
 export type MemberSummary = { userId: number; pseudo: string; avatarUrl: string | null };
 export type Stats = { trips: number; countries: string[]; km: number };
 export type MemberEntry = MemberSummary & { stats: Stats; planned: number };

@@ -125,6 +125,8 @@ function fakeAuth(check: () => SessionCheck): OidcAuth {
     check: async () => check(),
     handle: async (request) => (new URL(request.url).pathname === '/auth/login' ? new Response(null, { status: 302, headers: { location: 'https://id.example/authorize' } }) : null),
     loginPath: () => '/auth/login',
+    accountPath: () => '/auth/account',
+    endSessionCookies: () => [],
   };
 }
 const user = (over: Partial<User> = {}): User => ({ sub: '1', name: 'Camille', groups: [], isAdmin: false, ...over });
@@ -139,6 +141,7 @@ function mount(check: () => SessionCheck, opts: { devUser?: string; devMembers?:
     members: oidcMembers({ identities: ids, devMembers: opts.devMembers, nodeEnv: opts.nodeEnv ?? 'production' }),
     authRoutes: (request) => auth.handle(request),
     logoutHref: '/auth/logout',
+    accountHref: auth.accountPath(),
   });
   return { db, ids, app };
 }
@@ -149,7 +152,9 @@ test('oidc: the signed-in person is known by a local id, with picture and admin 
   assert.equal(res.status, 200);
   // A renewed session travels back with the answer.
   assert.match(res.headers.get('set-cookie') ?? '', /app_session=renewed/);
-  const { me, authMode, logoutHref } = await res.json();
+  const { me, authMode, logoutHref, accountHref } = await res.json();
+  // The provider's account page is reached through the package's own route.
+  assert.equal(accountHref, '/auth/account');
   assert.equal(me.userId, FIRST_ALLOCATED_ID);
   assert.deepEqual([me.pseudo, me.isAdmin, me.avatarUrl, logoutHref, authMode], ['Camille', true, 'https://cdn.example/c.png', '/auth/logout', 'oidc']);
   const members = await (await app.request('/api/members')).json();

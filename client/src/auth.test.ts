@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { authView, inviteFromHash, inviteLink, signInUrl } from './auth.ts';
+import { authView, inviteFromHash, inviteLink, signInUrl, accountUrl } from './auth.ts';
 
 test('the invitation link carries its token in the address, and it reads back', () => {
   const link = inviteLink('https://globe.example.com', 'abc-DEF_123');
@@ -24,4 +24,9 @@ test('session over in oidc mode: the sign-in comes back to the screen one was on
   expect(signInUrl('/auth/login', { pathname: '/', search: '', hash: '' })).toBe('/auth/login');
   // any other address is followed as it is
   expect(signInUrl('https://elsewhere.example/login', { pathname: '/', search: '', hash: '#/x' })).toBe('https://elsewhere.example/login');
+});
+
+test('the account link comes back to the screen one was on', () => {
+  expect(accountUrl('/auth/account', { pathname: '/', search: '', hash: '#/settings' })).toBe('/auth/account?next=%2F%23%2Fsettings');
+  expect(accountUrl('/auth/account', { pathname: '/', search: '', hash: '' })).toBe('/auth/account');
 });

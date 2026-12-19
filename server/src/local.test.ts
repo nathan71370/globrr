@@ -64,6 +64,8 @@ test('empty database: the state asks for the first account, which becomes admin 
   assert.equal(me.body.me.pseudo, 'Camille');
   assert.equal(me.body.me.isAdmin, true);
   assert.equal(me.body.authMode, 'local');
+  // No provider, so no account page to link to.
+  assert.equal(me.body.accountHref, null);
   assert.deepEqual((await b.get('/api/auth/state')).body, { mode: 'local', setup: false });
 });
 

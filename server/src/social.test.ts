@@ -6,7 +6,7 @@ test('me describes the viewer', async () => {
   const r = rig();
   const { status, body } = await r.get('/api/me');
   assert.equal(status, 200);
-  assert.deepEqual(body, { me: { userId: 1, pseudo: 'Camille', isAdmin: false, avatarUrl: null }, authMode: 'oidc', logoutHref: null });
+  assert.deepEqual(body, { me: { userId: 1, pseudo: 'Camille', isAdmin: false, avatarUrl: null }, authMode: 'oidc', logoutHref: null, accountHref: null });
 });
 test('members without a trip are hidden, except oneself', async () => {
   const r = rig();

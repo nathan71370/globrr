@@ -97,6 +97,8 @@ All the data lives in a single SQLite file, `/data/globrr.db` (with its `-wal` a
 > [!WARNING]
 > A fresh `local` instance has no account yet, and the first visitor creates the admin one. Create yours before exposing Globrr to the internet, or use `oidc`.
 
+In `oidc` mode, the settings screen links to `/auth/account`, which sends the person to the provider's own account page and back; it works with a provider that announces that page as `account_endpoint` in its discovery document, and answers 404 with any other.
+
 In `oidc` mode, whoever has `OIDC_ADMIN_GROUP` among the groups the provider sends is an admin. Many providers only send groups for a specific scope: add it to `OIDC_SCOPES` (often `groups`). An unknown `AUTH_MODE` value, or `oidc` without its required variables, stops the server with a message naming what is missing.
 
 ## Configuration
