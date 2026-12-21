@@ -14,9 +14,9 @@
     "regions": "node scripts/build-regions.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
-    "@hono/node-server": "^2.1.5",
-    "hono": "^5.0.1",
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.3",
     "oidc-app-auth": "https://github.com/nathan71370/oidc-app-auth/archive/refs/tags/v0.4.0.tar.gz"
   },
   "devDependencies": {
