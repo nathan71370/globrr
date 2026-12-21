@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 
 export type Route =
   | { name: 'home' }
-  | { name: 'trip'; id: number }
+  /** `step`: a step of the trip to open it on (`#/trip/12?step=34`). */
+  | { name: 'trip'; id: number; step?: number }
   | { name: 'edit'; id: number }
   | { name: 'new' }
   | { name: 'members' }
@@ -24,7 +25,9 @@ export function parse(hash: string): Route {
     case 'trip': {
       const id = num(b);
       if (id === null) return { name: 'home' };
-      return c === 'edit' ? { name: 'edit', id } : { name: 'trip', id };
+      if (c === 'edit') return { name: 'edit', id };
+      const step = num(new URLSearchParams(hash.split('?')[1] ?? '').get('step') ?? undefined);
+      return step === null ? { name: 'trip', id } : { name: 'trip', id, step };
     }
     case 'new': return { name: 'new' };
     case 'u': {

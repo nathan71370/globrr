@@ -10,6 +10,11 @@ describe('parse', () => {
   test('a trip by id', () => {
     expect(parse('#/trip/12')).toEqual({ name: 'trip', id: 12 });
   });
+  test('a trip opened on one of its steps', () => {
+    expect(parse('#/trip/12?step=34')).toEqual({ name: 'trip', id: 12, step: 34 });
+    expect(parse('#/trip/12?step=abc')).toEqual({ name: 'trip', id: 12 });
+    expect(parse('#/trip/12/edit?step=34')).toEqual({ name: 'edit', id: 12 });
+  });
   test('editing a trip', () => {
     expect(parse('#/trip/12/edit')).toEqual({ name: 'edit', id: 12 });
     expect(parse('#/trip/12/other')).toEqual({ name: 'trip', id: 12 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, usePhone } from '../components/Sheet.tsx';
 import { count, dateRange, yearOf } from '../format.ts';
 import { localToday, nextTrip } from '../countdown.ts';
+import { onThisDay } from '../onThisDay.ts';
 import { stepName } from '../editing.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
 import { GlobeView, type Focus } from '../map/globeView.ts';
@@ -31,6 +32,8 @@ const M = msgs(
     pickMove: (name: string, touch: boolean) => `${touch ? 'Touche' : 'Clique sur'} le globe là où va « ${name} ».`,
     cancel: 'Annuler',
     next: 'Prochain voyage', daysLeft: (n: number) => (n === 1 ? 'Demain' : `J-${n}`), daysLeftLabel: (n: number) => (n === 1 ? 'demain' : `dans ${n} jours`),
+    thisDay: (years: number) => (years === 1 ? 'Ce jour-là, il y a 1 an' : `Ce jour-là, il y a ${years} ans`),
+    thisDayLabel: (years: number, place: string) => `Il y a ${years} ${years === 1 ? 'an' : 'ans'}, tu étais ici : ${place}`,
     recap: (year: number) => `Rétrospective ${year}`, members: 'Membres', globeOf: (pseudo: string) => `Globe de ${pseudo}`, emptyOf: (pseudo: string) => `${pseudo} n’a pas encore de voyage.`,
   },
   {
@@ -42,6 +45,8 @@ const M = msgs(
     pickMove: (name, touch) => `${touch ? 'Tap' : 'Click on'} the globe where “${name}” goes.`,
     cancel: 'Cancel',
     next: 'Next trip', daysLeft: (n) => (n === 1 ? 'Tomorrow' : `D-${n}`), daysLeftLabel: (n) => (n === 1 ? 'tomorrow' : `in ${n} days`),
+    thisDay: (years) => (years === 1 ? 'On this day, 1 year ago' : `On this day, ${years} years ago`),
+    thisDayLabel: (years, place) => `${years} ${years === 1 ? 'year' : 'years'} ago, you were here: ${place}`,
     recap: (year) => `${year} in review`, members: 'Members', globeOf: (pseudo) => `${pseudo}’s globe`, emptyOf: (pseudo) => `${pseudo} has no trips yet.`,
   },
 );
@@ -84,6 +89,26 @@ function Countdown({ trips, t, onHover }: { trips: Trip[]; t: T; onHover(id: num
         <span className="countdown-when">{dateRange(trip.startDate, trip.endDate)}</span>
       </span>
     </a>
+  );
+}
+
+/** "On this day": the steps of past trips one was at on today's date; each card opens its trip on that step. */
+function ThisDay({ trips, t, onHover }: { trips: Trip[]; t: T; onHover(id: number | null): void }) {
+  const today = localToday();
+  const memories = useMemo(() => onThisDay(trips, today), [trips, today]);
+  return (
+    <>
+      {memories.map(({ trip, step, years }) => (
+        <a key={step.id} className="countdown this-day" href={`#/trip/${trip.id}?step=${step.id}`} aria-label={`${t.thisDayLabel(years, step.name)} (${trip.title})`} onMouseEnter={() => onHover(trip.id)} onMouseLeave={() => onHover(null)}>
+          <span className="countdown-days" aria-hidden="true">{Number(yearOf(today)) - years}</span>
+          <span className="countdown-text">
+            <span className="countdown-label">{t.thisDay(years)}</span>
+            <span className="countdown-title">{step.name}</span>
+            <span className="countdown-when">{trip.title}</span>
+          </span>
+        </a>
+      ))}
+    </>
   );
 }
 
@@ -196,6 +221,12 @@ export function Home({ owner }: { owner?: MemberSummary }) {
   const fly = (at: { lat: number; lng: number }) => setFocus({ lat: at.lat, lng: at.lng, zoom: STEP_ZOOM });
   const showStep = (tripId: number, s: Step) => { setStep({ tripId, id: s.id }); fly(s); };
   const openStep = (s: Step | null) => { setOpenId(s?.id ?? null); if (s) fly(s); };
+  // A link to a trip may name one of its steps (`?step=`, the "on this day" card): the trip opens on it.
+  const wantStep = route.name === 'trip' ? route.step ?? null : null;
+  useEffect(() => {
+    const s = wantStep === null ? undefined : selected?.steps.find((x) => x.id === wantStep);
+    if (selected && s) showStep(selected.id, s);
+  }, [wantStep, selected?.id]);
   const cancelPlacing = useCallback(() => setPlacing(null), []);
 
   const pick = async (lat: number, lng: number) => {
@@ -249,6 +280,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
             <Stats trips={trips} t={t} />
             {!owner && recapYears(trips).length > 0 && <a className="link recap-link" href="#/recap">{t.recap(recapYears(trips)[0])}</a>}
             {!owner && <Countdown trips={trips} t={t} onHover={phone ? () => {} : setHovered} />}
+            {!owner && <ThisDay trips={trips} t={t} onHover={phone ? () => {} : setHovered} />}
             <TripList trips={trips} t={t} base={base} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
           </>
         )}
