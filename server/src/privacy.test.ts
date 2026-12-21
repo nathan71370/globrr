@@ -113,6 +113,7 @@ function fill(path: string, s: Pick<Seeded, 'user' | 'trip' | 'step' | 'booking'
     if (param === 'id' && seg in ids) return `/${seg}/${ids[seg]}`;
     if (seg === 'photos' && param === 'photoId') return `/${seg}/some-photo`;
     if (seg === 'wishlist' && param === 'code') return `/${seg}/FR`;
+    if (seg === 'regions' && param === 'code') return `/${seg}/FR`;
     if (seg === 'comments' && param === 'id') return `/${seg}/1`;
     return whole;
   });

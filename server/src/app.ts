@@ -4,6 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { compress } from 'hono/compress';
 import type { DatabaseSync } from 'node:sqlite';
 import { countriesGeojson } from './countries.ts';
+import { regionsGeojson } from './regions.ts';
 import { authGuard, viewerOf, type AuthResolver } from './auth.ts';
 import { langOf, m, say, type Msg } from './i18n.ts';
 import type { LocalAuth } from './local.ts';
@@ -173,6 +174,12 @@ export function createApp(opts: AppOptions): Hono {
   app.get('/api/config', (c) => c.json({ tilesUrl, glyphsUrl }));
 
   app.get('/api/countries.geojson', (c) => c.body(countriesGeojson(), 200, { 'Content-Type': 'application/geo+json', 'Cache-Control': 'private, max-age=604800' }));
+  // The regions of one country (states, provinces…), for the regions visited on the globe.
+  app.get('/api/regions/:code', (c) => {
+    const code = c.req.param('code');
+    if (!/^[A-Za-z]{2}$/.test(code)) return c.json({ error: 'introuvable' }, 404);
+    return c.body(regionsGeojson(code), 200, { 'Content-Type': 'application/geo+json', 'Cache-Control': 'private, max-age=604800' });
+  });
 
   registerSocial(app, ctx, { authMode, logoutHref, accountHref });
   for (const register of ROUTES) register(app, ctx);

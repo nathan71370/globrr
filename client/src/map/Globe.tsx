@@ -1,13 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useStore } from 'zustand';
 import type { Map as MapLibre } from 'maplibre-gl';
-import { msgs, useT } from '../i18n.ts';
+import { msgs, useLang, useT } from '../i18n.ts';
+import { nameOf, useCountryList } from '../countries.ts';
+import { regionCountText, regionOfPoint, regionStore, regionsToGeoJSON, visitedRegions } from '../regions.ts';
 import { appStore, useApp, type Owner } from '../store.ts';
 import { countryTints } from './layers.ts';
 import type { Trip } from '../types.ts';
 import { fitBox, tripBounds } from './camera.ts';
 import { createCameraMemory, planCamera, type CameraPlan } from './cameraMemory.ts';
 import { allSteps, createGlobe, pad, WORLD_CENTER, worldZoom, type GlobeMap, type Inset } from './createGlobe.ts';
-import { applyTheme, showCountries, showHighlight, showPins, showQuiet, showTilesDown, showTrips, showWished, type Theme } from './globeLayers.ts';
+import { applyTheme, REGIONS_ZOOM, showCountries, showRegions, showHighlight, showPins, showQuiet, showTilesDown, showTrips, showWished, type Theme } from './globeLayers.ts';
 import { globeCamera, globeView, type CameraLease, type Focus, type GlobeViewState } from './globeView.ts';
 import { mapStyle } from './style.ts';
 
@@ -40,6 +43,8 @@ const STEP_ZOOM = 6;
 const FIT_MARGIN = 56;
 const FIT_MAX_ZOOM = 7;
 const NO_TRIPS: Trip[] = [];
+/** The regions of the visited countries are asked for once the globe is zoomed in this far (a little before they show). */
+const REGIONS_LOAD_ZOOM = 2;
 const FLIGHT = { duration: 1600, curve: 1.5 };
 
 /** Centre and zoom framing these points (a single point: a fixed zoom), `null` without points. */
@@ -70,9 +75,25 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   const wasActive = useRef(active);
   const countries = useApp((s) => s.countries);
   const shown = trips ?? NO_TRIPS;
+  // Regions visited: the regions of the countries of these trips, loaded once the globe is zoomed in, those holding
+  // a step hatched instead of the whole country, and the count for the country in the middle of the view.
+  const lang = useLang();
+  const { byCode } = useCountryList();
+  const regionsBy = useStore(regionStore.store, (s) => s.by);
+  const [near, setNear] = useState(false);
+  const [centre, setCentre] = useState<{ lng: number; lat: number } | null>(null);
+  const visitedCodes = useMemo(() => countryTints(shown).visited, [shown]);
+  const regions = useMemo(() => {
+    // only the countries of the globe on screen (another member's regions stay loaded, but are not drawn here)
+    const by = Object.fromEntries(visitedCodes.filter((c) => regionsBy[c]?.length).map((c) => [c, regionsBy[c]]));
+    const { ids, counts } = visitedRegions(shown, by);
+    return { by, counts, codes: Object.keys(by), data: regionsToGeoJSON(by, ids) };
+  }, [shown, visitedCodes, regionsBy]);
+  const centreCountry = useMemo(() => (centre ? regionOfPoint(regions.by, centre.lng, centre.lat)?.properties.country ?? null : null), [centre, regions]);
+  const regionCount = centreCountry ? regions.counts[centreCountry] : undefined;
   // Latest props, read by the map's own listeners.
-  const live = useRef({ shown, selectedId, theme, tilesDown, picking, countries, wished, quiet, highlight, inset, pins, pinSelected });
-  live.current = { shown, selectedId, theme, tilesDown, picking, countries, wished, quiet, highlight, inset, pins, pinSelected };
+  const live = useRef({ shown, selectedId, theme, tilesDown, picking, countries, wished, quiet, highlight, inset, pins, pinSelected, regions });
+  live.current = { shown, selectedId, theme, tilesDown, picking, countries, wished, quiet, highlight, inset, pins, pinSelected, regions };
   /** what the map is drawn with (it lags behind the props while hidden) */
   const drawn = useRef({ theme, tilesUrl, glyphsUrl });
 
@@ -83,7 +104,8 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
       tilesUrl, glyphsUrl, inset,
       onStyle: () => {
         const l = live.current;
-        showTrips(g.map, l.shown, l.selectedId);
+        showTrips(g.map, l.shown, l.selectedId, l.regions.codes);
+        showRegions(g.map, l.regions.data);
         showTilesDown(g.map, l.theme, l.tilesDown);
         if (l.countries) showCountries(g.map, l.countries);
         showWished(g.map, l.wished, countryTints(l.shown).visited);
@@ -96,6 +118,14 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
       picking: () => live.current.picking,
     });
     globe.current = g;
+    // How close the globe is looked at, and where: what the regions (and their count) go by.
+    const look = () => {
+      const zoom = g.map.getZoom();
+      setNear(zoom >= REGIONS_LOAD_ZOOM);
+      const c = g.map.getCenter();
+      setCentre((was) => (zoom < REGIONS_ZOOM - 0.5 ? null : was && was.lng === c.lng && was.lat === c.lat ? was : { lng: c.lng, lat: c.lat }));
+    };
+    g.map.on('moveend', look);
     // the browser checks drive this one map (dev builds only)
     if (import.meta.env.DEV) (window as unknown as { __globrrMap?: MapLibre }).__globrrMap = g.map;
     return () => { g.destroy(); globe.current = null; };
@@ -137,9 +167,11 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   useEffect(() => {
     const g = globe.current;
     if (!ready || !active || !g) return;
-    showTrips(g.map, shown, selectedId);
+    showTrips(g.map, shown, selectedId, regions.codes);
+    showRegions(g.map, regions.data);
     drawnOwner.current = owner;
-  }, [ready, active, owner, shown, selectedId]);
+  }, [ready, active, owner, shown, selectedId, regions]);
+  useEffect(() => { if (active && near && visitedCodes.length) void regionStore.load(visitedCodes); }, [active, near, visitedCodes]);
   useEffect(() => {
     const g = globe.current;
     if (!stale || !g) return;
@@ -270,6 +302,12 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   return (
     <div className="globe">
       <div ref={box} className="globe-map" role="region" aria-label={t.map} data-stale={stale || undefined} />
+      {regionCount && centreCountry && !quiet && !picking && (
+        <p className="globe-regions" role="status">
+          <b>{byCode.get(centreCountry) ? nameOf(byCode.get(centreCountry)!, lang) : centreCountry}</b>
+          <span>{regionCountText(regionCount, lang)}</span>
+        </p>
+      )}
       {tilesDown && !noticeClosed && (
         <p className="globe-notice" role="status">
           {t.tilesDown}

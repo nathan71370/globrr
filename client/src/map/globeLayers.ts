@@ -85,6 +85,12 @@ function stipple(rgba: readonly number[]): { width: number; height: number; data
   return { width: size, height: size, data };
 }
 
+/** Zooming in on a country, its hatching gives way to that of its regions between these two zooms. */
+const REGIONS_IN = 3;
+/** From this zoom on the regions are what the globe shows (and counts, see Globe.tsx). */
+export const REGIONS_ZOOM = 4;
+const regionsFade = (shown: number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], REGIONS_IN, 0, REGIONS_ZOOM, shown];
+
 const width = (base: number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], 1, base, 6, base * 1.4];
 
 /** Globrr's own layers in a theme, bottom first. The `countries-` ones go under the base map's borders and labels. */
@@ -109,6 +115,17 @@ export function globrrLayers(theme: Theme): LayerSpecification[] {
       id: 'countries-visited', type: 'fill', source: 'countries', filter: ['in', ['get', 'code'], ['literal', []]],
       paint: { 'fill-pattern': HATCH, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 1, 8, 0.45] },
     },
+    // A visited country whose regions are known: hatched whole from afar; closer, only the regions with a step are.
+    {
+      id: 'countries-visited-far', type: 'fill', source: 'countries', filter: ['in', ['get', 'code'], ['literal', []]],
+      paint: { 'fill-pattern': HATCH, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], REGIONS_IN, 1, REGIONS_ZOOM, 0] },
+    },
+    { id: 'countries-regions-wash', type: 'fill', source: 'regions', filter: ['get', 'visited'], paint: { 'fill-color': c.route, 'fill-opacity': regionsFade(c.wash) } },
+    {
+      id: 'countries-regions-visited', type: 'fill', source: 'regions', filter: ['get', 'visited'],
+      paint: { 'fill-pattern': HATCH, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], REGIONS_IN, 0, REGIONS_ZOOM, 1, 8, 0.6] },
+    },
+    { id: 'countries-regions-outline', type: 'line', source: 'regions', layout: { 'line-join': 'round' }, paint: { 'line-color': c.planned, 'line-width': 0.7, 'line-opacity': regionsFade(0.7) } },
     { id: 'countries-outline', type: 'line', source: 'countries', layout: { visibility: 'none' }, paint: { 'line-color': c.border, 'line-width': 0.6 } },
     { id: 'trip-lines', type: 'line', source: 'trip-lines', filter: ['all', notSel, done], layout: round, paint: { 'line-color': c.route, 'line-width': width(2) } },
     { id: 'trip-lines-planned', type: 'line', source: 'trip-lines', filter: ['all', notSel, planned], layout: { 'line-join': 'round' }, paint: { 'line-color': c.planned, 'line-width': width(2), 'line-dasharray': [2, 2] } },
@@ -254,6 +271,7 @@ export function installLayers(map: MapLibre, theme: Theme): void {
   if (!map.hasImage(HATCH)) map.addImage(HATCH, hatch(INK[theme].hatch), { pixelRatio: 2 });
   if (!map.hasImage(STIPPLE)) map.addImage(STIPPLE, stipple(INK[theme].stipple), { pixelRatio: 2 });
   map.addSource('countries', { type: 'geojson', data: EMPTY });
+  map.addSource('regions', { type: 'geojson', data: EMPTY });
   map.addSource('trip-lines', { type: 'geojson', data: EMPTY });
   map.addSource('trip-points', { type: 'geojson', data: EMPTY });
   map.addSource('trip-legs', { type: 'geojson', data: EMPTY });
@@ -301,13 +319,18 @@ export function applyTheme(map: MapLibre, theme: Theme, base: StyleSpecification
   if (map.hasImage(STIPPLE)) map.updateImage(STIPPLE, stipple(INK[theme].stipple));
 }
 
-/** Feeds the trips (and the countries they tint) to the layers added by `installLayers`. */
-export function showTrips(map: MapLibre, trips: Trip[], selectedId: number | null): void {
+/**
+ * Feeds the trips (and the countries they tint) to the layers added by `installLayers`. `withRegions`: the countries
+ * whose regions are drawn (`showRegions`); once zoomed in, their own hatching makes way for their regions'.
+ */
+export function showTrips(map: MapLibre, trips: Trip[], selectedId: number | null, withRegions: string[] = []): void {
   const { lines, points, legs } = tripsToGeoJSON(trips, selectedId);
   (map.getSource('trip-lines') as GeoJSONSource | undefined)?.setData(lines);
   (map.getSource('trip-points') as GeoJSONSource | undefined)?.setData(points);
   (map.getSource('trip-legs') as GeoJSONSource | undefined)?.setData(legs);
-  if (map.getLayer('countries-visited')) map.setFilter('countries-visited', ['in', ['get', 'code'], ['literal', countryTints(trips).visited]]);
+  const { visited } = countryTints(trips);
+  if (map.getLayer('countries-visited')) map.setFilter('countries-visited', ['in', ['get', 'code'], ['literal', visited.filter((c) => !withRegions.includes(c))]]);
+  if (map.getLayer('countries-visited-far')) map.setFilter('countries-visited-far', ['in', ['get', 'code'], ['literal', visited.filter((c) => withRegions.includes(c))]]);
   // With a trip selected, the others step back.
   const selected = selectedId === null ? undefined : trips.find((t) => t.id === selectedId);
   const dim = !!selected;
@@ -319,6 +342,11 @@ export function showTrips(map: MapLibre, trips: Trip[], selectedId: number | nul
     map.setPaintProperty('trip-dots', 'circle-opacity', dim ? 0.3 : 1);
     map.setPaintProperty('trip-dots', 'circle-stroke-opacity', dim ? 0.3 : 1);
   }
+}
+
+/** The regions of the visited countries, each saying whether it holds a step (regions.ts). */
+export function showRegions(map: MapLibre, data: FeatureCollection): void {
+  (map.getSource('regions') as GeoJSONSource | undefined)?.setData(data);
 }
 
 export function showCountries(map: MapLibre, data: FeatureCollection): void {

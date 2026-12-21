@@ -32,6 +32,8 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Organizer**: a private tab on each of your trips for the budget, bookings, expenses, things to do and a note. Only you see it.
 - **Year in review**: the countries, kilometres and longest trip of each year, drawn as a picture you can share or download.
 - **Badges**: ten countries, a first trip outside Europe, a continent completed. Each globe shows the ones it has earned and how far the others are.
+- **Regions visited**: zoom in on a country and the regions holding one of your steps fill in (French regions, American states, provinces), with a count such as "7 of 13 regions".
+- **On this day**: when a step of a past trip falls on today's date, the home shows it; one tap opens the trip on that step.
 - **Public link**: show one trip to someone who has no account, on a read-only page at an address nobody can guess. It shows the route and the notes, never the photos or the organizer, and you can take it back.
 - **Wishlist and draw**: tick the countries you dream of, then let the planet spin and descend on your next destination, drawn at random.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered. Like a friend's trip? Copy its itinerary into your own trips to prepare yours: the places come along, their dates, notes and photos stay theirs.
@@ -240,7 +242,7 @@ Globrr is free and stays that way. If it is useful to you, you can buy me a coff
 
 ## Credits
 
-Map tiles and fonts by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema, with data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Country shapes from [Natural Earth](https://www.naturalearthdata.com) (public domain). Place search by [Photon](https://photon.komoot.io), from komoot, and by [Nominatim](https://nominatim.org) when Photon does not answer, both on OpenStreetMap data.
+Map tiles and fonts by [OpenFreeMap](https://openfreemap.org), using the [OpenMapTiles](https://openmaptiles.org) schema, with data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Country and region shapes from [Natural Earth](https://www.naturalearthdata.com) (public domain). Place search by [Photon](https://photon.komoot.io), from komoot, and by [Nominatim](https://nominatim.org) when Photon does not answer, both on OpenStreetMap data.
 
 ## License
 
