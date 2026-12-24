@@ -26,7 +26,7 @@ export type TransportMode = 'plane' | 'train' | 'car' | 'bus' | 'boat' | 'walk';
  */
 export type Step = { id: number; name: string; lat: number; lng: number; countryCode: string | null; arriveDate: string | null; leaveDate: string | null; note: string; albumUrl: string | null; transport: TransportMode | null; transportMinutes: number | null; route: [number, number][] | null };
 /** `userId`: the owner, the only one who edits it. `companions`: the other members who were on the trip (it shows on their globe too). */
-export type Trip = { id: number; userId: number; companions: number[]; title: string; startDate: string | null; endDate: string | null; state: TripState; notePublic: string; albumUrl: string | null; steps: Step[] };
+export type Trip = { id: number; userId: number; companions: number[]; title: string; startDate: string | null; endDate: string | null; state: TripState; notePublic: string; albumUrl: string | null; /** its owner's Immich library can show the photos taken during it (see ImmichLink) */ library: boolean; steps: Step[] };
 
 /**
  * GET /api/feed: one line of news about another member. `trip`: the newest trip added that day (`count` trips in all);
@@ -53,6 +53,12 @@ export type PhotosResponse = {
   photos: Photo[] | null;
   error: AlbumError | null;
 };
+
+/**
+ * GET /api/immich: the member's link to their own Immich library, whose photos then show on their trips.
+ * `available`: the server can keep keys; `readable`: the kept key still opens; `failed`: Immich refused it since.
+ */
+export type ImmichLink = { available: boolean; linked: boolean; host: string | null; last4: string | null; readable: boolean; failed: boolean };
 
 /** Why an Immich library could not be read. */
 export type ImportError = 'unauthorized' | 'forbidden' | 'not_immich' | 'unreachable' | 'blocked' | 'proxy' | 'timeout' | 'too_large';

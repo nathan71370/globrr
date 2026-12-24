@@ -80,6 +80,9 @@ export function createLocalAuth({ db, now = () => Date.now() }: { db: DatabaseSy
     -- And its AI settings (the encrypted key included).
     CREATE TABLE IF NOT EXISTS ai_settings (user_id INTEGER PRIMARY KEY, provider TEXT NOT NULL CHECK (provider IN ('anthropic', 'openai')), key_cipher BLOB NOT NULL, key_last4 TEXT NOT NULL, base_url TEXT, model TEXT, updated_at INTEGER NOT NULL);
     CREATE TRIGGER IF NOT EXISTS users_delete_ai_settings AFTER DELETE ON users BEGIN DELETE FROM ai_settings WHERE user_id = OLD.id; END;
+    -- And its Immich address and key.
+    CREATE TABLE IF NOT EXISTS immich_links (user_id INTEGER PRIMARY KEY, origin TEXT NOT NULL, key_cipher BLOB NOT NULL, key_last4 TEXT NOT NULL, failed_at INTEGER, updated_at INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS users_delete_immich_links AFTER DELETE ON users BEGIN DELETE FROM immich_links WHERE user_id = OLD.id; END;
     -- And its last AI ideas.
     CREATE TABLE IF NOT EXISTS ai_ideas (user_id INTEGER PRIMARY KEY, prompt TEXT NOT NULL, exclude_visited INTEGER NOT NULL, answer TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TRIGGER IF NOT EXISTS users_delete_ai_ideas AFTER DELETE ON users BEGIN DELETE FROM ai_ideas WHERE user_id = OLD.id; END;

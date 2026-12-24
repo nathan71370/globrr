@@ -16,6 +16,7 @@ import { registerComments } from './comments.ts';
 import { registerFeed } from './feed.ts';
 import { registerImport, type Importer } from './importer.ts';
 import { registerOrganizer } from './organizer.ts';
+import { registerLibrary, type LibraryOptions } from './library.ts';
 import { registerPhotos, type Albums } from './photos.ts';
 import { registerShare, registerSharePage } from './share.ts';
 import { registerSocial } from './social.ts';
@@ -61,6 +62,8 @@ export interface AppOptions {
   importer?: Importer;
   /** how the members' AI keys are kept and their AI services reached; absent: no AI ideas */
   ai?: AiOptions;
+  /** how the members' Immich keys are kept and their libraries read; absent: no photos from a library */
+  library?: LibraryOptions;
   /** owners may make a public, read-only link of a trip (default: yes); false: no such page is served */
   publicLinks?: boolean;
   /** vector tiles address given to the map */
@@ -70,7 +73,7 @@ export interface AppOptions {
 }
 
 /** What the route modules receive. */
-export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random' | 'publicLinks'>> & Pick<AppOptions, 'geocoder' | 'placeNamer' | 'router' | 'albums' | 'importer' | 'ai'> & {
+export type Ctx = Required<Pick<AppOptions, 'db' | 'now' | 'random' | 'publicLinks'>> & Pick<AppOptions, 'geocoder' | 'placeNamer' | 'router' | 'albums' | 'importer' | 'ai' | 'library'> & {
   /** app members by id; `null` if the identity service does not answer */
   group(c: Context): Promise<Map<number, Member> | null>;
   /**
@@ -158,6 +161,7 @@ export function createApp(opts: AppOptions): Hono {
     albums: opts.albums,
     importer: opts.importer,
     ai: opts.ai,
+    library: opts.library,
     group,
     async target(c) {
       const me = viewerOf(c).userId;
@@ -199,4 +203,4 @@ const CTX = new WeakMap<Hono, Ctx>();
 export const ctxOf = (app: Hono): Ctx => CTX.get(app)!;
 
 /** Route modules, added as features come. */
-const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerImport, registerWishlist, registerAi, registerCalendar, registerFeed, registerComments, registerShare];
+const ROUTES: ((app: Hono, ctx: Ctx) => void)[] = [registerTrips, registerOrganizer, registerGeocode, registerPhotos, registerLibrary, registerImport, registerWishlist, registerAi, registerCalendar, registerFeed, registerComments, registerShare];

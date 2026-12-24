@@ -52,7 +52,12 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
   const me = useMe();
   const tc = useT(companionTexts);
   const provider = trip.albumUrl ? albumBadge(trip.albumUrl) : null;
-  const gallery = trip.albumUrl && showsPhotos(provider === 'invalid' ? null : provider) ? trip.albumUrl : null;
+  const album = trip.albumUrl && showsPhotos(provider === 'invalid' ? null : provider) ? trip.albumUrl : null;
+  // Without an album link, the owner's own Immich library shows the photos taken during the trip's days.
+  const fromLibrary = !trip.albumUrl && trip.library && !!(trip.startDate || trip.endDate || trip.steps.some((s) => s.arriveDate || s.leaveDate));
+  const photoCount = useAlbumCount('trips', trip.id, album, !!album || fromLibrary);
+  // An album always has its tab (it may fail, and says why); the library only when it holds photos of these days.
+  const gallery = !!album || (fromLibrary && !!photoCount);
   // Someone else's trip on one's own globe (one was marked on it): its organizer, if its owner opened it.
   const [shared, setShared] = useState<Shared | null>(null);
   const people = usePeople();
@@ -67,7 +72,6 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
   const views: View[] = ['steps', ...(gallery ? ['photos' as const] : []), ...(own || shared ? ['organizer' as const] : [])];
   const [view, setView] = useState<View>('steps');
   const shown: View = views.includes(view) ? view : 'steps';
-  const photoCount = useAlbumCount('trips', trip.id, gallery);
   const tabs = useRef<HTMLDivElement>(null);
   const [copying, setCopying] = useState(false);
   const copy = async () => {
@@ -77,7 +81,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
   };
   // Another trip opens on its steps; its album is read at once, so the tab can say how many photos there are.
   useEffect(() => { setView('steps'); }, [trip.id]);
-  useEffect(() => { if (gallery) void appStore.getState().loadAlbum({ kind: 'trips', id: trip.id, url: gallery, tripId: trip.id }); }, [trip.id, gallery]);
+  useEffect(() => { if (album || fromLibrary) void appStore.getState().loadAlbum({ kind: 'trips', id: trip.id, url: album, tripId: trip.id }); }, [trip.id, album, fromLibrary]);
   // One's own trip: its organizer is read now, so the tab opens on it at once. Never for someone else's.
   useEffect(() => { if (own) { void appStore.getState().loadOrganizer(trip.id); void loadOrganizerTab(); } }, [trip.id, own]);
   const choose = (v: View, focus = false) => {
@@ -134,7 +138,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
       </header>
       <CompanionsLine trip={trip} globeOf={globeOf} />
       {trip.notePublic.trim() && <p className="trip-note">{trip.notePublic}</p>}
-      {trip.albumUrl && !gallery && provider && provider !== 'invalid' && <AlbumLink url={trip.albumUrl} provider={provider} />}
+      {trip.albumUrl && !album && provider && provider !== 'invalid' && <AlbumLink url={trip.albumUrl} provider={provider} />}
       {views.length > 1 && (
         <div ref={tabs} className="trip-tabs" role="tablist" aria-label={t.views} data-view={shown}
           style={{ '--tabs': views.length, '--at': views.indexOf(shown) } as React.CSSProperties}
@@ -163,7 +167,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
         </div>
       ) : shown === 'photos' && gallery ? (
         <div id="trip-view" role="tabpanel" aria-labelledby="tab-photos" className="trip-view">
-          <TripPhotos kind="trips" id={trip.id} url={gallery} title={trip.title} tripId={trip.id} />
+          <TripPhotos kind="trips" id={trip.id} url={album} title={trip.title} tripId={trip.id} />
         </div>
       ) : (
         <section className="trip-route" aria-label={t.route} {...(views.length > 1 ? { id: 'trip-view', role: 'tabpanel', 'aria-labelledby': 'tab-steps' } : {})}>
@@ -179,7 +183,7 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
                       {when && <span className="route-when">{when}</span>}
                     </button>
                     {s.note.trim() && <p className="route-note">{s.note}</p>}
-                    {s.albumUrl && <StepPhotos stepId={s.id} tripId={trip.id} name={s.name} url={s.albumUrl} />}
+                    {(s.albumUrl || (trip.library && (s.arriveDate || s.leaveDate))) && <StepPhotos stepId={s.id} tripId={trip.id} name={s.name} url={s.albumUrl} />}
                     {/* how one goes on to the next step: under this one, so every number sits at the top of its row, clear of the line joining them */}
                     {i < trip.steps.length - 1 && <LegLine step={trip.steps[i + 1]} />}
                   </li>

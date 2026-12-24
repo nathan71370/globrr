@@ -1,6 +1,7 @@
 import { msgs, useT } from '../i18n.ts';
 import { appStore, useMe } from '../store.ts';
 import { AiSettings } from '../components/AiSettings.tsx';
+import { ImmichPhotos } from '../components/ImmichPhotos.tsx';
 import { ideasStore } from '../ideas.ts';
 import { wishStore } from '../wishes.ts';
 import { accountUrl } from '../auth.ts';
@@ -29,6 +30,7 @@ export function Settings() {
         <p className="muted">{t.importText}</p>
         <a className="btn btn-small" href="#/import">{t.importGo}</a>
       </section>
+      <ImmichPhotos />
       <section className="surface-block account settings-import">
         <h3>{t.timeline}</h3>
         <p className="muted">{t.timelineText}</p>

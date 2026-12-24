@@ -138,10 +138,10 @@ const ORGANIZER_FRESH_MS = 30_000;
 class Skipped extends Error {}
 
 /**
- * An album as the photo routes reach it: whose link (a trip's or a step's), and the link itself. `tripId`: the trip
- * it belongs to, whose edits in flight (a link just changed) are waited for before reading.
+ * An album as the photo routes reach it: whose link (a trip's or a step's), and the link itself (`null`: no link,
+ * the photos come from the owner's Immich library). `tripId`: the trip it belongs to, whose edits in flight (a link just changed) are waited for before reading.
  */
-export type AlbumSource = { kind: AlbumKind; id: number; url: string; tripId?: number };
+export type AlbumSource = { kind: AlbumKind; id: number; url: string | null; tripId?: number };
 /**
  * `album`: what is shown (`null` until the first answer); `loading`: a first page is being read (a first
  * read, or a fresh copy behind the one shown); `failed`: Globrr itself could not be reached and nothing is kept;
@@ -154,7 +154,7 @@ const EMPTY_SLOT: AlbumSlot = { album: null, loading: false, failed: false, more
 const ALBUM_FRESH_MS = 60_000;
 /** Answers for another link (the old one, read before an edit was saved) are dropped, and the album read again this many times. */
 const ALBUM_RETRIES = 2;
-const albumKey = (s: AlbumSource) => `${s.kind}/${s.id} ${s.url}`;
+const albumKey = (s: AlbumSource) => `${s.kind}/${s.id} ${s.url ?? 'library'}`;
 /** An album's slot, `null` before it is first asked for. */
 export const selectAlbum = (source: AlbumSource) => (s: AppState): AlbumSlot | null => s.albums[albumKey(source)] ?? null;
 

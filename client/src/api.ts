@@ -7,7 +7,7 @@ const M = msgs(
 );
 import type { FeatureCollection } from 'geojson';
 import type { AcceptItem } from './import.ts';
-import type { AiSettings, FeedItem, ItineraryAnswer, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, SharedOrganizer, Step, Todo, Trip, TripComment } from './types.ts';
+import type { AiSettings, FeedItem, ItineraryAnswer, IdeasAnswer, LastIdeas, AppConfig, Booking, CountryInfo, Wish, Expense, ImmichLink, ImportState, MemberEntry, MeResponse, Me, MemberSummary, Organizer, PhotosResponse, Place, SharedOrganizer, Step, Todo, Trip, TripComment } from './types.ts';
 
 /** What a trip is made with; a date sent as `null` clears it. */
 export type TripFields = Pick<Trip, 'title' | 'startDate' | 'endDate' | 'notePublic' | 'albumUrl' | 'companions'>;
@@ -123,6 +123,10 @@ export const api = {
   putWish: async (code: string, note?: string): Promise<Wish> => (await call<{ wish: Wish }>('PUT', `/api/wishlist/${encodeURIComponent(code)}`, note === undefined ? {} : { note })).wish,
   deleteWish: async (code: string): Promise<void> => { await call<{ ok: true }>('DELETE', `/api/wishlist/${encodeURIComponent(code)}`); },
   countryList: async (): Promise<CountryInfo[]> => (await call<{ countries: CountryInfo[] }>('GET', '/api/countries')).countries,
+  // Photos from Immich: the member's link to their own library (never the key).
+  immichLink: () => call<ImmichLink>('GET', '/api/immich'),
+  saveImmichLink: (b: { url: string; apiKey: string }) => call<ImmichLink>('PUT', '/api/immich', b),
+  deleteImmichLink: () => call<ImmichLink>('DELETE', '/api/immich'),
   // AI ideas: the member's settings (never the key) and one request for ideas.
   aiSettings: () => call<AiSettings>('GET', '/api/ai/settings'),
   saveAiSettings: (b: { apiKey?: string; baseUrl?: string | null; model?: string | null }) => call<AiSettings>('PUT', '/api/ai/settings', b),

@@ -4,7 +4,7 @@ import type { Step, Trip, TripState } from './types.ts';
 
 let n = 0;
 const step = (name: string, arriveDate: string | null, leaveDate: string | null = null): Step => ({ id: ++n, name, arriveDate, leaveDate }) as Step;
-const trip = (id: number, steps: Step[], state: TripState = 'done'): Trip => ({ id, userId: 1, companions: [], title: `T${id}`, startDate: null, endDate: null, state, notePublic: '', albumUrl: null, steps });
+const trip = (id: number, steps: Step[], state: TripState = 'done'): Trip => ({ id, userId: 1, companions: [], title: `T${id}`, startDate: null, endDate: null, state, notePublic: '', albumUrl: null, library: false, steps });
 
 describe('onThisDay', () => {
   test('a step of a past trip that covers today’s date, with the years gone by', () => {

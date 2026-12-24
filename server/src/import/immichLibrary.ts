@@ -57,6 +57,12 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 export const cut = (s: string, n: number): string => (s.length <= n ? s : [...s].slice(0, n).join(''));
 const label = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? cut(v.trim(), 120) : null);
 
+/** Hours between local and UTC time for a photo: Immich's own when sensible, else guessed from the longitude (15° an hour). */
+export function offsetHours(given: unknown, lng: number): number {
+  const g = num(given);
+  return g !== null && Math.abs(g) <= 15 ? g : Math.round(lng / 15);
+}
+
 /** One month in columns: its geotagged photos as points, and how many photos it held. */
 function fromBucket(b: any): { points: PhotoPoint[]; read: number } {
   if (!b || typeof b !== 'object' || !Array.isArray(b.id)) throw new LibraryFailure('not_immich');
@@ -73,14 +79,13 @@ function fromBucket(b: any): { points: PhotoPoint[]; read: number } {
     const iso = isoDate(created[i]);
     if (la === null || lo === null || !iso || trashed[i] === true) continue;
     const utc = Date.parse(iso);
-    const given = num(offset[i]);
-    const off = given !== null && Math.abs(given) <= 15 ? given : Math.round(lo / 15);
+    const off = offsetHours(offset[i], lo);
     points.push({ t: utc + off * 3_600_000, utc, lat: la, lng: lo, city: label(city[i]), country: countryCodeOfName(country[i]) });
   }
   return { points, read: n };
 }
 
-function codeOf(err: unknown, signal: AbortSignal): LibraryError {
+export function codeOf(err: unknown, signal: AbortSignal): LibraryError {
   if (err instanceof LibraryFailure) return err.code;
   if (err instanceof BlockedAddress) return 'blocked';
   if (err instanceof NotJson) return 'not_immich';
@@ -112,13 +117,13 @@ async function bodyKind(res: Response): Promise<'json' | 'proxy' | 'other'> {
 }
 
 /** A refusal of the version check, as an error code. */
-async function versionRefusal(res: Response): Promise<LibraryFailure> {
+export async function versionRefusal(res: Response): Promise<LibraryFailure> {
   if ((await bodyKind(res)) === 'proxy') return new LibraryFailure('proxy');
   return new LibraryFailure(res.status >= 500 ? 'unreachable' : 'not_immich');
 }
 
 /** A refusal of the timeline, as an error code. */
-async function refusal(res: Response): Promise<LibraryFailure> {
+export async function refusal(res: Response): Promise<LibraryFailure> {
   const kind = await bodyKind(res);
   if (kind === 'proxy') return new LibraryFailure('proxy');
   if (res.status === 403) return new LibraryFailure(kind === 'json' ? 'forbidden' : 'unreachable');

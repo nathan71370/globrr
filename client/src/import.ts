@@ -193,7 +193,7 @@ export function globeTrips(entries: Entry[], byId: Map<string, ImportProposal>, 
     const v = viewOf(e, byId, lang);
     return {
       // the row looked at is drawn solid in the accent colour, ticked or not
-      id: i + 1, userId, companions: [], title: v.title, startDate: v.start, endDate: v.end, state: e.checked || e.key === lookedAt ? 'done' : 'planned', notePublic: '', albumUrl: null,
+      id: i + 1, userId, companions: [], title: v.title, startDate: v.start, endDate: v.end, state: e.checked || e.key === lookedAt ? 'done' : 'planned', notePublic: '', albumUrl: null, library: false,
       steps: v.steps.map((s, j) => stepOf((i + 1) * 10_000 + j, s)),
     };
   });
@@ -201,7 +201,7 @@ export function globeTrips(entries: Entry[], byId: Map<string, ImportProposal>, 
 
 /** Where the member lives, as dots on the globe: one "trip" per home, so no line joins them. */
 export const homeTrips = (homes: Pick<Place, 'name' | 'lat' | 'lng'>[], userId: number): Trip[] => homes.map((h, i) => ({
-  id: i + 1, userId, companions: [], title: h.name, startDate: null, endDate: null, state: 'done', notePublic: '', albumUrl: null, steps: [stepOf(i + 1, h)],
+  id: i + 1, userId, companions: [], title: h.name, startDate: null, endDate: null, state: 'done', notePublic: '', albumUrl: null, library: false, steps: [stepOf(i + 1, h)],
 }));
 
 /** « Tokyo → Kyoto → Osaka »; past four names, the first two and the last. */

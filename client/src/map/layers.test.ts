@@ -3,7 +3,7 @@ import type { Step, Trip } from '../types.ts';
 import { countryTints, midOfLeg, stepZones, tripsToGeoJSON, ZONE_DEG } from './layers.ts';
 
 const step = (id: number, name: string, lat: number, lng: number, countryCode: string | null): Step => ({ id, name, lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null });
-const trip = (id: number, state: Trip['state'], steps: Step[]): Trip => ({ id, userId: 1, companions: [], title: `Trip ${id}`, startDate: null, endDate: null, state, notePublic: '', albumUrl: null, steps });
+const trip = (id: number, state: Trip['state'], steps: Step[]): Trip => ({ id, userId: 1, companions: [], title: `Trip ${id}`, startDate: null, endDate: null, state, notePublic: '', albumUrl: null, library: false, steps });
 
 // A: done, 3 steps, id 1 (France, France, Japan); B: planned, 1 step, id 2; C: planned, 0 steps, id 3.
 const A = trip(1, 'done', [step(10, 'Paris', 48.85, 2.35, 'FR'), step(11, 'Lyon', 45.76, 4.83, 'FR'), step(12, 'Tokyo', 35.68, 139.76, 'JP')]);
@@ -69,7 +69,7 @@ describe('legs travelled by road', () => {
 
 test('a leg whose means of transport is said carries it half-way along, from the zoom where it fits', () => {
   const step = (id: number, lat: number, lng: number, transport: any = null, route: any = null) => ({ id, name: `S${id}`, lat, lng, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport, transportMinutes: null, route });
-  const trip: any = { id: 7, userId: 1, companions: [], title: 'T', startDate: null, endDate: null, state: 'done', notePublic: '', albumUrl: null, steps: [
+  const trip: any = { id: 7, userId: 1, companions: [], title: 'T', startDate: null, endDate: null, state: 'done', notePublic: '', albumUrl: null, library: false, steps: [
     step(1, 0, 0), step(2, 0, 40, 'plane'), step(3, 0, 41), step(4, 0, 42, 'car', [[41, 0], [41, 1], [42, 1], [42, 0]]),
   ] };
   const { legs } = tripsToGeoJSON([trip], 7);

@@ -33,7 +33,8 @@ type Props = {
   onIndex(i: number): void;
   onClose(): void;
   title: string;
-  openUrl: string;
+  /** the album's own page; none for photos out of the owner's library */
+  openUrl: string | null;
   /** more images than these exist: read the next page when the end comes near */
   onNearEnd?(): void;
   /** how many images the viewer goes through in all (see `viewerTotal`) */
@@ -203,7 +204,7 @@ function Viewer({ kind, id, images, index, onIndex, onClose, title, openUrl, onN
         <p className="viewer-count" aria-live="polite"><span className="sr">{t.of(String(i + 1), String(totalShown))}</span><span aria-hidden="true"><b>{i + 1}</b> / {totalShown}</span></p>
         <p className="viewer-title">{title}</p>
         <div className="viewer-tools">
-          <a className="viewer-btn viewer-open" href={openUrl} target="_blank" rel="noopener noreferrer"><OpenIcon /><span>{t.open}</span></a>
+          {openUrl && <a className="viewer-btn viewer-open" href={openUrl} target="_blank" rel="noopener noreferrer"><OpenIcon /><span>{t.open}</span></a>}
           <button ref={closeBtn} type="button" className="viewer-btn viewer-round" aria-label={t.close} onClick={close}><Close /></button>
         </div>
       </div>

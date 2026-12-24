@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createOidcAuth, readConfig, type OidcAuth } from 'oidc-app-auth';
 import { icloudSource } from './albums/icloud.ts';
 import { immichSource } from './albums/immich.ts';
+import { librarySource } from './albums/library.ts';
 import { createSafeFetch } from './albums/safeFetch.ts';
 import { serverKeyBox } from './ai/keyBox.ts';
 import { createApp, DEFAULT_GLYPHS_URL, DEFAULT_TILES_URL, type AuthMode } from './app.ts';
@@ -53,6 +54,8 @@ const solo = authMode === 'none' ? soloAuth(env('GLOBRR_USER') ?? 'Me') : undefi
 const photoFetch = createSafeFetch({ allowedHosts: (env('PHOTO_ALLOWED_HOSTS') ?? '').split(',').map((h) => h.trim()).filter(Boolean) });
 // Asked when the Photon server does not answer (GEOCODER_FALLBACK_URL=off: no second server).
 const backup = env('GEOCODER_FALLBACK_URL') === 'off' ? undefined : nominatim({ baseUrl: env('GEOCODER_FALLBACK_URL') ?? 'https://nominatim.openstreetmap.org' });
+// The members' own keys (AI service, Immich) are kept encrypted with SECRET_KEY, or a secret file made in the data directory.
+const keyBox = serverKeyBox({ secret: env('SECRET_KEY'), dataDir });
 const app = createApp({
   db,
   staticDir,
@@ -77,7 +80,9 @@ const app = createApp({
   importer: { fetch: photoFetch },
   // AI ideas: each member's key is kept encrypted with SECRET_KEY (or a secret file made in the data directory);
   // OpenAI-compatible addresses and custom Anthropic addresses follow the same network rules as album links.
-  ai: { box: serverKeyBox({ secret: env('SECRET_KEY'), dataDir }), fetch: photoFetch },
+  ai: { box: keyBox, fetch: photoFetch },
+  // Photos from Immich: each member's Immich key, kept in the same way, reads their own library.
+  library: { box: keyBox, source: librarySource(photoFetch) },
 });
 
 // Each country's point and box (about half a second of work) are worked out now, at boot, so the first

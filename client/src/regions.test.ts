@@ -11,7 +11,7 @@ const AA = [square('AA:1', 'AA', 0, 0, 1, 1), square('AA:2', 'AA', 1, 0, 2, 1), 
 const BB = [square('BB:1', 'BB', 10, 0, 11, 1), square('BB:2', 'BB', 11, 0, 12, 1)];
 let n = 0;
 const step = (lng: number, lat: number, countryCode: string | null = 'AA'): Step => ({ id: ++n, name: 's', lng, lat, countryCode }) as Step;
-const trip = (steps: Step[], state: TripState = 'done'): Trip => ({ id: ++n, userId: 1, companions: [], title: 't', startDate: null, endDate: null, state, notePublic: '', albumUrl: null, steps });
+const trip = (steps: Step[], state: TripState = 'done'): Trip => ({ id: ++n, userId: 1, companions: [], title: 't', startDate: null, endDate: null, state, notePublic: '', albumUrl: null, library: false, steps });
 
 describe('regionAt', () => {
   test('the region holding the point', () => {

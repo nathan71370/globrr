@@ -26,6 +26,8 @@ export type FakeOptions = {
   refusalBody?: unknown;
   /** each timeline answer waits this long (to see requests overlap) */
   delayMs?: number;
+  /** the key may not show images (no `asset.view`): thumbnails answer 403 */
+  noView?: boolean;
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -73,6 +75,12 @@ export function fakeImmich(opts: FakeOptions) {
       if (v === 'html') return html(200);
       if (v === 404) return html(404);
       return json({ ...v, prerelease: null, featureLevel: 2 });
+    }
+    const thumb = /^\/api\/assets\/([0-9a-f-]{36})\/thumbnail$/.exec(u.pathname);
+    if (thumb) {
+      if (key !== API_KEY) return json({ message: 'Invalid API key', error: 'Unauthorized', statusCode: 401 }, 401);
+      if (opts.noView) return json({ message: 'Missing required permission: asset.view', error: 'Forbidden', statusCode: 403 }, 403);
+      return new Response(`img ${thumb[1]} ${u.searchParams.get('size')}`, { headers: { 'content-type': 'image/jpeg' } });
     }
     if (!u.pathname.startsWith('/api/timeline/')) return json({ message: 'Cannot GET' }, 404);
     if (key !== API_KEY || opts.refuse === 401) return json(opts.refusalBody ?? { message: 'Invalid API key', error: 'Unauthorized', statusCode: 401 }, 401);

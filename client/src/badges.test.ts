@@ -4,7 +4,7 @@ import type { CountryInfo, Trip } from './types.ts';
 
 const country = (code: string, continent: string, sovereign = true): CountryInfo => ({ code, nameFr: code, nameEn: code, sovereign, continent, point: [0, 0], box: [[0, 0], [1, 1]] });
 const trip = (id: number, state: Trip['state'], startDate: string | null, codes: (string | null)[]): Trip => ({
-  id, userId: 1, companions: [], title: `T${id}`, startDate, endDate: null, state, notePublic: '', albumUrl: null,
+  id, userId: 1, companions: [], title: `T${id}`, startDate, endDate: null, state, notePublic: '', albumUrl: null, library: false,
   steps: codes.map((countryCode, i) => ({ id: id * 10 + i, name: 'S', lat: 0, lng: 0, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null })),
 });
 const LIST = [

@@ -1,6 +1,8 @@
 // The photos of a trip's or a step's album, in the trip panel (one's own, or a member's: the same, read-only).
 // Immich and iCloud albums are read by the server and shown here; any other link only opens. Whatever the
 // service and whatever fails, the album can always be opened on its own site.
+// Without a link (`url` null), the photos are those of the owner's own Immich library taken during the trip or the
+// step: there is no album to open, and a step with no photo shows nothing at all.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { photoUrl, type AlbumKind } from '../api.ts';
 import { OpenIcon, PictureIcon, Play } from '../components/AlbumIcons.tsx';
@@ -52,7 +54,7 @@ export function OpenAlbum({ url, className = 'btn btn-quiet btn-small' }: { url:
 }
 
 /** An album's slot in the store, asked for (again) when shown. */
-function useAlbum(kind: AlbumKind, id: number, url: string, tripId: number) {
+function useAlbum(kind: AlbumKind, id: number, url: string | null, tripId: number) {
   const source = useMemo<AlbumSource>(() => ({ kind, id, url, tripId }), [kind, id, url, tripId]);
   const slot = useApp(selectAlbum(source));
   useEffect(() => { void appStore.getState().loadAlbum(source); }, [source]);
@@ -161,13 +163,13 @@ function MoreButton({ t, left, busy, onMore }: { t: T; left: number; busy: boole
 }
 
 /** The Photos tab of a trip: header, the grid of the whole album, the viewer. */
-export function TripPhotos({ kind, id, url, title, tripId }: { kind: AlbumKind; id: number; url: string; title: string; tripId: number }) {
+export function TripPhotos({ kind, id, url, title, tripId }: { kind: AlbumKind; id: number; url: string | null; title: string; tripId: number }) {
   const t = useT(M);
   const { source, slot, more } = useAlbum(kind, id, url, tripId);
   const album = slot?.album ?? null;
   const { images, at } = useImages(album);
   const [viewing, setViewing] = useState<number | null>(null);
-  const provider = albumBadge(url);
+  const provider = url ? albumBadge(url) : null;
   const total = album ? viewerTotal(album) : 0;
 
   let body;
@@ -179,7 +181,7 @@ export function TripPhotos({ kind, id, url, title, tripId }: { kind: AlbumKind; 
     body = (
       <>
         <PhotoGrid photos={album.photos} tile={(p) => (
-          p.video
+          p.video && url
             ? <a className="tile" href={url} target="_blank" rel="noopener noreferrer" aria-label={t.video}><Thumb kind={kind} id={id} photo={p} /></a>
             : <button type="button" className="tile" aria-label={t.photo((at.get(p.id) ?? 0) + 1, total)} onClick={() => setViewing(at.get(p.id) ?? 0)}><Thumb kind={kind} id={id} photo={p} /></button>
         )} />
@@ -194,7 +196,7 @@ export function TripPhotos({ kind, id, url, title, tripId }: { kind: AlbumKind; 
         <p className="photos-title">
           <span>{album?.title ?? t.photos}</span>
         </p>
-        <OpenAlbum url={url} />
+        {url && <OpenAlbum url={url} />}
       </header>
       {body}
       {viewing !== null && album && (
@@ -205,9 +207,9 @@ export function TripPhotos({ kind, id, url, title, tripId }: { kind: AlbumKind; 
   );
 }
 
-/** How many photos the trip's album holds, once known (for the tab). */
-export function useAlbumCount(kind: AlbumKind, id: number, url: string | null): number | null {
-  const source = useMemo<AlbumSource | null>(() => (url ? { kind, id, url } : null), [kind, id, url]);
+/** How many photos the trip's album (`url`) or its owner's library (`url` null) holds, once known (for the tab); `on` false: nothing to count. */
+export function useAlbumCount(kind: AlbumKind, id: number, url: string | null, on = url !== null): number | null {
+  const source = useMemo<AlbumSource | null>(() => (on ? { kind, id, url } : null), [kind, id, url, on]);
   const slot = useApp((s) => (source ? selectAlbum(source)(s) : null));
   return slot?.album?.photos ? slot.album.total : null;
 }
@@ -229,14 +231,15 @@ export function AlbumLink({ url, provider }: { url: string; provider: Provider }
 const STRIP = 4;
 
 /** Under a step with its own album: its first photos, opening the same viewer on that album. */
-export function StepPhotos({ stepId, tripId, name, url }: { stepId: number; tripId: number; name: string; url: string }) {
+export function StepPhotos({ stepId, tripId, name, url }: { stepId: number; tripId: number; name: string; url: string | null }) {
+  if (url === null) return <StepStrip stepId={stepId} tripId={tripId} name={name} url={null} />;
   const provider = albumBadge(url);
   if (provider === null || provider === 'invalid') return null;
   if (!showsPhotos(provider)) return <div className="step-photos"><OpenAlbum url={url} className="step-album" /></div>;
   return <StepStrip stepId={stepId} tripId={tripId} name={name} url={url} />;
 }
 
-function StepStrip({ stepId, tripId, name, url }: { stepId: number; tripId: number; name: string; url: string }) {
+function StepStrip({ stepId, tripId, name, url }: { stepId: number; tripId: number; name: string; url: string | null }) {
   const t = useT(M);
   const { slot, more } = useAlbum('steps', stepId, url, tripId);
   const album = slot?.album ?? null;
@@ -247,32 +250,34 @@ function StepStrip({ stepId, tripId, name, url }: { stepId: number; tripId: numb
   const rest = album ? album.total - shown.length : 0;
   const total = album ? viewerTotal(album) : 0;
 
+  // Out of the library: only a step that has photos says anything.
+  if (url === null && !photos.length) return null;
   if (!album && !slot?.failed) {
     return <div className="step-photos" aria-busy="true"><ul className="strip" aria-hidden="true">{[0, 1, 2].map((k) => <li key={k} className="skeleton" style={{ '--k': k } as React.CSSProperties} />)}</ul></div>;
   }
   if (!album || album.error || !album.photos || photos.length === 0) {
     const why: AlbumError | 'failed' | 'empty' = !album ? 'failed' : album.error ?? (album.photos ? 'empty' : 'unreachable');
-    return <div className="step-photos step-photos-trouble"><p className="muted">{t[why]}</p><OpenAlbum url={url} className="step-album" /></div>;
+    return <div className="step-photos step-photos-trouble"><p className="muted">{t[why]}</p>{url && <OpenAlbum url={url} className="step-album" />}</div>;
   }
   return (
     <div className="step-photos">
       <ul className="strip" aria-label={t.stepPhotos(name)}>
         {shown.map((p) => (
           <li key={p.id}>
-            {p.video
+            {p.video && url
               ? <a className="tile" href={url} target="_blank" rel="noopener noreferrer" aria-label={t.video}><Thumb kind="steps" id={stepId} photo={p} /></a>
               : <button type="button" className="tile" aria-label={t.photo((at.get(p.id) ?? 0) + 1, total)} onClick={() => setViewing(at.get(p.id) ?? 0)}><Thumb kind="steps" id={stepId} photo={p} /></button>}
           </li>
         ))}
         {rest > 0 && (
           <li>
-            {images.length > 0
+            {images.length > 0 || !url
               ? <button type="button" className="tile strip-rest" aria-label={t.rest(rest)} onClick={() => setViewing(Math.min(images.length - 1, shown.filter((p) => !p.video).length))}>+{count(rest)}</button>
               : <a className="tile strip-rest" href={url} target="_blank" rel="noopener noreferrer" aria-label={t.rest(rest)}>+{count(rest)}</a>}
           </li>
         )}
       </ul>
-      <OpenAlbum url={url} className="step-album" />
+      {url && <OpenAlbum url={url} className="step-album" />}
       {viewing !== null && (
         <Lightbox kind="steps" id={stepId} images={images} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)}
           title={album.title ?? name} openUrl={url} total={total}

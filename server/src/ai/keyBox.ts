@@ -8,11 +8,14 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 
+/** What a sealed key is for: a key sealed for one use does not open as the other. */
+export type KeyUse = 'ai' | 'immich';
+
 /** Seals a member's key for one account (the account id is bound to the ciphertext: a row moved to another account does not open). */
 export type KeyBox = {
-  seal(plain: string, userId: number): Uint8Array;
+  seal(plain: string, userId: number, use?: KeyUse): Uint8Array;
   /** The key, or null when it cannot be read (another secret, a damaged or tampered value). Never throws. */
-  open(sealed: Uint8Array, userId: number): string | null;
+  open(sealed: Uint8Array, userId: number, use?: KeyUse): string | null;
 };
 
 export const SECRET_FILE = 'ai-secret.key';
@@ -22,28 +25,28 @@ const TAG_BYTES = 16;
 /** Fixed salt: the secret is the only input; it only has to turn any string into 32 well-spread bytes. */
 const SALT = 'globrr-ai-keys-v1';
 
-const aad = (userId: number) => Buffer.from(`globrr-ai-key:${userId}`);
+const aad = (userId: number, use: KeyUse) => Buffer.from(`globrr-${use}-key:${userId}`);
 
 /** A box on a 32-byte key. */
 export function keyBoxOf(key: Uint8Array): KeyBox {
   if (key.length !== 32) throw new Error('the AI key encryption key must be 32 bytes');
   const k = Buffer.from(key);
   return {
-    seal(plain, userId) {
+    seal(plain, userId, use = 'ai') {
       const iv = randomBytes(IV_BYTES);
       const cipher = createCipheriv('aes-256-gcm', k, iv);
-      cipher.setAAD(aad(userId));
+      cipher.setAAD(aad(userId, use));
       const body = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
       return Buffer.concat([Buffer.from([VERSION]), iv, cipher.getAuthTag(), body]);
     },
-    open(sealed, userId) {
+    open(sealed, userId, use = 'ai') {
       try {
         const b = Buffer.from(sealed);
         if (b.length < 1 + IV_BYTES + TAG_BYTES + 1 || b[0] !== VERSION) return null;
         const iv = b.subarray(1, 1 + IV_BYTES);
         const tag = b.subarray(1 + IV_BYTES, 1 + IV_BYTES + TAG_BYTES);
         const decipher = createDecipheriv('aes-256-gcm', k, iv);
-        decipher.setAAD(aad(userId));
+        decipher.setAAD(aad(userId, use));
         decipher.setAuthTag(tag);
         return Buffer.concat([decipher.update(b.subarray(1 + IV_BYTES + TAG_BYTES)), decipher.final()]).toString('utf8');
       } catch {

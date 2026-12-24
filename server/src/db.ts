@@ -102,6 +102,18 @@ export function openDb(path: string): DatabaseSync {
       updated_at INTEGER NOT NULL
     );
   `);
+  // Photos from Immich: a member's Immich address and API key, encrypted like the AI keys, so the photos taken
+  // during their trips show in Globrr. `failed_at`: when Immich last refused the key (null while it works).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS immich_links (
+      user_id INTEGER PRIMARY KEY,
+      origin TEXT NOT NULL,
+      key_cipher BLOB NOT NULL,
+      key_last4 TEXT NOT NULL,
+      failed_at INTEGER,
+      updated_at INTEGER NOT NULL
+    );
+  `);
   // The last answer of the AI ideas, one per member, so it is still there when the app is opened again.
   db.exec(`
     CREATE TABLE IF NOT EXISTS ai_ideas (

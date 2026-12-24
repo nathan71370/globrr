@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { localToday, nextTrip } from './countdown.ts';
 import type { Trip } from './types.ts';
 
-const trip = (id: number, startDate: string | null): Trip => ({ id, userId: 1, companions: [], title: `T${id}`, startDate, endDate: null, state: 'planned', notePublic: '', albumUrl: null, steps: [] });
+const trip = (id: number, startDate: string | null): Trip => ({ id, userId: 1, companions: [], title: `T${id}`, startDate, endDate: null, state: 'planned', notePublic: '', albumUrl: null, library: false, steps: [] });
 
 describe('nextTrip', () => {
   test('the soonest trip ahead, with the days left', () => {

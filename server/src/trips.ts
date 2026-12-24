@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { body, fail, type Ctx } from './app.ts';
 import { viewerOf } from './auth.ts';
 import { normalizeAlbumUrl } from './albums/detect.ts';
+import { hasLibrary } from './library.ts';
 import { countryAt } from './countries.ts';
 import { isDate, todayOf, tripState } from './dates.ts';
 import { m } from './i18n.ts';
@@ -21,15 +22,17 @@ function stepsOf(db: DatabaseSync, rows: Row[]): Step[] {
   steps.forEach((s, i) => { if (i > 0 && s.transport && ROAD_MODES.has(s.transport)) s.route = keptRoute(db, steps[i - 1], s)?.line ?? null; });
   return steps;
 }
-const tripOf = (r: Row, steps: Step[], companions: number[], today: string): Trip => ({
+const tripOf = (r: Row, steps: Step[], companions: number[], today: string, library: boolean): Trip => ({
   id: r.id, userId: r.user_id, companions, title: r.title, startDate: r.start_date, endDate: r.end_date,
-  state: tripState(r.start_date, r.end_date, today), notePublic: r.note_public, albumUrl: r.album_url ?? null, steps,
+  state: tripState(r.start_date, r.end_date, today), notePublic: r.note_public, albumUrl: r.album_url ?? null, library, steps,
 });
 
 function loadTrips(db: DatabaseSync, rows: Row[], today: string): Trip[] {
   const steps = db.prepare('SELECT * FROM steps WHERE trip_id = ? ORDER BY position, id');
   const companions = db.prepare('SELECT user_id FROM trip_members WHERE trip_id = ? ORDER BY user_id');
-  return rows.map((r) => tripOf(r, stepsOf(db, steps.all(r.id) as Row[]), (companions.all(r.id) as Row[]).map((x) => x.user_id as number), today));
+  const linked = new Map<number, boolean>();
+  const library = (userId: number) => linked.get(userId) ?? (linked.set(userId, hasLibrary(db, userId)), linked.get(userId)!);
+  return rows.map((r) => tripOf(r, stepsOf(db, steps.all(r.id) as Row[]), (companions.all(r.id) as Row[]).map((x) => x.user_id as number), today, library(r.user_id)));
 }
 
 /** A member's trips, their own and those they were on: dated ones by start date descending, then undated ones, newest first. */
