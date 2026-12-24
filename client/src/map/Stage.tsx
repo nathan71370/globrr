@@ -15,6 +15,7 @@ export function Stage() {
   const owner = useGlobeView((s) => s.owner);
   const trips = useGlobeView((s) => s.trips);
   const selectedId = useGlobeView((s) => s.selectedId);
+  const stepsOnly = useGlobeView((s) => s.stepsOnly);
   const focus = useGlobeView((s) => s.focus);
   const picking = useGlobeView((s) => s.picking);
   const wished = useGlobeView((s) => s.wished);
@@ -43,7 +44,7 @@ export function Stage() {
     <div className="stage" data-active={active || undefined} data-full={(active && full) || undefined} data-placing={(active && picking) || undefined} aria-hidden={!active || undefined} inert={!active}>
       {wanted && config !== undefined && (
         <Globe
-          active={active} owner={owner} trips={trips} selectedId={selectedId} focus={focus} picking={picking}
+          active={active} owner={owner} trips={trips} selectedId={selectedId} stepsOnly={stepsOnly} focus={focus} picking={picking}
           wished={wished} quiet={quiet} highlight={highlight} directed={directed} pins={pins} pinSelected={pinSelected}
           theme={theme} tilesUrl={config?.tilesUrl ?? null} glyphsUrl={config?.glyphsUrl} inset={inset}
         />

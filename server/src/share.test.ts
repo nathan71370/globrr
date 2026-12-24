@@ -97,7 +97,7 @@ test('share: too many pages in a minute are refused, then served again', async (
 });
 
 test('share map: a trip across the Pacific stays in one piece, land around it', () => {
-  const step = (lat: number, lng: number) => ({ id: 1, name: 'S', lat, lng, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null });
+  const step = (lat: number, lng: number) => ({ id: 1, name: 'S', lat, lng, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null, favorite: false });
   assert.equal(shareMap([]), '');
   const svg = shareMap([step(35.68, 139.69), step(34.05, -118.24)]);
   const way = /class="way" d="([^"]+)"/.exec(svg)![1];

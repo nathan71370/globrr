@@ -9,8 +9,8 @@ import type { Owner } from '../store.ts';
 import type { Trip } from '../types.ts';
 import type { Box } from './camera.ts';
 
-/** Where to fly. A new object flies again, even to the same place. */
-export type Focus = { tripId: number } | { lat: number; lng: number; zoom: number } | null;
+/** Where to fly: a trip, a place, or what frames a set of places (`fit`). A new object flies again, even to the same place. */
+export type Focus = { tripId: number } | { lat: number; lng: number; zoom: number } | { fit: { lat: number; lng: number }[] } | null;
 
 /** A numbered place on the globe (an AI idea). */
 export type Pin = { lat: number; lng: number; label: string };
@@ -26,6 +26,8 @@ export type GlobeViewState = {
   /** `null` while that owner's trips are loading: the globe then shows none (never someone else's) */
   trips: Trip[] | null;
   selectedId: number | null;
+  /** the steps alone, without the lines joining them (the favourites filter) */
+  stepsOnly: boolean;
   focus: Focus;
   /** placing a step: a click on the globe reports the point instead of selecting */
   picking: boolean;
@@ -78,7 +80,7 @@ export type GlobeHandlers = {
 };
 
 export const globeView = createStore<GlobeViewState>(() => ({
-  active: false, owner: null, trips: null, selectedId: null, focus: null, picking: false,
+  active: false, owner: null, trips: null, selectedId: null, stepsOnly: false, focus: null, picking: false,
   wished: [], full: false, insetLeft: 0, quiet: false, highlight: null, directed: false, pins: [], pinSelected: null,
 }));
 const NO_WISHES: string[] = [];
@@ -88,21 +90,21 @@ export const useGlobeView = <T,>(selector: (s: GlobeViewState) => T): T => useSt
 /** The handlers of the screen showing the globe, read by the map's own event listeners. */
 export const globeHandlers: { current: GlobeHandlers | null } = { current: null };
 
-type Props = Pick<GlobeViewState, 'owner' | 'trips' | 'selectedId' | 'focus'> & Partial<Pick<GlobeViewState, 'wished' | 'full' | 'insetLeft' | 'pins' | 'pinSelected'>> & GlobeHandlers;
+type Props = Pick<GlobeViewState, 'owner' | 'trips' | 'selectedId' | 'focus'> & Partial<Pick<GlobeViewState, 'stepsOnly' | 'wished' | 'full' | 'insetLeft' | 'pins' | 'pinSelected'>> & GlobeHandlers;
 
 /**
  * Puts the globe behind the screen that renders it, showing these trips (and wished countries). Renders nothing
  * itself. `full`: the globe takes the whole main area. What only the draw changes (`quiet`, `highlight`) is set on
  * the store directly by it, and put back when it leaves.
  */
-export function GlobeView({ owner, trips, selectedId, focus, wished = NO_WISHES, full = false, insetLeft = 0, pins = NO_PINS, pinSelected = null, onSelectTrip, onSelectStep, onPick, onSelectPin }: Props) {
+export function GlobeView({ owner, trips, selectedId, stepsOnly = false, focus, wished = NO_WISHES, full = false, insetLeft = 0, pins = NO_PINS, pinSelected = null, onSelectTrip, onSelectStep, onPick, onSelectPin }: Props) {
   const handlers = useRef<GlobeHandlers>({ onSelectTrip, onSelectStep, onPick, onSelectPin });
   handlers.current = { onSelectTrip, onSelectStep, onPick, onSelectPin };
   const picking = !!onPick;
 
   useLayoutEffect(() => {
-    globeView.setState({ active: true, owner, trips, selectedId, focus, picking, wished, full, insetLeft, pins, pinSelected });
-  }, [owner, trips, selectedId, focus, picking, wished, full, insetLeft, pins, pinSelected]);
+    globeView.setState({ active: true, owner, trips, selectedId, stepsOnly, focus, picking, wished, full, insetLeft, pins, pinSelected });
+  }, [owner, trips, selectedId, stepsOnly, focus, picking, wished, full, insetLeft, pins, pinSelected]);
   useLayoutEffect(() => {
     const mine: GlobeHandlers = {
       onSelectTrip: (id) => handlers.current.onSelectTrip(id),
@@ -114,7 +116,7 @@ export function GlobeView({ owner, trips, selectedId, focus, wished = NO_WISHES,
     return () => {
       // Another screen's GlobeView may already have taken over (it runs after this cleanup in the same commit).
       if (globeHandlers.current === mine) globeHandlers.current = null;
-      globeView.setState({ active: false, picking: false, full: false, insetLeft: 0, quiet: false, highlight: null, pins: NO_PINS, pinSelected: null });
+      globeView.setState({ active: false, stepsOnly: false, picking: false, full: false, insetLeft: 0, quiet: false, highlight: null, pins: NO_PINS, pinSelected: null });
     };
   }, []);
   return null;

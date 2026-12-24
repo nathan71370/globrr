@@ -26,6 +26,8 @@ type Props = {
   /** `null`: the owner's trips are not loaded yet */
   trips: Trip[] | null;
   selectedId: number | null;
+  /** the steps alone, without the lines joining them */
+  stepsOnly: boolean;
   focus: Focus;
   picking: boolean;
   theme: Theme;
@@ -61,7 +63,7 @@ function frame(map: MapLibre, points: { lat: number; lng: number }[], inset: Ins
  * The trips on a MapLibre globe. Mounted once for the whole session (by Stage): the camera, the style and the
  * loaded tiles stay across screens, members, languages and themes.
  */
-export function Globe({ active, owner, trips, selectedId, focus, picking, theme, tilesUrl, glyphsUrl, inset, wished, quiet, highlight, directed, pins, pinSelected }: Props) {
+export function Globe({ active, owner, trips, selectedId, stepsOnly, focus, picking, theme, tilesUrl, glyphsUrl, inset, wished, quiet, highlight, directed, pins, pinSelected }: Props) {
   const t = useT(M);
   const box = useRef<HTMLDivElement>(null);
   const globe = useRef<GlobeMap | null>(null);
@@ -92,8 +94,8 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   const centreCountry = useMemo(() => (centre ? regionOfPoint(regions.by, centre.lng, centre.lat)?.properties.country ?? null : null), [centre, regions]);
   const regionCount = centreCountry ? regions.counts[centreCountry] : undefined;
   // Latest props, read by the map's own listeners.
-  const live = useRef({ shown, selectedId, theme, tilesDown, picking, countries, wished, quiet, highlight, inset, pins, pinSelected, regions });
-  live.current = { shown, selectedId, theme, tilesDown, picking, countries, wished, quiet, highlight, inset, pins, pinSelected, regions };
+  const live = useRef({ shown, selectedId, stepsOnly, theme, tilesDown, picking, countries, wished, quiet, highlight, inset, pins, pinSelected, regions });
+  live.current = { shown, selectedId, stepsOnly, theme, tilesDown, picking, countries, wished, quiet, highlight, inset, pins, pinSelected, regions };
   /** what the map is drawn with (it lags behind the props while hidden) */
   const drawn = useRef({ theme, tilesUrl, glyphsUrl });
 
@@ -104,7 +106,7 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
       tilesUrl, glyphsUrl, inset,
       onStyle: () => {
         const l = live.current;
-        showTrips(g.map, l.shown, l.selectedId, l.regions.codes);
+        showTrips(g.map, l.shown, l.selectedId, l.regions.codes, l.stepsOnly);
         showRegions(g.map, l.regions.data);
         showTilesDown(g.map, l.theme, l.tilesDown);
         if (l.countries) showCountries(g.map, l.countries);
@@ -167,10 +169,10 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
   useEffect(() => {
     const g = globe.current;
     if (!ready || !active || !g) return;
-    showTrips(g.map, shown, selectedId, regions.codes);
+    showTrips(g.map, shown, selectedId, regions.codes, stepsOnly);
     showRegions(g.map, regions.data);
     drawnOwner.current = owner;
-  }, [ready, active, owner, shown, selectedId, regions]);
+  }, [ready, active, owner, shown, selectedId, stepsOnly, regions]);
   useEffect(() => { if (active && near && visitedCodes.length) void regionStore.load(visitedCodes); }, [active, near, visitedCodes]);
   useEffect(() => {
     const g = globe.current;
@@ -292,7 +294,13 @@ export function Globe({ active, owner, trips, selectedId, focus, picking, theme,
       const trip = trips?.find((x) => x.id === focus.tripId);
       if (!trip) return; // not loaded yet: try again when the trips arrive
       target = frame(g.map, trip.steps, inset);
-    } else target = { center: [focus.lng, focus.lat], zoom: focus.zoom };
+    } else if ('fit' in focus) {
+      // places all over the world: the whole globe, never smaller
+      const el = g.map.getContainer();
+      const f = frame(g.map, focus.fit, inset);
+      target = f && { ...f, zoom: Math.max(f.zoom, worldZoom(el.clientWidth, el.clientHeight - (inset?.bottom ?? 0))) };
+    }
+    else target = { center: [focus.lng, focus.lat], zoom: focus.zoom };
     flown.current = focus;
     if (!target) return;
     g.stopSpin();

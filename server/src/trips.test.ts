@@ -272,3 +272,22 @@ test('legs: a router that fails or is absent leaves a straight line', async () =
     assert.deepEqual([res.body.trip.steps[1].transport, res.body.trip.steps[1].transportMinutes, res.body.trip.steps[1].route], ['bus', null, null]);
   }
 });
+
+test('favourites: the owner marks a step, everyone reads it, a copy does not take it', async () => {
+  const r = rig();
+  const id = (await r.post('/api/trips', { title: 'Japan' })).body.trip.id;
+  await r.post(`/api/trips/${id}/steps`, { name: 'Tokyo', lat: 35.68, lng: 139.76 });
+  const t = (await r.post(`/api/trips/${id}/steps`, { name: 'Kyoto', lat: 35.01, lng: 135.77 })).body.trip;
+  assert.deepEqual(t.steps.map((s: any) => s.favorite), [false, false]);
+  const kyoto = t.steps[1].id;
+  assert.deepEqual((await r.patch(`/api/steps/${kyoto}`, { favorite: true })).body.trip.steps.map((s: any) => s.favorite), [false, true]);
+  // another change leaves the mark alone; only true or false is taken
+  assert.equal((await r.patch(`/api/steps/${kyoto}`, { note: 'temples' })).body.trip.steps[1].favorite, true);
+  for (const bad of [1, 'yes', null]) assert.equal((await r.patch(`/api/steps/${kyoto}`, { favorite: bad })).status, 400);
+  r.as(2, 'Bob');
+  assert.deepEqual((await r.get('/api/trips?user=1')).body.trips[0].steps.map((s: any) => s.favorite), [false, true]);
+  assert.equal((await r.patch(`/api/steps/${kyoto}`, { favorite: false })).status, 404);
+  assert.deepEqual((await r.post(`/api/trips/${id}/copy`, {})).body.trip.steps.map((s: any) => s.favorite), [false, false]);
+  r.as(1);
+  assert.deepEqual((await r.patch(`/api/steps/${kyoto}`, { favorite: false })).body.trip.steps.map((s: any) => s.favorite), [false, false]);
+});

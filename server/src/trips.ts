@@ -15,7 +15,7 @@ type Row = Record<string, any>;
 export const MAX_NAME = 120;
 const MAX_NOTE = 5000;
 
-const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note, albumUrl: r.album_url ?? null, transport: r.transport ?? null, transportMinutes: r.transport_minutes ?? null, route: null });
+const stepOf = (r: Row): Step => ({ id: r.id, name: r.name, lat: r.lat, lng: r.lng, countryCode: r.country_code, arriveDate: r.arrive_date, leaveDate: r.leave_date, note: r.note, albumUrl: r.album_url ?? null, transport: r.transport ?? null, transportMinutes: r.transport_minutes ?? null, route: null, favorite: !!r.favorite });
 /** The steps of a trip in order, each road leg with its kept route. */
 function stepsOf(db: DatabaseSync, rows: Row[]): Step[] {
   const steps = rows.map(stepOf);
@@ -91,6 +91,10 @@ function minutes(v: unknown): number | null {
   if (v === null) return null;
   if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > MAX_TRANSPORT_MINUTES) bad(m('La durée du trajet est un nombre de minutes, un mois au plus.', 'The travel time is a number of minutes, a month at most.'));
   return v as number;
+}
+function flag(v: unknown): boolean {
+  if (typeof v !== 'boolean') bad(m('Un coup de cœur se dit par vrai ou faux.', 'A favourite is said by true or false.'));
+  return v as boolean;
 }
 const NAME = m('Le nom doit faire entre 1 et 120 caractères.', 'The name must be 1 to 120 characters long.');
 
@@ -281,11 +285,12 @@ export function registerTrips(app: Hono, ctx: Ctx): void {
     const mode = has(b, 'transport') ? transport(b.transport) : (cur.transport ?? null);
     // No means of transport, no travel time; another means: the old time goes unless a new one is given.
     const took = mode === null ? null : has(b, 'transportMinutes') ? minutes(b.transportMinutes) : mode !== (cur.transport ?? null) ? null : (cur.transport_minutes ?? null);
+    const favorite = has(b, 'favorite') ? flag(b.favorite) : !!cur.favorite;
     checkStay(arrive, leave);
     const moved = lat !== cur.lat || lng !== cur.lng;
     atomically(db, () => {
-      db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ?, album_url = ?, transport = ?, transport_minutes = ? WHERE id = ?')
-        .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, albumUrl, mode, took, sid);
+      db.prepare('UPDATE steps SET name = ?, lat = ?, lng = ?, country_code = ?, arrive_date = ?, leave_date = ?, note = ?, album_url = ?, transport = ?, transport_minutes = ?, favorite = ? WHERE id = ?')
+        .run(name, lat, lng, moved ? countryAt(lat, lng) : cur.country_code, arrive, leave, n, albumUrl, mode, took, favorite ? 1 : 0, sid);
       touch(cur.trip_id);
     });
     if (moved || has(b, 'transport')) await ensureRoutes(db, ctx.router, cur.trip_id, now());

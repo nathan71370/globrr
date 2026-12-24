@@ -8,7 +8,7 @@ export type Route =
   | { name: 'new' }
   | { name: 'members' }
   | { name: 'member'; userId: number }
-  | { name: 'memberTrip'; userId: number; id: number }
+  | { name: 'memberTrip'; userId: number; id: number; step?: number }
   | { name: 'settings' }
   | { name: 'import' }
   | { name: 'timeline' }
@@ -34,7 +34,9 @@ export function parse(hash: string): Route {
       const userId = num(b);
       if (userId === null) return { name: 'members' };
       const id = c === 'trip' ? num(d) : null;
-      return id === null ? { name: 'member', userId } : { name: 'memberTrip', userId, id };
+      if (id === null) return { name: 'member', userId };
+      const step = num(new URLSearchParams(hash.split('?')[1] ?? '').get('step') ?? undefined);
+      return step === null ? { name: 'memberTrip', userId, id } : { name: 'memberTrip', userId, id, step };
     }
     case 'members': return { name: 'members' };
     case 'settings': return { name: 'settings' };

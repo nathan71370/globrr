@@ -4,7 +4,7 @@ import type { Trip } from './types.ts';
 
 const trip = (id: number, state: Trip['state'], startDate: string | null, endDate: string | null, stops: [string | null, number, number][]): Trip => ({
   id, userId: 1, companions: [], title: `T${id}`, startDate, endDate, state, notePublic: '', albumUrl: null, library: false,
-  steps: stops.map(([countryCode, lat, lng], i) => ({ id: id * 10 + i, name: 'S', lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null })),
+  steps: stops.map(([countryCode, lat, lng], i) => ({ id: id * 10 + i, name: 'S', lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null, favorite: false })),
 });
 
 const trips = [

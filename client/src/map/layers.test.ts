@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { Step, Trip } from '../types.ts';
 import { countryTints, midOfLeg, stepZones, tripsToGeoJSON, ZONE_DEG } from './layers.ts';
 
-const step = (id: number, name: string, lat: number, lng: number, countryCode: string | null): Step => ({ id, name, lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null });
+const step = (id: number, name: string, lat: number, lng: number, countryCode: string | null): Step => ({ id, name, lat, lng, countryCode, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null, favorite: false });
 const trip = (id: number, state: Trip['state'], steps: Step[]): Trip => ({ id, userId: 1, companions: [], title: `Trip ${id}`, startDate: null, endDate: null, state, notePublic: '', albumUrl: null, library: false, steps });
 
 // A: done, 3 steps, id 1 (France, France, Japan); B: planned, 1 step, id 2; C: planned, 0 steps, id 3.

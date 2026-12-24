@@ -3,6 +3,8 @@ import { Sheet, usePhone } from '../components/Sheet.tsx';
 import { count, dateRange, yearOf } from '../format.ts';
 import { localToday, nextTrip } from '../countdown.ts';
 import { onThisDay } from '../onThisDay.ts';
+import { favoriteSteps, favoriteTrips, Heart, type Favorite } from '../favorites.tsx';
+import { nameOf, useCountryList } from '../countries.ts';
 import { stepName } from '../editing.ts';
 import { msgs, useLang, useT } from '../i18n.ts';
 import { GlobeView, type Focus } from '../map/globeView.ts';
@@ -34,6 +36,7 @@ const M = msgs(
     next: 'Prochain voyage', daysLeft: (n: number) => (n === 1 ? 'Demain' : `J-${n}`), daysLeftLabel: (n: number) => (n === 1 ? 'demain' : `dans ${n} jours`),
     thisDay: (years: number) => (years === 1 ? 'Ce jour-là, il y a 1 an' : `Ce jour-là, il y a ${years} ans`),
     thisDayLabel: (years: number, place: string) => `Il y a ${years} ${years === 1 ? 'an' : 'ans'}, tu étais ici : ${place}`,
+    favs: 'Coups de cœur', favsOn: 'Le globe ne montre que les coups de cœur', favsLabel: (n: number) => `Coups de cœur : ne montrer que ces ${n > 1 ? `${n} étapes` : 'étape'} sur le globe`,
     recap: (year: number) => `Rétrospective ${year}`, members: 'Membres', globeOf: (pseudo: string) => `Globe de ${pseudo}`, emptyOf: (pseudo: string) => `${pseudo} n’a pas encore de voyage.`,
   },
   {
@@ -47,6 +50,7 @@ const M = msgs(
     next: 'Next trip', daysLeft: (n) => (n === 1 ? 'Tomorrow' : `D-${n}`), daysLeftLabel: (n) => (n === 1 ? 'tomorrow' : `in ${n} days`),
     thisDay: (years) => (years === 1 ? 'On this day, 1 year ago' : `On this day, ${years} years ago`),
     thisDayLabel: (years, place) => `${years} ${years === 1 ? 'year' : 'years'} ago, you were here: ${place}`,
+    favs: 'Favourites', favsOn: 'The globe shows the favourites only', favsLabel: (n) => `Favourites: show only ${n === 1 ? 'this step' : `these ${n} steps`} on the globe`,
     recap: (year) => `${year} in review`, members: 'Members', globeOf: (pseudo) => `${pseudo}’s globe`, emptyOf: (pseudo) => `${pseudo} has no trips yet.`,
   },
 );
@@ -123,6 +127,32 @@ function TripList({ trips, t, base, activeId, onHover }: { trips: Trip[]; t: T; 
               <Marker planned={planned} />
               <span className="trip-name">{trip.title}</span>
               <span className="trip-year">{planned || !trip.startDate ? t.planned : yearOf(trip.startDate)}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The favourite steps, one row each (the place, then its country and trip): a row opens its trip on that step. */
+function FavList({ favs, t, base, onHover }: { favs: Favorite[]; t: T; base: string; onHover(id: number | null): void }) {
+  const lang = useLang();
+  const { byCode } = useCountryList();
+  return (
+    <ul className="trips favs" aria-label={t.favs} onMouseLeave={() => onHover(null)}>
+      {favs.map(({ trip, step }) => {
+        const country = step.countryCode ? byCode.get(step.countryCode) : undefined;
+        const year = trip.startDate ? yearOf(trip.startDate) : null;
+        return (
+          <li key={step.id}>
+            <a className="trip-row fav-row" href={`${base}/trip/${trip.id}?step=${step.id}`} onMouseEnter={() => onHover(trip.id)} onFocus={() => onHover(trip.id)} onBlur={() => onHover(null)}>
+              <Heart on />
+              <span className="fav-text">
+                <span className="trip-name">{step.name}</span>
+                <span className="fav-sub">{country && <>{nameOf(country, lang)} · </>}{trip.title}</span>
+              </span>
+              {year && <span className="trip-year">{year}</span>}
             </a>
           </li>
         );
@@ -215,14 +245,20 @@ export function Home({ owner }: { owner?: MemberSummary }) {
     return () => clearTimeout(timer);
   }, [replay, selected?.id]);
   const shownTrips = useMemo(() => (trips && replay !== null && selectedId !== null ? replayTrips(trips, selectedId, replay) : trips), [trips, replay, selectedId]);
+  // Favourites: the steps marked with a heart; the filter leaves only them on the globe (and in the list) while no trip is open.
+  const favs = useMemo(() => favoriteSteps(trips ?? []), [trips]);
+  const [favOnly, setFavOnly] = useState(false);
+  const filtering = favOnly && favs.length > 0;
+  const onlyFavs = filtering && selectedId === null && !creating;
+  const globeTrips = useMemo(() => (onlyFavs && shownTrips ? favoriteTrips(shownTrips) : shownTrips), [onlyFavs, shownTrips]);
   // Leaving the editor (or switching trips) ends placing.
   useEffect(() => { setPlacing(null); }, [selectedId, route.name]);
 
   const fly = (at: { lat: number; lng: number }) => setFocus({ lat: at.lat, lng: at.lng, zoom: STEP_ZOOM });
   const showStep = (tripId: number, s: Step) => { setStep({ tripId, id: s.id }); fly(s); };
   const openStep = (s: Step | null) => { setOpenId(s?.id ?? null); if (s) fly(s); };
-  // A link to a trip may name one of its steps (`?step=`, the "on this day" card): the trip opens on it.
-  const wantStep = route.name === 'trip' ? route.step ?? null : null;
+  // A link to a trip may name one of its steps (`?step=`, the "on this day" card, a favourite): the trip opens on it.
+  const wantStep = route.name === 'trip' || route.name === 'memberTrip' ? route.step ?? null : null;
   useEffect(() => {
     const s = wantStep === null ? undefined : selected?.steps.find((x) => x.id === wantStep);
     if (selected && s) showStep(selected.id, s);
@@ -279,9 +315,21 @@ export function Home({ owner }: { owner?: MemberSummary }) {
           <>
             <Stats trips={trips} t={t} />
             {!owner && recapYears(trips).length > 0 && <a className="link recap-link" href="#/recap">{t.recap(recapYears(trips)[0])}</a>}
-            {!owner && <Countdown trips={trips} t={t} onHover={phone ? () => {} : setHovered} />}
-            {!owner && <ThisDay trips={trips} t={t} onHover={phone ? () => {} : setHovered} />}
-            <TripList trips={trips} t={t} base={base} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
+            {favs.length > 0 && (
+              <p className="fav-filter">
+                <button type="button" className="chip fav-chip" aria-pressed={filtering} aria-label={t.favsLabel(favs.length)} onClick={() => { setHovered(null); setFavOnly(!filtering); if (!filtering) setFocus({ fit: favs.map((f) => f.step) }); }}>
+                  <Heart on={filtering} />{t.favs}<span className="count">{favs.length}</span>
+                </button>
+                {filtering && <span className="sr" role="status">{t.favsOn}</span>}
+              </p>
+            )}
+            {filtering ? <FavList favs={favs} t={t} base={base} onHover={phone ? () => {} : setHovered} /> : (
+              <>
+                {!owner && <Countdown trips={trips} t={t} onHover={phone ? () => {} : setHovered} />}
+                {!owner && <ThisDay trips={trips} t={t} onHover={phone ? () => {} : setHovered} />}
+                <TripList trips={trips} t={t} base={base} activeId={selectedId} onHover={phone ? () => {} : setHovered} />
+              </>
+            )}
           </>
         )}
         {trips && trips.length > 0 && <Badges trips={trips} />}
@@ -300,7 +348,7 @@ export function Home({ owner }: { owner?: MemberSummary }) {
       {!owner && route.name === 'home' && <a className="btn draw-fab" href="#/draw" title={t.drawLabel}><DieIcon />{t.draw}</a>}
       <Sheet phone={phone} lowerKey={lowerKey} raiseKey={raiseKey} label={selected?.title ?? (owner ? t.globeOf(owner.pseudo) : t.panel)}>{body}</Sheet>
       <GlobeView
-        owner={ownerId} trips={shownTrips} selectedId={selectedId ?? hovered} focus={focus} wished={wished}
+        owner={ownerId} trips={globeTrips} stepsOnly={onlyFavs} selectedId={selectedId ?? hovered} focus={focus} wished={wished}
         onPick={placing && editing ? pick : undefined}
         onSelectTrip={(id) => go(`${base}/trip/${id}`)}
         onSelectStep={(tripId, id) => {

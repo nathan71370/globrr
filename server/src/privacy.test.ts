@@ -200,5 +200,5 @@ test('the trip other members read carries no private field', async () => {
   await seedMember(clients[1], 'Camille', '13');
   const [trip] = (await clients[2]('GET', '/api/trips?user=1')).body.trips;
   assert.deepEqual(Object.keys(trip).sort(), ['albumUrl', 'companions', 'endDate', 'id', 'library', 'notePublic', 'startDate', 'state', 'steps', 'title', 'userId']);
-  assert.deepEqual(Object.keys(trip.steps[0]).sort(), ['albumUrl', 'arriveDate', 'countryCode', 'id', 'lat', 'leaveDate', 'lng', 'name', 'note', 'route', 'transport', 'transportMinutes']);
+  assert.deepEqual(Object.keys(trip.steps[0]).sort(), ['albumUrl', 'arriveDate', 'countryCode', 'favorite', 'id', 'lat', 'leaveDate', 'lng', 'name', 'note', 'route', 'transport', 'transportMinutes']);
 });

@@ -158,6 +158,8 @@ export function openDb(path: string): DatabaseSync {
   // The organizer opened (read-only: budget, bookings, expenses) to the members marked on the trip.
   addColumn(db, 'trip_plans', 'shared', 'INTEGER NOT NULL DEFAULT 0');
   addColumn(db, 'steps', 'album_url', 'TEXT');
+  // A step its trip's owner marks as a favourite (a place to recommend, or to go back to).
+  addColumn(db, 'steps', 'favorite', 'INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 

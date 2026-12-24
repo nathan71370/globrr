@@ -165,6 +165,19 @@ code { font-size: 0.92em; padding: 1px 5px; border-radius: 4px; background: var(
 .route-when { color: var(--muted); font-size: 13.5px; }
 .route-step:hover .route-name { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
 .route > li[aria-current='true'] .route-n { border-color: var(--score-ink); background: var(--score); color: var(--score-ink); }
+/* favourites: the heart on a step (the owner's to set), the filter chip over the list, the list of favourite steps */
+.route > li[data-fav] .route-step { padding-right: 40px; }
+.route-fav { position: absolute; top: 1px; right: -4px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+button.route-fav { cursor: pointer; }
+button.route-fav:hover { background: var(--surface); color: var(--ink); }
+.route-fav[aria-pressed='true'], span.route-fav { color: var(--ink); }
+.route-fav .heart { width: 18px; height: 18px; }
+.fav-filter { margin: 0 0 14px; }
+.fav-chip { padding: 6px 12px; }
+.fav-chip .count { font-variant-numeric: tabular-nums; opacity: 0.7; }
+.fav-row .heart { justify-self: center; }
+.fav-text { display: grid; min-width: 0; }
+.fav-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
 .route-note { margin: 0 0 6px 40px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- the globe ---- */

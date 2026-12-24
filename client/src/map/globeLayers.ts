@@ -322,9 +322,10 @@ export function applyTheme(map: MapLibre, theme: Theme, base: StyleSpecification
 /**
  * Feeds the trips (and the countries they tint) to the layers added by `installLayers`. `withRegions`: the countries
  * whose regions are drawn (`showRegions`); once zoomed in, their own hatching makes way for their regions'.
+ * `stepsOnly`: the steps without the lines joining them.
  */
-export function showTrips(map: MapLibre, trips: Trip[], selectedId: number | null, withRegions: string[] = []): void {
-  const { lines, points, legs } = tripsToGeoJSON(trips, selectedId);
+export function showTrips(map: MapLibre, trips: Trip[], selectedId: number | null, withRegions: string[] = [], stepsOnly = false): void {
+  const { lines, points, legs } = tripsToGeoJSON(trips, selectedId, stepsOnly);
   (map.getSource('trip-lines') as GeoJSONSource | undefined)?.setData(lines);
   (map.getSource('trip-points') as GeoJSONSource | undefined)?.setData(points);
   (map.getSource('trip-legs') as GeoJSONSource | undefined)?.setData(legs);

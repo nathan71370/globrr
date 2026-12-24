@@ -181,7 +181,7 @@ export function acceptPayload(entries: Entry[], byId: Map<string, ImportProposal
 }
 
 const stepOf = (id: number, s: { name: string; lat: number; lng: number; country?: string | null; arrive?: string; leave?: string }): Step => ({
-  id, name: s.name, lat: s.lat, lng: s.lng, countryCode: s.country ?? null, arriveDate: s.arrive ?? null, leaveDate: s.leave ?? null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null,
+  id, name: s.name, lat: s.lat, lng: s.lng, countryCode: s.country ?? null, arriveDate: s.arrive ?? null, leaveDate: s.leave ?? null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null, favorite: false,
 });
 
 /**

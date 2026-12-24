@@ -10,6 +10,7 @@ import { Lock } from '../components/organizer/bits.tsx';
 import { CompanionsLine, companionTexts, usePeople } from '../components/Companions.tsx';
 import { Comments } from '../components/Comments.tsx';
 import { LegLine } from '../components/Leg.tsx';
+import { Heart } from '../favorites.tsx';
 import { AlbumLink, StepPhotos, TripPhotos, useAlbumCount } from './Photos.tsx';
 import { editorFocus } from './TripEditor.tsx';
 
@@ -19,6 +20,7 @@ const M = msgs(
     steps: (n: number) => (n > 1 ? `${n} étapes` : `${n} étape`), km: (n: string) => `${n} km`,
     done: 'Fait', ongoing: 'En cours', planned: 'Prévu', route: 'Parcours',
     copy: 'Copier l’itinéraire', copying: 'Copie…', replay: 'Rejouer', stop: 'Arrêter', replayLabel: 'Rejouer le voyage étape par étape sur le globe', stopLabel: 'Arrêter l’animation',
+    fav: (name: string) => `Coup de cœur : ${name}`, isFav: 'Coup de cœur',
     views: 'Vues du voyage', stepsTab: 'Étapes', photosTab: 'Photos', organizerTab: 'Organisation', organizerPrivate: 'Organisation, privée',
   },
   {
@@ -26,6 +28,7 @@ const M = msgs(
     steps: (n) => (n === 1 ? '1 step' : `${n} steps`), km: (n) => `${n} km`,
     done: 'Done', ongoing: 'Under way', planned: 'Planned', route: 'Route',
     copy: 'Copy the itinerary', copying: 'Copying…', replay: 'Replay', stop: 'Stop', replayLabel: 'Replay the trip step by step on the globe', stopLabel: 'Stop the replay',
+    fav: (name) => `Favourite: ${name}`, isFav: 'Favourite',
     views: 'Views of the trip', stepsTab: 'Steps', photosTab: 'Photos', organizerTab: 'Organisation', organizerPrivate: 'Organisation, private',
   },
 );
@@ -176,12 +179,16 @@ export function TripPanel({ trip, stepId, onStep, onEdit, onCopy, onLeave, onRai
               {trip.steps.map((s, i) => {
                 const when = dateRange(s.arriveDate, s.leaveDate);
                 return (
-                  <li key={s.id} data-step={s.id} aria-current={s.id === stepId ? 'true' : undefined}>
+                  <li key={s.id} data-step={s.id} data-fav={own || s.favorite || undefined} aria-current={s.id === stepId ? 'true' : undefined}>
                     <button type="button" className="route-step" onClick={() => onStep(s)}>
                       <span className="route-n">{i + 1}</span>
                       <span className="route-name">{s.name}</span>
                       {when && <span className="route-when">{when}</span>}
                     </button>
+                    {/* the owner's heart on a step: theirs to set, the others see it */}
+                    {own
+                      ? <button type="button" className="route-fav" aria-pressed={s.favorite} aria-label={t.fav(s.name)} title={t.isFav} onClick={() => void appStore.getState().updateStep(trip.id, s.id, { favorite: !s.favorite })}><Heart on={s.favorite} /></button>
+                      : s.favorite && <span className="route-fav" role="img" aria-label={t.isFav} title={t.isFav}><Heart on /></span>}
                     {s.note.trim() && <p className="route-note">{s.note}</p>}
                     {(s.albumUrl || (trip.library && (s.arriveDate || s.leaveDate))) && <StepPhotos stepId={s.id} tripId={trip.id} name={s.name} url={s.albumUrl} />}
                     {/* how one goes on to the next step: under this one, so every number sits at the top of its row, clear of the line joining them */}

@@ -19,7 +19,7 @@ import type { BookingType, ExpenseCategory } from './types.ts';
 
 export const DEMO_PASSWORD = 'globrr-demo';
 
-type Stop = { name: string; lat: number; lng: number; arrive?: number; leave?: number; note?: string; album?: string };
+type Stop = { name: string; lat: number; lng: number; arrive?: number; leave?: number; note?: string; album?: string; /** a favourite of its owner */ fav?: boolean };
 /** The owner's private planning data of a trip. Amounts in cents; `step` is an index into the trip's stops. */
 type Plan = {
   budget: number;
@@ -37,14 +37,14 @@ const DEMO_ALBUM = 'https://photos.example.com/share/demo';
 const TRIPS: Demo[] = [
   { owner: 1, title: 'Cherry blossoms and the West Coast', start: -245, end: -222, note: 'Three weeks of temples and trains, then the long flight over the Pacific to the coast road.', album: DEMO_ALBUM, stops: [
     { name: 'Tokyo', lat: 35.68, lng: 139.76, arrive: -245, leave: -240, note: 'Jet lag, ramen and Shinjuku at night.' },
-    { name: 'Kyoto', lat: 35.01, lng: 135.77, arrive: -240, leave: -235, note: 'Hanami under the trees along the river.', album: `${DEMO_ALBUM}-kyoto` },
+    { name: 'Kyoto', lat: 35.01, lng: 135.77, fav: true, arrive: -240, leave: -235, note: 'Hanami under the trees along the river.', album: `${DEMO_ALBUM}-kyoto` },
     { name: 'Osaka', lat: 34.69, lng: 135.5, arrive: -235, leave: -233 },
     { name: 'Los Angeles', lat: 34.05, lng: -118.24, arrive: -232, leave: -228 },
-    { name: 'San Francisco', lat: 37.77, lng: -122.42, arrive: -228, leave: -222, note: 'Fog, hills and a borrowed bike.' },
+    { name: 'San Francisco', lat: 37.77, lng: -122.42, fav: true, arrive: -228, leave: -222, note: 'Fog, hills and a borrowed bike.' },
   ] },
   { owner: 1, title: 'Morocco by road', start: -520, end: -508, stops: [
     { name: 'Marrakech', lat: 31.63, lng: -8.01, arrive: -520, leave: -516 },
-    { name: 'Essaouira', lat: 31.51, lng: -9.77, arrive: -516, leave: -513, note: 'Grilled fish on the harbour.' },
+    { name: 'Essaouira', lat: 31.51, lng: -9.77, fav: true, arrive: -516, leave: -513, note: 'Grilled fish on the harbour.' },
     { name: 'Fes', lat: 34.03, lng: -5.0, arrive: -512, leave: -509 },
     { name: 'Chefchaouen', lat: 35.17, lng: -5.27, arrive: -509, leave: -508 },
   ] },
@@ -84,7 +84,7 @@ const TRIPS: Demo[] = [
     { name: 'Lisbon', lat: 38.72, lng: -9.14, arrive: -170, leave: -166 },
     { name: 'Madrid', lat: 40.42, lng: -3.7, arrive: -166, leave: -163 },
     { name: 'Paris', lat: 48.86, lng: 2.35, arrive: -163, leave: -160 },
-    { name: 'Berlin', lat: 52.52, lng: 13.4, arrive: -160, leave: -156, note: 'Night trains were worth it.' },
+    { name: 'Berlin', lat: 52.52, lng: 13.4, fav: true, arrive: -160, leave: -156, note: 'Night trains were worth it.' },
     { name: 'Prague', lat: 50.08, lng: 14.44, arrive: -156, leave: -153 },
     { name: 'Vienna', lat: 48.21, lng: 16.37, arrive: -153, leave: -150 },
   ] },
@@ -97,7 +97,7 @@ const TRIPS: Demo[] = [
     { name: 'Sydney', lat: -33.87, lng: 151.21, arrive: -400, leave: -394 },
     { name: 'Melbourne', lat: -37.81, lng: 144.96, arrive: -394, leave: -390 },
     { name: 'Auckland', lat: -36.85, lng: 174.76, arrive: -389, leave: -385 },
-    { name: 'Queenstown', lat: -45.03, lng: 168.66, arrive: -385, leave: -380, note: 'Bungee? Absolutely not.' },
+    { name: 'Queenstown', lat: -45.03, lng: 168.66, fav: true, arrive: -385, leave: -380, note: 'Bungee? Absolutely not.' },
     { name: 'Nadi', lat: -17.8, lng: 177.42, arrive: -378, leave: -375, note: 'Crossed the date line without noticing.' },
   ] },
   { owner: 3, title: 'Andes and altitude', start: -700, end: -684, stops: [
@@ -155,7 +155,7 @@ export async function seed(db: DatabaseSync, opts: { mode: AuthMode; now?: numbe
   try {
     if (local) for (const m of MEMBERS) db.prepare('INSERT INTO users (id, pseudo, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)').run(m.id, m.pseudo, hash, m.admin, now);
     const insertTrip = db.prepare('INSERT INTO trips (user_id, title, start_date, end_date, note_public, album_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-    const insertStep = db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note, album_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const insertStep = db.prepare('INSERT INTO steps (trip_id, position, name, lat, lng, country_code, arrive_date, leave_date, note, album_url, favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const day = (n: number | undefined) => (n === undefined ? null : dayOf(now, n));
     TRIPS.forEach((t, i) => {
       const owner = mode === 'none' ? 1 : t.owner;
@@ -163,7 +163,7 @@ export async function seed(db: DatabaseSync, opts: { mode: AuthMode; now?: numbe
       const at = now - (TRIPS.length - i) * 60_000;
       const trip = insertTrip.run(owner, t.title, day(t.start), day(t.end), t.note ?? '', t.album ?? null, at, at);
       const tripId = Number(trip.lastInsertRowid);
-      const stepIds = t.stops.map((s, pos) => Number(insertStep.run(tripId, pos, s.name, s.lat, s.lng, countryAt(s.lat, s.lng), day(s.arrive), day(s.leave), s.note ?? '', s.album ?? null).lastInsertRowid));
+      const stepIds = t.stops.map((s, pos) => Number(insertStep.run(tripId, pos, s.name, s.lat, s.lng, countryAt(s.lat, s.lng), day(s.arrive), day(s.leave), s.note ?? '', s.album ?? null, s.fav ? 1 : 0).lastInsertRowid));
       if (t.plan) insertPlan(db, tripId, t.plan, stepIds, day);
     });
     const wish = db.prepare('INSERT OR IGNORE INTO wishlist (user_id, country_code, note, created_at) VALUES (?, ?, ?, ?)');

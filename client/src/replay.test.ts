@@ -4,7 +4,7 @@ import type { Trip } from './types.ts';
 
 const trip = (id: number, n: number): Trip => ({
   id, userId: 1, companions: [], title: `T${id}`, startDate: null, endDate: null, state: 'done', notePublic: '', albumUrl: null, library: false,
-  steps: Array.from({ length: n }, (_, i) => ({ id: id * 10 + i, name: `S${i}`, lat: i, lng: i, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null })),
+  steps: Array.from({ length: n }, (_, i) => ({ id: id * 10 + i, name: `S${i}`, lat: i, lng: i, countryCode: null, arriveDate: null, leaveDate: null, note: '', albumUrl: null, transport: null, transportMinutes: null, route: null, favorite: false })),
 });
 
 test('during a replay the trip stops after the steps shown so far, the others are whole', () => {

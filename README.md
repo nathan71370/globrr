@@ -34,6 +34,7 @@ Each member keeps their trips, made of steps, and sees them drawn as routes on a
 - **Badges**: ten countries, a first trip outside Europe, a continent completed. Each globe shows the ones it has earned and how far the others are.
 - **Regions visited**: zoom in on a country and the regions holding one of your steps fill in (French regions, American states, provinces), with a count such as "7 of 13 regions".
 - **On this day**: when a step of a past trip falls on today's date, the home shows it; one tap opens the trip on that step.
+- **Favourites**: mark a step with a heart; one tap on the globe then shows only the favourites, on your globe or a friend's, to know what to recommend or where to go back.
 - **Public link**: show one trip to someone who has no account, on a read-only page at an address nobody can guess. It shows the route and the notes, never the photos or the organizer, and you can take it back.
 - **Wishlist and draw**: tick the countries you dream of, then let the planet spin and descend on your next destination, drawn at random.
 - **With friends**: browse the other members' globes, read-only, and see how many countries and kilometres each has covered. Like a friend's trip? Copy its itinerary into your own trips to prepare yours: the places come along, their dates, notes and photos stay theirs.

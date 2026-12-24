@@ -34,15 +34,16 @@ export function midOfLeg(pieces: [number, number][][]): { at: [number, number]; 
 /**
  * One line per trip with at least two steps (its legs between consecutive steps: real routes by road, great circles
  * otherwise), one point per step, and one point half-way along each leg whose means of transport is said.
+ * `stepsOnly`: the steps alone, nothing joining them (the favourites: steps picked out of their trips).
  */
-export function tripsToGeoJSON(trips: Trip[], selectedId: number | null): { lines: FeatureCollection<MultiLineString, LineProps>; points: FeatureCollection<Point, PointProps>; legs: FeatureCollection<Point, LegProps> } {
+export function tripsToGeoJSON(trips: Trip[], selectedId: number | null, stepsOnly = false): { lines: FeatureCollection<MultiLineString, LineProps>; points: FeatureCollection<Point, PointProps>; legs: FeatureCollection<Point, LegProps> } {
   const legs: Feature<Point, LegProps>[] = [];
   const lines: Feature<MultiLineString, LineProps>[] = [];
   const points: Feature<Point, PointProps>[] = [];
   for (const t of trips) {
     const planned = t.state === 'planned';
     const selected = t.id === selectedId;
-    if (t.steps.length >= 2) {
+    if (t.steps.length >= 2 && !stepsOnly) {
       const coordinates: MultiLineString['coordinates'] = [];
       for (let i = 1; i < t.steps.length; i++) {
         const a = t.steps[i - 1];
