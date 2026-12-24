@@ -23,7 +23,8 @@
 .ideas-nokey { display: grid; gap: 8px; justify-items: start; margin-top: 22px; padding: 16px; border: 1px dashed var(--muted); border-radius: 14px; font-size: 14px; }
 .ideas-nokey h2 { font: 700 17px/1.2 var(--display); letter-spacing: -0.01em; }
 
-.ideas-results { display: grid; gap: 10px; margin-top: 24px; }
+/* minmax(0, …): the one-line wish below must be cut short, not widen the column past the panel */
+.ideas-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 24px; }
 .ideas-for { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13.5px; }
 .ideas-for b { font: 800 18px/1 var(--display); letter-spacing: -0.02em; }
 .ideas-for .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
