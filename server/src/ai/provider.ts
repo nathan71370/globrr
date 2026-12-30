@@ -18,7 +18,7 @@ export type ProviderCall = { apiKey: string; baseUrl: string | null; model: stri
 export type Provider = (call: ProviderCall) => Promise<unknown>;
 
 export const DEFAULTS: Record<AiProvider, { baseUrl: string; model: string }> = {
-  anthropic: { baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-5' },
+  anthropic: { baseUrl: 'https://api.anthropic.com', model: 'claude-opus-5-6' },
   openai: { baseUrl: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-20b' },
 };
 /** One request's deadline. */

@@ -208,7 +208,7 @@ The *Ideas* tab turns a wish into destinations: "a white sand beach, 30 °C in O
 
 | Key | Service | Default model |
 | --- | --- | --- |
-| `sk-ant-…` | [Anthropic](https://console.anthropic.com/settings/keys) | `claude-opus-5-5` |
+| `sk-ant-…` | [Anthropic](https://console.anthropic.com/settings/keys) | `claude-opus-5-6` |
 | any other | An OpenAI-compatible chat API, [Groq](https://console.groq.com/keys) by default (`https://api.groq.com/openai/v1`) | `openai/gpt-oss-20b` |
 
 Under *Advanced*, a member can point the key at another address (any OpenAI-compatible service, or an Anthropic-compatible proxy) and another model. The same network rules as album links apply: https only, and an address on a private network (a local model server, for instance) needs its host in `PHOTO_ALLOWED_HOSTS`.

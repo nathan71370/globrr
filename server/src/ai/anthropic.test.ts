@@ -30,7 +30,7 @@ test('the request: default model, structured output, low effort, the server-side
   assert.deepEqual(made, [{ apiKey: KEY, baseURL: 'https://api.anthropic.com' }]);
   assert.ok(signals[0] instanceof AbortSignal, 'the whole call has a deadline');
   const p = params[0];
-  assert.equal(p.model, 'claude-opus-5-5');
+  assert.equal(p.model, 'claude-opus-5-6');
   assert.equal(p.max_tokens, 16000);
   assert.deepEqual(p.betas, ['server-side-fallback-2026-07-01']);
   assert.equal(p.fallbacks, 'default');
@@ -113,7 +113,7 @@ test('a 401 from the fake service through the real SDK is bad_key', async () => 
 
 test('the parameters follow the model: fallback only where it exists, effort only where it is accepted', () => {
   const p = (model: string) => requestFor(model, REQUEST) as any;
-  for (const m of ['claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-2', 'claude-mythos-5', 'claude-sonnet-5-5']) {
+  for (const m of ['claude-opus-5-6', 'claude-opus-5', 'claude-fable-5-2', 'claude-mythos-5', 'claude-sonnet-5-5']) {
     assert.deepEqual(p(m).betas, ['server-side-fallback-2026-07-01'], m);
     assert.equal(p(m).fallbacks, 'default', m);
     assert.equal(p(m).output_config.effort, 'low', m);
@@ -126,8 +126,8 @@ test('the parameters follow the model: fallback only where it exists, effort onl
     assert.ok(!('effort' in p(m).output_config), m);
     assert.equal(p(m).output_config.format.type, 'json_schema', m);
   }
-  for (const m of ['claude-opus-4-5', 'claude-opus-4-6', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-opus-5-5', 'claude-fable-5-2']) assert.equal(acceptsEffort(m), true, m);
-  for (const m of ['claude-opus-5-5', 'claude-haiku-4-5']) assert.equal(p(m).max_tokens, 16000);
+  for (const m of ['claude-opus-4-5', 'claude-opus-4-6', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-opus-5-6', 'claude-fable-5-2']) assert.equal(acceptsEffort(m), true, m);
+  for (const m of ['claude-opus-5-6', 'claude-haiku-4-5']) assert.equal(p(m).max_tokens, 16000);
 });
 
 test('no retry: a 429 with a long retry-after answers quota at once, the service asked once', async () => {
@@ -158,9 +158,9 @@ test('a 404 for an unknown model through the real SDK is bad_model', async () =>
 
 test('an itinerary request: the same call with its own prompt and schema', async () => {
   const { ITINERARY_SCHEMA, ITINERARY_SYSTEM_PROMPT } = await import('./prompt.ts');
-  const p = requestFor('claude-opus-5-5', { kind: 'itinerary', countryCode: 'JP', countryName: 'Japan', days: 12, lang: 'en', today: '2026-12-13' }) as any;
+  const p = requestFor('claude-opus-5-6', { kind: 'itinerary', countryCode: 'JP', countryName: 'Japan', days: 12, lang: 'en', today: '2026-12-13' }) as any;
   assert.equal(p.system, ITINERARY_SYSTEM_PROMPT);
   assert.deepEqual(Object.keys(p.output_config.format.schema.properties), Object.keys(ITINERARY_SCHEMA.properties));
   assert.match(p.messages[0].content, /Country: Japan \(JP\)\nNumber of days: 12/);
-  assert.deepEqual([p.model, p.max_tokens, p.fallbacks, p.output_config.effort], ['claude-opus-5-5', 16000, 'default', 'low']);
+  assert.deepEqual([p.model, p.max_tokens, p.fallbacks, p.output_config.effort], ['claude-opus-5-6', 16000, 'default', 'low']);
 });

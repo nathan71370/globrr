@@ -24,7 +24,7 @@ describe('helpers', () => {
   test('the provider follows the key; defaults per provider', () => {
     expect(providerOfKey('sk-ant-xyz')).toBe('anthropic');
     expect(providerOfKey('gsk_xyz')).toBe('openai');
-    expect(PROVIDER_DEFAULTS.anthropic.model).toBe('claude-opus-5-5');
+    expect(PROVIDER_DEFAULTS.anthropic.model).toBe('claude-opus-5-6');
     expect(PROVIDER_DEFAULTS.openai.baseUrl).toBe('https://api.groq.com/openai/v1');
   });
   test('three examples in each language, all valid wishes', () => {
@@ -39,7 +39,7 @@ describe('helpers', () => {
 });
 
 describe('settings payload', () => {
-  const SAVED: AiSettings = { configured: true, readable: true, provider: 'anthropic', last4: 'abcd', baseUrl: 'https://proxy.example.com', model: 'claude-opus-5-5' };
+  const SAVED: AiSettings = { configured: true, readable: true, provider: 'anthropic', last4: 'abcd', baseUrl: 'https://proxy.example.com', model: 'claude-opus-5-6' };
   const GROQ = 'gsk_0123456789abcdefghijKLMN';
   const ANT = 'sk-ant-api03-0123456789abcdefghij';
 
@@ -52,7 +52,7 @@ describe('settings payload', () => {
     expect(settingsPayload({ apiKey: '', baseUrl: 'https://other.example.com/v1', model: '' })).toEqual({ baseUrl: 'https://other.example.com/v1', model: null });
   });
   test('what the advanced fields show: the saved values, none for a key of the other provider, the draft once edited', () => {
-    expect(advancedShown({ saved: SAVED, apiKey: '', draft: null, field: 'model' })).toBe('claude-opus-5-5');
+    expect(advancedShown({ saved: SAVED, apiKey: '', draft: null, field: 'model' })).toBe('claude-opus-5-6');
     expect(advancedShown({ saved: SAVED, apiKey: ANT, draft: null, field: 'baseUrl' })).toBe('https://proxy.example.com');
     expect(advancedShown({ saved: SAVED, apiKey: GROQ, draft: null, field: 'model' })).toBe('');
     expect(advancedShown({ saved: SAVED, apiKey: GROQ, draft: 'x', field: 'model' })).toBe('x');
