@@ -7,7 +7,7 @@ import { statsOf } from './stats.ts';
 import { tripsOf } from './trips.ts';
 import type { MemberEntry, MeResponse } from './types.ts';
 
-export function registerSocial(app: Hono, ctx: Ctx, info: { authMode: MeResponse['authMode']; logoutHref: string | null; accountHref: string | null }): void {
+export function registerSocial(app: Hono, ctx: Ctx, info: { authMode: MeResponse['authMode']; logoutHref: string | null; accountHref: string | null; homeHref: string | null }): void {
   app.get('/api/me', (c) => {
     const v = viewerOf(c);
     const out: MeResponse = {
@@ -15,6 +15,7 @@ export function registerSocial(app: Hono, ctx: Ctx, info: { authMode: MeResponse
       authMode: info.authMode,
       logoutHref: info.logoutHref,
       accountHref: info.accountHref,
+      homeHref: info.homeHref,
     };
     return c.json(out);
   });

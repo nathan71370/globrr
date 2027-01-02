@@ -118,6 +118,7 @@ Everything is optional except what `oidc` needs. Template: [`.env.example`](.env
 | `OIDC_SCOPES` | `openid profile email` | Add the scope that makes your provider send groups |
 | `OIDC_GROUPS_CLAIM`, `OIDC_ADMIN_GROUP` | `groups`, `admin` | Members of that group are Globrr admins |
 | `OIDC_ALLOWED_GROUPS` | (everyone the provider lets in) | Comma-separated groups allowed to sign in |
+| `HOME_URL` | | Address of a start page listing your apps, e.g. `https://start.example.com`: a home button in the header leads there. No button without it |
 | `MAP_TILES_URL` | `https://tiles.openfreemap.org/planet` | Vector tiles of the map (OpenFreeMap by default). Must be a TileJSON address serving the OpenMapTiles schema |
 | `MAP_GLYPHS_URL` | `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` | Font files of the map labels (`Noto Sans Regular` is requested). Set it, with `MAP_TILES_URL`, to run the map entirely from your own server |
 | `GEOCODER_URL` | `https://photon.komoot.io` | A [Photon](https://github.com/komoot/photon) server for place search; only the search text and language are sent to it, and, when a file's steps are named after their town, their positions rounded to about a kilometre |

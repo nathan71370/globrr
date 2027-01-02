@@ -21,6 +21,8 @@ services:
       GLOBRR_USER: "${GLOBRR_USER:-Me}"
       # The public address, if Globrr is served behind a proxy (https://globe.example.com).
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
+      # Address of a start page listing your apps: a home button in the header leads there (empty: no button).
+      HOME_URL: "${HOME_URL:-}"
       # Vector tiles of the map.
       MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
       # Font files of the map labels (empty: OpenFreeMap's).

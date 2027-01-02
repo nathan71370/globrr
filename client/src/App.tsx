@@ -4,7 +4,7 @@ import { lang, msgs, useLang, useT } from './i18n.ts';
 import { useRoute, type Route } from './nav.ts';
 import { Notices } from './components/Notices.tsx';
 import { OfflineBanner } from './components/OfflineBanner.tsx';
-import { LangToggle, ThemeToggle } from '@azrodorza/inkrr/react';
+import { HomeLink, LangToggle, ThemeToggle } from '@azrodorza/inkrr/react';
 import { theme } from './theme.ts';
 import { Home } from './screens/Home.tsx';
 import { Profile } from './screens/Profile.tsx';
@@ -108,10 +108,10 @@ export function App() {
         {/* The globe lives here, behind the screens, for the whole session (map/Stage.tsx). */}
         <div className="stage-host">
           <main className={onGlobe(route) ? 'main main-globe' : 'main'}>
-            {onGlobe(route) ? <div className="top-tools map-tools"><LangToggle lang={lang} /><ThemeToggle theme={theme} lang={shown} /></div> : (
+            {onGlobe(route) ? <div className="top-tools map-tools">{me.homeHref && <HomeLink href={me.homeHref} lang={shown} />}<LangToggle lang={lang} /><ThemeToggle theme={theme} lang={shown} /></div> : (
               <header className="top">
                 <h1>{titles(t)[route.name]}</h1>
-                <div className="top-tools"><LangToggle lang={lang} /><ThemeToggle theme={theme} lang={shown} /></div>
+                <div className="top-tools">{me.homeHref && <HomeLink href={me.homeHref} lang={shown} />}<LangToggle lang={lang} /><ThemeToggle theme={theme} lang={shown} /></div>
               </header>
             )}
             <Screen route={route} />

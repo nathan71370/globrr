@@ -42,6 +42,8 @@ export interface AppOptions {
   logoutHref?: string | null;
   /** same-origin address of the link to the provider's account page (`/auth/account` in `oidc` mode) */
   accountHref?: string | null;
+  /** where the home button of the header leads (a start page listing the apps); absent: no button */
+  homeHref?: string | null;
   /** serves the sign-in routes of the `oidc` mode (/auth/*); answers null for any other path */
   authRoutes?: (request: Request) => Promise<Response | null>;
   /** where accounts come from: an OpenID Connect provider, Globrr itself, or nobody (a single user) */
@@ -95,7 +97,7 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
 }
 
 export function createApp(opts: AppOptions): Hono {
-  const { db, auth, members, staticDir, publicOrigin, logoutHref = null, accountHref = null, authRoutes, authMode = 'oidc', local, now = () => Date.now(), random = Math.random, publicLinks = true, tilesUrl = DEFAULT_TILES_URL, glyphsUrl = DEFAULT_GLYPHS_URL } = opts;
+  const { db, auth, members, staticDir, publicOrigin, logoutHref = null, accountHref = null, homeHref = null, authRoutes, authMode = 'oidc', local, now = () => Date.now(), random = Math.random, publicLinks = true, tilesUrl = DEFAULT_TILES_URL, glyphsUrl = DEFAULT_GLYPHS_URL } = opts;
   const app = new Hono();
   // Responses are compressed when the client accepts it (the API's JSON and the static files alike).
   app.use('*', compress());
@@ -185,7 +187,7 @@ export function createApp(opts: AppOptions): Hono {
     return c.body(regionsGeojson(code), 200, { 'Content-Type': 'application/geo+json', 'Cache-Control': 'private, max-age=604800' });
   });
 
-  registerSocial(app, ctx, { authMode, logoutHref, accountHref });
+  registerSocial(app, ctx, { authMode, logoutHref, accountHref, homeHref });
   for (const register of ROUTES) register(app, ctx);
   CTX.set(app, ctx);
 

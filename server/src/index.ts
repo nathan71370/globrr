@@ -44,6 +44,13 @@ if (authMode === 'oidc' && !devUser) {
   }
 }
 
+// The home button of the header leaves for this address (a start page listing the apps); none without it.
+const homeHref = env('HOME_URL');
+if (homeHref && !/^https?:\/\//.test(homeHref)) {
+  console.error(`HOME_URL=${homeHref} is not an http(s) address.\nStopping.`);
+  process.exit(1);
+}
+
 const db = openDb(join(dataDir, 'globrr.db'));
 const local = authMode === 'local' ? createLocalAuth({ db }) : undefined;
 // The people the provider vouches for, each linked to a local id (see oidc.ts).
@@ -67,6 +74,7 @@ const app = createApp({
   publicOrigin: env('PUBLIC_ORIGIN') ?? oidc?.config.appUrl,
   logoutHref: oidc ? '/auth/logout' : null,
   accountHref: oidc ? oidc.accountPath() : null,
+  homeHref: homeHref ?? null,
   tilesUrl: env('MAP_TILES_URL') ?? DEFAULT_TILES_URL,
   glyphsUrl: env('MAP_GLYPHS_URL') ?? DEFAULT_GLYPHS_URL,
   geocoder: photonGeocoder({ baseUrl: env('GEOCODER_URL') ?? 'https://photon.komoot.io', fallback: backup?.search }),

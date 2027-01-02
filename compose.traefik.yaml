@@ -16,6 +16,7 @@ services:
       AUTH_MODE: "${AUTH_MODE:-local}"
       GLOBRR_USER: "${GLOBRR_USER:-Me}"
       PUBLIC_ORIGIN: "https://${GLOBRR_HOST:?Set GLOBRR_HOST, the host name of Globrr}"
+      HOME_URL: "${HOME_URL:-}"
       MAP_TILES_URL: "${MAP_TILES_URL:-https://tiles.openfreemap.org/planet}"
       MAP_GLYPHS_URL: "${MAP_GLYPHS_URL:-}"
       GEOCODER_URL: "${GEOCODER_URL:-https://photon.komoot.io}"
